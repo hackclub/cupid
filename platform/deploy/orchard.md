@@ -79,3 +79,28 @@ Remove the protection when the Hack Club app is ready and the program opens.
   and jsDelivr. A game that runs in the editor can't send data anywhere else.
 - The site runs as the unprivileged `node` user. Tokens from Hack Club and
   Hackatime, and shipping addresses, are encrypted at rest with `SECRET`.
+
+## How Cupid is set up now
+
+| | |
+| --- | --- |
+| Orchard project | **Cupid**, in the YSWS organization |
+| Code | `hackclub/cupid` (private), branch `main`. A push to `main` builds and deploys both parts |
+| The site | `cupid-site`, at https://cupid.hackclub.com (the DNS record is `cupid` in `hackclub/dns`). Its volume `cupid-data` (5 Gi) is mounted at `/data` |
+| The editor | `cupid-editor`, at https://13754ab6e1-aeb8af.k.hackclub.dev for now |
+| Protection | Orchard sign-in on every address. On the site, `/api` and `/player` stay public |
+
+Some settings are left out on purpose:
+
+- `SECRET` is not set. The site makes one when it starts for the first time
+  and keeps it in `/data/secret`, on the volume, so it never leaves the
+  container.
+- `ADMIN_TOKEN` is not set, so the admin API refuses every request. Admins
+  use the `/admin` page after they sign in.
+- The variables for Hack Club Auth, Hackatime and Airtable are not set yet,
+  so nobody can sign in. Add them as secrets on `cupid-site`, and add your
+  Slack ID to `ADMIN_SLACK_IDS`.
+
+To give the editor its own name later, add a record in `hackclub/dns` (for
+example `editor.cupid`), add that address to `cupid-editor`, and change
+`EDITOR_URL` and `EDITOR_ORIGINS` on `cupid-site`.
