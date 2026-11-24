@@ -41,7 +41,7 @@ export function errorResponse(e) {
 /** The request's JSON body (at most 16 KB, or max bytes), or a 4xx. */
 export async function readJson(request, max = 16 * 1024) {
   if (!/^application\/json/i.test(request.headers.get('Content-Type') || '')) {
-    throw new HttpError(415, 'Send JSON (Content-Type: application/json).');
+    throw new HttpError(415, 'The request must be JSON (Content-Type: application/json).');
   }
   if (Number(request.headers.get('Content-Length') || 0) > max) throw new HttpError(413, 'That request is too big.');
   let text;
@@ -114,7 +114,7 @@ function siteCsp(config) {
     "font-src 'self'",
     "connect-src 'self'",
     `frame-src ${frames}`,
-    "media-src 'none'",
+    "media-src 'self'",  // the landing page's sound samples
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

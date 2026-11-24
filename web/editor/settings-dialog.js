@@ -62,7 +62,7 @@ function hackatimeKeyControl() {
     }
     setStatus('Checking…');
     const r = await checkKey(key);
-    if (checked === key) setStatus(r.ok ? `Connected · ${r.text} today` : r.error, r.ok ? 'ok' : 'error');
+    if (checked === key) setStatus(r.ok ? `Connected. You have tracked ${r.text} today.` : r.error, r.ok ? 'ok' : 'error');
   };
   input.addEventListener('focus', () => { input.type = 'text'; });
   input.addEventListener('blur', () => { input.type = 'password'; });
@@ -147,7 +147,7 @@ function connectHackatime(button, setStatus) {
 
   (async () => {
     if (!user) {
-      setStatus(`Sign in to ${siteHost()} first, in the window that opened.`);
+      setStatus(`First, sign in to ${siteHost()} in the window that opened.`);
       let signedIn = null;
       try {
         signedIn = await signIn();
@@ -160,12 +160,12 @@ function connectHackatime(button, setStatus) {
         return;
       }
     }
-    setStatus('Asking Hackatime…');
+    setStatus('Getting your Hackatime key…');
     let got;
     try {
       got = await fetchHackatimeKey();
     } catch (e) {
-      if (e.data?.code === 'hackatime-off') fail(`${siteHost()} doesn't have Hackatime turned on. Paste your key instead.`);
+      if (e.data?.code === 'hackatime-off') fail(`Hackatime isn't turned on for ${siteHost()}. Paste your key instead.`);
       else fail(e.message);
       return;
     }
@@ -173,10 +173,10 @@ function connectHackatime(button, setStatus) {
       refreshAccount();
       if (!job.popup) job.popup = openHackatimeWindow();
       if (!job.popup) {
-        setStatus('Your browser blocked the Hackatime window. Press Connect with Hackatime again.', 'error');
+        setStatus('Your browser blocked the Hackatime window. Press Connect Hackatime again.', 'error');
         return;
       }
-      setStatus('Finish connecting in the Hackatime window. This updates by itself.');
+      setStatus('Finish connecting in the Hackatime window. This message changes when you are done.');
       const until = Date.now() + CONNECT_FOR;
       while (!got.key) {
         await new Promise((r) => setTimeout(r, CONNECT_POLL));
@@ -185,14 +185,14 @@ function connectHackatime(button, setStatus) {
           return;
         }
         if (Date.now() > until) {
-          fail("Hackatime wasn't connected in time. Press Connect with Hackatime to try again.");
+          fail("Hackatime wasn't connected within 3 minutes. Press Connect Hackatime to try again.");
           return;
         }
         try {
           got = await fetchHackatimeKey();
         } catch (e) {
           if (e.status === 401) {
-            fail(`You were signed out of ${siteHost()}. Press Connect with Hackatime to sign in again.`);
+            fail(`You were signed out of ${siteHost()}. Press Connect Hackatime to sign in again.`);
             return;
           }
           // Anything else may pass (the site or Hackatime was busy): keep waiting.
@@ -202,7 +202,7 @@ function connectHackatime(button, setStatus) {
     }
     closePopup();
     refreshAccount();
-    // The row's sync checks the new key and shows "Connected · N today".
+    // The row's sync checks the new key and shows "Connected. You have tracked N today."
     if (settings.get('hackatimeKey') === got.key) setStatus('Connected', 'ok');
     settings.set('hackatimeKey', got.key);
   })().finally(() => {
@@ -248,38 +248,38 @@ function buildSections(shortcutGroups) {
   return [
     {
       id: 'appearance', label: 'Appearance', icon: 'sun', rows: [
-        { key: 'theme', label: 'Theme', desc: 'System follows your operating system.', control: () => segmentedControl('theme', [['system', 'System', 'monitor'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']]) },
-        { key: 'contrast', label: 'Contrast', desc: 'High contrast draws an edge around every control and uses pure black and white.', keywords: 'accessibility a11y borders', control: () => segmentedControl('contrast', [['normal', 'Normal'], ['high', 'High', 'contrast']]) },
-        { key: 'editorFontSize', label: 'Editor font size', desc: `Also ${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} + and ${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} − in the editor.`, control: () => stepperControl('editorFontSize', { min: 9, max: 28, unit: ' px' }) },
+        { key: 'theme', label: 'Theme', desc: 'System uses the same theme as your operating system.', control: () => segmentedControl('theme', [['system', 'System', 'monitor'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']]) },
+        { key: 'contrast', label: 'Contrast', desc: 'High contrast adds a border around every control and uses pure black and white.', keywords: 'accessibility a11y borders', control: () => segmentedControl('contrast', [['normal', 'Normal'], ['high', 'High', 'contrast']]) },
+        { key: 'editorFontSize', label: 'Font size in the code editor', desc: `You can also press ${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} + and ${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} − in the code editor.`, control: () => stepperControl('editorFontSize', { min: 9, max: 28, unit: ' px' }) },
       ],
     },
     {
       id: 'editor', label: 'Editor', icon: 'code', rows: [
         { key: 'tabSize', label: 'Tab size', control: () => selectControl('tabSize', [[2, '2 spaces'], [3, '3 spaces'], [4, '4 spaces'], [8, '8 spaces']]) },
-        { key: 'insertSpaces', label: 'Indent with spaces', desc: 'Off inserts tab characters.', control: () => switchControl('insertSpaces') },
-        { key: 'wordWrap', label: 'Word wrap', desc: 'Wrap long lines to the editor width (Alt+Z).', control: () => switchControl('wordWrap') },
+        { key: 'insertSpaces', label: 'Indent with spaces', desc: 'When this is off, the editor indents with tab characters.', control: () => switchControl('insertSpaces') },
+        { key: 'wordWrap', label: 'Word wrap', desc: 'Wrap long lines so that they fit the width of the editor (Alt+Z).', control: () => switchControl('wordWrap') },
         { key: 'lineNumbers', label: 'Line numbers', control: () => switchControl('lineNumbers') },
-        { key: 'highlightActiveLine', label: 'Highlight current line', control: () => switchControl('highlightActiveLine') },
-        { key: 'showWhitespace', label: 'Show whitespace', desc: 'Draw dots for spaces and arrows for tabs.', control: () => switchControl('showWhitespace') },
-        { key: 'closeBrackets', label: 'Close brackets and quotes', control: () => switchControl('closeBrackets') },
-        { key: 'autocomplete', label: 'Suggestions while typing', desc: 'LÖVE API, Lua keywords and names from your files. Ctrl+Space always shows them.', control: () => switchControl('autocomplete') },
+        { key: 'highlightActiveLine', label: 'Highlight the current line', control: () => switchControl('highlightActiveLine') },
+        { key: 'showWhitespace', label: 'Show whitespace', desc: 'Show a dot for each space and an arrow for each tab.', control: () => switchControl('showWhitespace') },
+        { key: 'closeBrackets', label: 'Close brackets and quotes automatically', control: () => switchControl('closeBrackets') },
+        { key: 'autocomplete', label: 'Show suggestions while you type', desc: 'Suggests names from the LÖVE API, Lua keywords and names from your files. You can always press Ctrl+Space to show suggestions.', control: () => switchControl('autocomplete') },
       ],
     },
     {
       id: 'files', label: 'Files', icon: 'file', rows: [
-        { key: 'autoSave', label: 'Auto save', desc: 'Files are kept in this browser either way.', control: () => selectControl('autoSave', [['off', 'Off'], ['delay', 'After a short delay'], ['blur', 'When leaving the editor']]) },
-        { key: 'trimWhitespaceOnSave', label: 'Trim trailing whitespace on save', control: () => switchControl('trimWhitespaceOnSave') },
-        { key: 'finalNewlineOnSave', label: 'End files with a newline on save', control: () => switchControl('finalNewlineOnSave') },
+        { key: 'autoSave', label: 'Auto save', desc: 'Either way, your files are stored in this browser.', control: () => selectControl('autoSave', [['off', 'Off'], ['delay', 'After a short delay'], ['blur', 'When you leave the editor']]) },
+        { key: 'trimWhitespaceOnSave', label: 'Trim trailing whitespace when saving', control: () => switchControl('trimWhitespaceOnSave') },
+        { key: 'finalNewlineOnSave', label: 'End files with a newline when saving', control: () => switchControl('finalNewlineOnSave') },
       ],
     },
     {
       id: 'run', label: 'Running', icon: 'play', rows: [
         { key: 'autorun', label: 'Run after saving', desc: 'Restart the game every time you save a file.', control: () => switchControl('autorun') },
-        { key: 'focusGameOnRun', label: 'Focus the game when it starts', desc: 'Keyboard input goes to the game instead of the editor.', control: () => switchControl('focusGameOnRun') },
-        { key: 'clearConsoleOnRun', label: 'Clear the console on run', control: () => switchControl('clearConsoleOnRun') },
-        { key: 'compatCheck', label: 'Check web compatibility', desc: 'Before each run and export, list code that can\'t work in a browser.', control: () => switchControl('compatCheck') },
-        { key: 'scaleMode', label: 'Game scaling', desc: 'How a fixed-size window fits the game panel. Pixel-perfect uses whole-number scales and sharp pixels.', control: () => selectControl('scaleMode', [['fit', 'Fit'], ['integer', 'Pixel-perfect'], ['none', 'Actual size']]) },
-        { key: 'jit', label: 'Lua JIT compiler', desc: 'Compiles hot Lua code to WebAssembly. Turn off to compare speed or rule it out when debugging.', control: () => switchControl('jit') },
+        { key: 'focusGameOnRun', label: 'Focus the game when it starts', desc: 'Your key presses go to the game instead of the editor.', control: () => switchControl('focusGameOnRun') },
+        { key: 'clearConsoleOnRun', label: 'Clear the console on each run', control: () => switchControl('clearConsoleOnRun') },
+        { key: 'compatCheck', label: 'Check web compatibility', desc: 'Before each run and each export, list any code that can\'t work in a browser.', control: () => switchControl('compatCheck') },
+        { key: 'scaleMode', label: 'Game scaling', desc: 'How a game with a fixed window size fits in the game panel. Pixel-perfect only scales by whole numbers, so the pixels stay sharp.', control: () => selectControl('scaleMode', [['fit', 'Fit'], ['integer', 'Pixel-perfect'], ['none', 'Actual size']]) },
+        { key: 'jit', label: 'JIT compiler for Lua', desc: 'Compiles Lua code that runs often to WebAssembly, so that it runs faster. Turn it off to compare the speed, or to check whether the compiler causes a bug.', control: () => switchControl('jit') },
       ],
     },
     {
@@ -290,14 +290,14 @@ function buildSections(shortcutGroups) {
     },
     {
       id: 'publish', label: 'Cupid site', icon: 'rocket', rows: [
-        { key: 'platformUrl', label: 'Site address', desc: 'Where Publish puts your games, where you ship them for hearts, and where remix links come from.', keywords: 'ysws publishing platform server', control: () => textControl('platformUrl', 'http://localhost:8787') },
-        { label: 'Account', desc: 'Sign in with Hack Club to publish, post devlogs and ship.', keywords: 'sign in hack club login', control: () => accountControl() },
+        { key: 'platformUrl', label: 'Site address', desc: 'Publish sends your games to this site. You ship your games there for hearts, and remix links come from there too.', keywords: 'ysws publishing platform server', control: () => textControl('platformUrl', 'http://localhost:8787') },
+        { label: 'Account', desc: 'Sign in with Hack Club to publish your games, post devlogs and ship.', keywords: 'sign in hack club login', control: () => accountControl() },
       ],
     },
     {
       id: 'hackatime', label: 'Hackatime', icon: 'clock', rows: [
-        { key: 'hackatimeKey', label: 'Hackatime', desc: h('span', {}, 'Your hours for Cupid come from ', h('a', { href: 'https://hackatime.hackclub.com', target: '_blank', rel: 'noopener' }, 'Hackatime'), '. Connect Hackatime gets your key through your Cupid account in one click, or paste it from ', h('a', { href: 'https://hackatime.hackclub.com/my/settings', target: '_blank', rel: 'noopener' }, 'Hackatime settings'), '. It stays in this browser.'), keywords: 'wakatime time tracking hack club hours api key', control: () => hackatimeKeyControl() },
-        { key: 'hackatimeArt', label: 'Count art and music', desc: 'Time in the sprite, sound effect and music editors counts as designing. Reviewers see coding and designing time separately.', keywords: 'sprite sound music designing', control: () => switchControl('hackatimeArt') },
+        { key: 'hackatimeKey', label: 'Hackatime', desc: h('span', {}, h('a', { href: 'https://hackatime.hackclub.com', target: '_blank', rel: 'noopener' }, 'Hackatime'), ' tracks your hours for Cupid. Press Connect Hackatime to get your key through your Cupid account in one click, or paste the key from your ', h('a', { href: 'https://hackatime.hackclub.com/my/settings', target: '_blank', rel: 'noopener' }, 'Hackatime settings'), '. Your key is saved in this browser.'), keywords: 'wakatime time tracking hack club hours api key', control: () => hackatimeKeyControl() },
+        { key: 'hackatimeArt', label: 'Count art and music', desc: 'When you work in the editors for sprites, sound effects and music, Hackatime counts that time as designing. Reviewers see your coding time and your designing time separately.', keywords: 'sprite sound music designing', control: () => switchControl('hackatimeArt') },
       ],
     },
     {
@@ -355,7 +355,7 @@ export function openSettings({ section = 'appearance', shortcutGroups = [] } = {
         any = true;
         children.push(h('div', { class: 'settings-section' }, h('h3', {}, s.label), ...rows.map(row)));
       }
-      if (!any) children.push(h('div', { class: 'settings-empty' }, 'No settings match.'));
+      if (!any) children.push(h('div', { class: 'settings-empty' }, 'No settings match your search.'));
     } else {
       const s = sections.find((x) => x.id === current);
       children.push(h('div', { class: 'settings-section' }, h('h3', {}, s.label), ...(s.render ? [s.render()] : s.rows.map(row))));

@@ -20,7 +20,7 @@ export function checkAddress(ctx, what) {
   const ban = activeBan(ipHash(ctx));
   if (!ban) return;
   const until = ban.expires_at ? ` until ${new Date(ban.expires_at).toISOString().slice(0, 10)}` : '';
-  throw new HttpError(403, `A moderator has stopped this network from being used to ${what}${until}. You can still play games.`, { code: 'address-banned' });
+  throw new HttpError(403, `A moderator has blocked this network, so you can’t ${what} from it${until}. You can still play games.`, { code: 'address-banned' });
 }
 
 /** Remembers that an account was used from this address (for banning it later). */

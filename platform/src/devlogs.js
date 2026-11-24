@@ -92,7 +92,7 @@ export async function postDevlog(ctx, id) {
 /** DELETE /api/devlogs/<id>: its author, or staff. */
 export async function deleteDevlog(ctx, id) {
   const row = db.get('SELECT * FROM devlogs WHERE id = ?', Number(id));
-  if (!row) throw new HttpError(404, 'No such devlog.');
+  if (!row) throw new HttpError(404, 'That devlog doesn’t exist.');
   if (!isAdminToken(ctx)) {
     const user = requireUser(ctx, { editor: true });
     if (row.user_id !== user.id && !hasRole(user, 'reviewer')) throw new HttpError(403, "That's someone else's devlog.");
@@ -105,12 +105,12 @@ export async function deleteDevlog(ctx, id) {
 /** GET /api/devlogs/<id>/image.<ext> */
 export async function getDevlogImage(ctx, id) {
   const row = db.get('SELECT * FROM devlogs WHERE id = ?', Number(id));
-  if (!row?.image_ext) throw new HttpError(404, 'No such picture.');
+  if (!row?.image_ext) throw new HttpError(404, 'That picture doesn’t exist.');
   const game = getRow(row.game_id);
   const user = currentUser(ctx);
-  if (!game || (game.status !== 'public' && game.owner_id !== user?.id && !isStaff(ctx))) throw new HttpError(404, 'No such picture.');
+  if (!game || (game.status !== 'public' && game.owner_id !== user?.id && !isStaff(ctx))) throw new HttpError(404, 'That picture doesn’t exist.');
   const file = await readImage('devlogs', row.id, row.image_ext, ctx.request);
-  if (!file) throw new HttpError(404, 'No such picture.');
+  if (!file) throw new HttpError(404, 'That picture doesn’t exist.');
   const headers = new Headers({ 'Content-Type': IMAGE_TYPES[row.image_ext], ETag: file.etag, 'Cache-Control': 'public, max-age=86400' });
   if (file.notModified) return new Response(null, { status: 304, headers });
   headers.set('Content-Length', String(file.size));

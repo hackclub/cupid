@@ -116,13 +116,13 @@ async function api(base, path, { method = 'GET', body, token } = {}) {
   try {
     res = await fetch(`${base}${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
   } catch {
-    throw new Error(`Couldn't reach ${hostOf(base)}. Check your connection, or whether the site is running.`);
+    throw new Error(`Couldn't reach ${hostOf(base)}. Check your internet connection, and check that the site is running.`);
   }
   let data = null;
   try {
     data = await res.json();
   } catch { /* not JSON */ }
-  if (!res.ok) throw Object.assign(new Error(data?.error || `The site answered ${res.status}.`), { status: res.status, data });
+  if (!res.ok) throw Object.assign(new Error(data?.error || `The site sent back an error (${res.status}).`), { status: res.status, data });
   return data;
 }
 
@@ -202,7 +202,7 @@ export function signIn({ platformUrl } = {}) {
   try {
     siteOrigin = new URL(base).origin;
   } catch {
-    return Promise.reject(new Error(`"${base}" isn't a web address. Check Settings › Publishing.`));
+    return Promise.reject(new Error(`"${base}" isn't a valid web address. Check the address in Settings › Cupid site.`));
   }
   const state = randomString(18);
   const verifier = randomString(32);
@@ -227,8 +227,8 @@ export function signIn({ platformUrl } = {}) {
     const message = h('p', { class: 'dialog-message', style: { margin: '0 0 12px' } });
     const setMessage = () => {
       message.textContent = popup
-        ? `Finish signing in to ${host} in the window that opened. You can make an account there too: it takes a minute and doesn't need an email.`
-        : `Your browser blocked the sign-in window. Open it here to sign in to ${host}.`;
+        ? `Finish signing in to ${host} in the window that opened. You can also make an account there. It takes a minute, and you don't need an email address.`
+        : `Your browser blocked the sign-in window. Press the button below to open it and sign in to ${host}.`;
     };
     setMessage();
     const reopen = h('button', { type: 'button', class: 'btn' }, 'Open the sign-in window');
@@ -267,7 +267,7 @@ export function signIn({ platformUrl } = {}) {
         finish(res.user);
       } catch (e) {
         status.textContent = e.data?.code === 'bad-code'
-          ? "That code didn't work: it may have expired. Open the sign-in window and try again."
+          ? "That code didn't work. It may have expired. Open the sign-in window and try again."
           : e.message;
         useCode.disabled = false;
       }
@@ -296,7 +296,7 @@ export function signIn({ platformUrl } = {}) {
     timer = setInterval(() => {
       if (popup && popup.closed && !done) {
         popup = null;
-        message.textContent = `The sign-in window closed. If it showed you a code, paste it below. Otherwise, open it again.`;
+        message.textContent = `The sign-in window closed. If the window showed you a code, paste the code below. If it didn't, open the window again.`;
       }
     }, 600);
 
@@ -306,7 +306,7 @@ export function signIn({ platformUrl } = {}) {
         message,
         h('div', { style: { display: 'flex', gap: '8px', marginBottom: '14px' } }, reopen),
         h('div', { class: 'field', style: { marginBottom: '4px' } },
-          h('label', {}, 'Got a code instead?'),
+          h('label', {}, 'Did you get a code instead?'),
           h('div', { style: { display: 'flex', gap: '8px' } }, codeInput, useCode)),
         status),
       actions: [{ label: 'Cancel', value: null, ghost: true }],

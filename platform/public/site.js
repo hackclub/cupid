@@ -160,7 +160,7 @@ export async function api(path, options = {}) {
     data = await res.json();
   } catch { /* not JSON */ }
   if (!res.ok) {
-    const err = new Error(data?.error || `Request failed (${res.status}).`);
+    const err = new Error(data?.error || `The request failed (error ${res.status}).`);
     err.status = res.status;
     err.data = data;
     throw err;
@@ -262,7 +262,7 @@ export function copyButton(text, label = 'Copy') {
       b.classList.add('c-pop');
       setTimeout(() => { b.lastChild.textContent = label; b.classList.remove('c-pop'); }, 1600);
     } catch {
-      toast("Couldn't copy. Select it and copy it yourself.", 'bad');
+      toast("Couldn't copy that. Select the text and copy it yourself.", 'bad');
     }
   });
   return b;

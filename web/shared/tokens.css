@@ -16,7 +16,10 @@
 
 :root {
   --font-ui: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-  --font-display: "Inter Tight", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Headings: the system's rounded face where there is one (Apple's SF Pro
+   * Rounded), friendly rounded faces that people may have installed, then
+   * the plain UI face. No web fonts: the site's CSP allows only its own. */
+  --font-display: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", "Arial Rounded MT Bold", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
 
   /* Shape */

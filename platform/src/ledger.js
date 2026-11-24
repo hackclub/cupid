@@ -27,7 +27,7 @@ export function addEntry(userId, delta, reason, { ref = null, note = '', actor =
 export function spend(userId, amount, reason, opts) {
   const balance = balanceOf(userId);
   if (balance < amount) {
-    throw new HttpError(409, `That costs ${amount} ♥ and you have ${balance} ♥.`, { code: 'not-enough-hearts', balance });
+    throw new HttpError(409, `That costs ${amount} ♥, but you only have ${balance} ♥.`, { code: 'not-enough-hearts', balance });
   }
   return addEntry(userId, -amount, reason, opts);
 }

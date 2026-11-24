@@ -16,14 +16,14 @@ const requireAdmin = (ctx) => requireRole(ctx, 'admin');
 
 function requireGame(id) {
   const row = getRow(id);
-  if (!row) throw new HttpError(404, 'No game with that id.');
+  if (!row) throw new HttpError(404, 'There’s no game with that id.');
   return row;
 }
 
 function requireAccount(username) {
   const name = decodePart(username);
   const user = name === null ? null : db.get('SELECT * FROM users WHERE username = ?', name.toLowerCase());
-  if (!user) throw new HttpError(404, 'No account with that username.');
+  if (!user) throw new HttpError(404, 'There’s no account with that username.');
   return user;
 }
 
@@ -162,7 +162,7 @@ export async function adminSetRole(ctx, username) {
   const { actor, user: me } = requireAdmin(ctx);
   const user = requireAccount(username);
   const body = await readJson(ctx.request);
-  if (!ROLES.includes(body.role)) throw new HttpError(422, `The role is one of ${ROLES.join(', ')}.`, { field: 'role' });
+  if (!ROLES.includes(body.role)) throw new HttpError(422, `The role must be one of: ${ROLES.join(', ')}.`, { field: 'role' });
   if (me && me.id === user.id && body.role !== 'admin') throw new HttpError(409, "You can't take away your own admin role. Ask another admin.");
   db.run('UPDATE users SET role = ?, updated_at = ? WHERE id = ?', body.role, Date.now(), user.id);
   logAction(actor, 'role', `user:${user.username}`, body.role);
@@ -223,7 +223,7 @@ export async function adminAdjustHearts(ctx, username) {
   const delta = Number(body.delta);
   if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 100000) throw new HttpError(422, 'Give a whole number of hearts (not 0).', { field: 'delta' });
   const note = String(body.note || '').trim().slice(0, 300);
-  if (!note) throw new HttpError(422, 'Say why: the person sees it in their hearts history.', { field: 'note' });
+  if (!note) throw new HttpError(422, 'Give a reason. The person will see it in their hearts history.', { field: 'note' });
   db.tx(() => addEntry(user.id, delta, 'adjust', { note, actor }));
   logAction(actor, 'hearts', `user:${user.username}`, `${delta > 0 ? '+' : ''}${delta}: ${note}`);
   return json({ username: user.username, hearts: balanceOf(user.id) });
@@ -240,7 +240,7 @@ function addressTargets(ctx, body) {
   if (body.ip) return [ipHashOf(ctx.config, String(body.ip).trim())];
   if (body.hash) return [String(body.hash).trim()];
   if (body.username) return addressesOf(requireAccount(body.username).id);
-  throw new HttpError(422, 'Name an ip, a hash or a username.');
+  throw new HttpError(422, 'Give an IP address, a hash or a username.');
 }
 
 export async function adminBanAddress(ctx) {
@@ -289,7 +289,7 @@ export function adminSync(ctx) {
 export async function adminSyncRetry(ctx, id) {
   const { actor } = requireAdmin(ctx);
   const row = db.get('SELECT * FROM sync_queue WHERE id = ?', Number(id));
-  if (!row) throw new HttpError(404, 'No such sync job.');
+  if (!row) throw new HttpError(404, 'There’s no sync job with that id.');
   db.run("UPDATE sync_queue SET status = 'waiting', next_at = ?, attempts = CASE WHEN status = 'failed' THEN 0 ELSE attempts END, updated_at = ? WHERE id = ?", Date.now(), Date.now(), row.id);
   logAction(actor, 'sync-retry', `sync:${row.id}`);
   await runSyncOnce(ctx.config);

@@ -31,7 +31,7 @@ function itemCard(item) {
   const soldOut = item.stock !== null && item.stock <= 0;
   const limit = item.maxPerUser !== null && ordered >= item.maxPerUser;
   const short = me && me.hearts < item.price;
-  const button = h('button', { type: 'button', class: 'c-btn primary' }, soldOut ? 'Sold out' : limit ? 'Got it' : 'Get it');
+  const button = h('button', { type: 'button', class: 'c-btn primary' }, soldOut ? 'Sold out' : limit ? 'Limit reached' : 'Get it');
   button.disabled = soldOut || limit || (me && (!me.eligible || short));
   if (!me) button.disabled = false;
   button.addEventListener('click', () => (me ? order(item, button) : location.assign(signInUrl())));
@@ -40,7 +40,7 @@ function itemCard(item) {
   if (item.stock !== null) meta.push(`${item.stock} left`);
   if (item.maxPerUser !== null) meta.push(`${item.maxPerUser} per person`);
   if (item.regions) meta.push(item.regions);
-  const progress = me && short ? h('p', { class: 'fine' }, `${item.price - me.hearts} ♥ to go`) : null;
+  const progress = me && short ? h('p', { class: 'fine' }, `You need ${item.price - me.hearts} more ♥`) : null;
   return h('article', { class: 'item' },
     h('div', { class: `pic ${item.color}` }, item.image ? h('img', { src: item.image, alt: '', loading: 'lazy' }) : h('span', { class: 'glyph', 'aria-hidden': 'true' }, glyph)),
     h('div', { class: 'item-body' },
@@ -56,7 +56,7 @@ async function order(item, button) {
     title: `Get ${item.name}?`,
     body: [
       h('p', {}, `It costs ${item.price} ♥. You have ${me.hearts} ♥.`),
-      h('p', { class: 'muted' }, 'We send it to the address on your Hack Club account (auth.hackclub.com). Check it’s right first. An admin sends it, usually within a couple of weeks; if they can’t, you get your hearts back.'),
+      h('p', { class: 'muted' }, 'We send it to the address on your Hack Club account (auth.hackclub.com), so check that the address is right first. An admin usually sends it within a couple of weeks. If they can’t send it, you get your hearts back.'),
       h('p', { class: 'error', 'data-error-for': 'form' }),
     ],
     actions: [{ label: 'Not now', value: null }, { label: `Spend ${item.price} ♥`, value: true, primary: true, submit: true }],
@@ -77,7 +77,7 @@ async function load() {
     meBox();
     grid.replaceChildren(...data.items.map(itemCard));
     if (!data.items.length) {
-      grid.replaceChildren(h('div', { class: 'empty' }, h('h3', {}, 'The shop is being stocked.'), h('p', { class: 'muted' }, 'Make games meanwhile: your hearts keep.'),
+      grid.replaceChildren(h('div', { class: 'empty' }, h('h3', {}, 'The shop is being stocked.'), h('p', { class: 'muted' }, 'Keep making games in the meantime. Your hearts won’t expire.'),
         h('a', { class: 'c-btn primary', href: editorUrl() }, 'Open the editor')));
     }
   } catch (e) {

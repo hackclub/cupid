@@ -172,7 +172,7 @@ function storeTokens(config, userId, tokens) {
  */
 export async function fetchIdentity(config, user) {
   if (!config.hackclub) throw turnedOff();
-  const reconnect = () => new HttpError(409, 'Hack Club needs you to sign in again before we can do that. Sign out and sign in with Hack Club.', { code: 'hackclub-reconnect' });
+  const reconnect = () => new HttpError(409, 'You need to sign in with Hack Club again before we can do that. Sign out, then sign in with Hack Club.', { code: 'hackclub-reconnect' });
   let tokens = unsealJson(config, 'hackclub-token', user.id, user.hackclub_token);
   if (!tokens?.access) throw reconnect();
   const refresh = async () => {
@@ -185,7 +185,7 @@ export async function fetchIdentity(config, user) {
       });
     } catch (e) {
       if (e.status >= 400 && e.status < 500) throw reconnect();
-      throw new HttpError(502, "Hack Club Auth didn't answer just now. Please try again in a minute.");
+      throw new HttpError(502, "We couldn't reach Hack Club Auth just now. Please try again in a minute.");
     }
     tokens = { ...tokensFrom(t), refresh: t.refresh_token || tokens.refresh };
     storeTokens(config, user.id, tokens);
@@ -206,7 +206,7 @@ export async function fetchIdentity(config, user) {
     if (e instanceof HttpError) throw e;
     if (e.status === 401) throw reconnect();
     console.error('Hack Club Auth: fetching an identity failed:', e.name === 'TimeoutError' ? 'timed out' : e.message);
-    throw new HttpError(502, "Hack Club Auth didn't answer just now. Please try again in a minute.");
+    throw new HttpError(502, "We couldn't reach Hack Club Auth just now. Please try again in a minute.");
   }
 }
 
@@ -254,9 +254,9 @@ export async function callback(ctx) {
   if (!hc) return failed(ctx, "Signing in with Hack Club isn't set up on this site yet.");
   const [state, verifier, nextB64] = (readCookie(ctx.request, FLOW_COOKIE) || '').split('.');
   const params = ctx.url.searchParams;
-  if (params.get('error')) return failed(ctx, 'Hack Club sign-in was cancelled.');
+  if (params.get('error')) return failed(ctx, 'Signing in with Hack Club was cancelled.');
   if (!state || params.get('state') !== state || !params.get('code')) {
-    return failed(ctx, 'That Hack Club sign-in expired or came from somewhere else. Please try again.');
+    return failed(ctx, 'That sign-in attempt expired, or it didn’t start on this site. Please try again.');
   }
   const next = safeNext(Buffer.from(nextB64 || '', 'base64url').toString());
 
@@ -277,13 +277,13 @@ export async function callback(ctx) {
     if (!identity.id) throw new Error('no identity id');
   } catch (e) {
     console.error('Hack Club sign-in failed:', e.name === 'TimeoutError' ? 'timed out' : e.message);
-    return failed(ctx, "Hack Club's sign-in didn't work just now. Please try again.");
+    return failed(ctx, "Signing in with Hack Club didn't work just now. Please try again.");
   }
 
   const clearFlow = cookie(config, FLOW_COOKIE, '', { maxAge: 0, path: '/auth/hackclub' });
   const existing = db.get('SELECT * FROM users WHERE hackclub_id = ?', identity.id);
   if (existing) {
-    if (existing.status !== 'active') return failed(ctx, 'This account has been suspended by a moderator.');
+    if (existing.status !== 'active') return failed(ctx, 'A moderator has suspended this account.');
     storeTokens(config, existing.id, tokens);
     noteVerification(config, existing.id, identity);
     noteAddress(ctx, existing.id);
@@ -326,7 +326,7 @@ export async function signUp(ctx) {
   requireSameOrigin(ctx);
   const body = await readJson(ctx.request);
   const pending = pendingSignup(ctx);
-  if (!pending) throw new HttpError(400, 'Your Hack Club sign-in has expired. Start again with "Sign in with Hack Club".', { code: 'expired' });
+  if (!pending) throw new HttpError(400, 'Your sign-in with Hack Club has expired. Start again by clicking "Sign in with Hack Club".', { code: 'expired' });
   const username = cleanUsername(body.username);
   const displayName = cleanDisplayName(body.displayName, username);
   if (db.get('SELECT id FROM users WHERE username = ?', username)) throw new HttpError(409, 'That username is taken. Try another one.', { field: 'username' });
@@ -338,7 +338,7 @@ export async function signUp(ctx) {
   try {
     user = db.tx(() => {
       if (db.get('SELECT id FROM users WHERE hackclub_id = ?', pending.hackclub_id)) {
-        throw new HttpError(409, 'That Hack Club account already has an account here. Sign in with Hack Club instead.');
+        throw new HttpError(409, 'There’s already an account here for that Hack Club account. Sign in with Hack Club instead.');
       }
       const role = pending.slack_id && config.adminSlackIds.includes(pending.slack_id) ? 'admin' : 'user';
       const row = db.get(

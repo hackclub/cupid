@@ -16,7 +16,7 @@ async function show(file, button) {
   viewer.replaceChildren(pre);
   try {
     const res = await fetch(`/api/games/${id}/source/file?${new URLSearchParams({ path: file.path })}`);
-    if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `Couldn't load it (${res.status}).`);
+    if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `Couldn't load this file (error ${res.status}).`);
     const text = await res.text();
     if (current !== file.path) return;
     const lines = text.replace(/\n$/, '').split('\n');
@@ -42,11 +42,11 @@ async function main() {
     h('h1', {}, h('a', { href: `/play/${id}` }, data.title), h('span', { class: 'subtle' }, ' / source')),
     h('div', { class: 'row' }, h('a', { class: 'c-btn small', href: `/play/${id}` }, icon('play', 14), 'Play'),
       h('a', { class: 'c-btn small primary', href: `/api/games/${id}/game.love`, download: '' }, icon('download', 14), 'Download .love')));
-  $('#source-lead').textContent = `Version ${data.version}${data.owner ? ` by ${data.owner.displayName}` : ''}. ${data.files.length} file${data.files.length === 1 ? '' : 's'}. Made with Cupid on LÖVE 12.`;
+  $('#source-lead').textContent = `This is version ${data.version}${data.owner ? ` by ${data.owner.displayName}` : ''}, with ${data.files.length} file${data.files.length === 1 ? '' : 's'}. It was made with Cupid and runs on LÖVE 12.`;
   const wanted = decodeURIComponent(location.hash.slice(1));
   let first = null;
   list.replaceChildren(...data.files.map((f) => {
-    const b = h('button', { type: 'button', disabled: !f.text, title: f.text ? f.path : 'Not a text file' }, h('span', {}, f.path), h('span', { class: 'size' }, formatBytes(f.size)));
+    const b = h('button', { type: 'button', disabled: !f.text, title: f.text ? f.path : 'This isn’t a text file' }, h('span', {}, f.path), h('span', { class: 'size' }, formatBytes(f.size)));
     if (f.text) {
       b.addEventListener('click', () => show(f, b));
       if (!first || f.path === wanted) first = [f, b];

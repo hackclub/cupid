@@ -28,7 +28,7 @@ function decodeName(bytes, utf8) {
 
 /** Returns {files, uncompressed} or throws a 422. */
 export function inspectZip(bytes) {
-  const notZip = "This isn't a zip file. A game upload is a .love: a zip of the game's files.";
+  const notZip = "This isn't a zip file. To upload a game, send a .love file, which is a zip of the game's files.";
   if (bytes.length < 22) throw bad(notZip);
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (dv.getUint32(0, true) !== LOCAL && dv.getUint32(0, true) !== END) throw bad(notZip);
@@ -53,7 +53,7 @@ export function inspectZip(bytes) {
   let uncompressed = 0;
   let p = cdOffset;
   for (let i = 0; i < count; i++) {
-    if (p + 46 > end || dv.getUint32(p, true) !== CENTRAL) throw bad('The zip is damaged (bad directory entry).');
+    if (p + 46 > end || dv.getUint32(p, true) !== CENTRAL) throw bad('The zip is damaged (one of its directory entries is broken).');
     const flags = dv.getUint16(p + 8, true);
     const method = dv.getUint16(p + 10, true);
     const csize = dv.getUint32(p + 20, true);
@@ -62,11 +62,11 @@ export function inspectZip(bytes) {
     const extraLen = dv.getUint16(p + 30, true);
     const commentLen = dv.getUint16(p + 32, true);
     const localOffset = dv.getUint32(p + 42, true);
-    if (p + 46 + nameLen > end) throw bad('The zip is damaged (bad file name).');
+    if (p + 46 + nameLen > end) throw bad('The zip is damaged (one of its file names is broken).');
     const name = decodeName(bytes.subarray(p + 46, p + 46 + nameLen), flags & 0x800);
     p += 46 + nameLen + extraLen + commentLen;
 
-    if (flags & 1) throw bad('The zip is encrypted. Games must be plain zips.');
+    if (flags & 1) throw bad('The zip is encrypted. Games must be zips that aren’t encrypted.');
     if (method !== 0 && method !== 8) throw bad(`"${name}" uses a compression method the player can't read (only stored and deflate work).`);
     if (localOffset + 30 > cdOffset || dv.getUint32(localOffset, true) !== LOCAL) throw bad(`The zip is damaged ("${name}" is missing).`);
     if (localOffset + 30 + csize > cdOffset) throw bad(`The zip is damaged ("${name}" is cut short).`);
@@ -85,8 +85,8 @@ export function inspectZip(bytes) {
   if (!files.includes('main.lua')) {
     const nested = files.find((f) => /^[^/]+\/main\.lua$/.test(f));
     throw bad(nested
-      ? `main.lua is inside the folder "${nested.split('/')[0]}". LÖVE needs main.lua at the top of the .love: zip the files inside that folder, not the folder itself.`
-      : 'The game needs a main.lua at the top of the .love. That is where LÖVE starts.');
+      ? `main.lua is inside the folder "${nested.split('/')[0]}", but LÖVE needs main.lua at the top of the .love. Zip the files that are inside that folder, not the folder itself.`
+      : 'The game needs a main.lua at the top of the .love, because that is where LÖVE starts running the game.');
   }
   return { files, entries, uncompressed };
 }

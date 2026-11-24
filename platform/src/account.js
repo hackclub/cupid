@@ -58,7 +58,7 @@ export async function deleteAccount(ctx) {
     throw new HttpError(422, 'Type your username to confirm.', { field: 'confirm' });
   }
   if (db.get("SELECT 1 FROM orders WHERE user_id = ? AND status = 'pending'", user.id)) {
-    throw new HttpError(409, 'You have shop orders on their way. Wait until they’re sent (or ask an admin to cancel them) before deleting your account.', { code: 'orders-pending' });
+    throw new HttpError(409, 'You have shop orders that haven’t been sent yet. Wait until they’re sent, or ask an admin to cancel them, before you delete your account.', { code: 'orders-pending' });
   }
   await deleteUser(user.id, ctx.config);
   return json({ deleted: true }, 200, { 'Set-Cookie': clearSessionCookie(ctx) });
@@ -87,7 +87,7 @@ export function listSessions(ctx) {
 export function revokeSession(ctx, id) {
   const user = requireUser(ctx);
   const res = db.run('DELETE FROM sessions WHERE id = ? AND user_id = ?', id, user.id);
-  if (!res.changes) throw new HttpError(404, 'No such sign-in.');
+  if (!res.changes) throw new HttpError(404, 'We couldn’t find that sign-in.');
   return json({ ok: true });
 }
 
@@ -203,9 +203,9 @@ export async function editorCode(ctx) {
   const user = requireUser(ctx);
   const body = await readJson(ctx.request);
   const origin = String(body.origin || '');
-  if (!ctx.config.editorOrigins.includes(origin)) throw new HttpError(422, "That editor isn't one this site works with.", { field: 'origin' });
+  if (!ctx.config.editorOrigins.includes(origin)) throw new HttpError(422, "This site doesn't work with that editor.", { field: 'origin' });
   if (typeof body.challenge !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(body.challenge)) throw new HttpError(422, 'The challenge must be a base64url SHA-256.', { field: 'challenge' });
-  rateLimit(`editor-code:u:${user.id}`, 30, 'signed in editors');
+  rateLimit(`editor-code:u:${user.id}`, 30, 'signed in to the editor');
   const code = randomCode(24);
   db.run('DELETE FROM editor_codes WHERE expires_at < ?', Date.now());
   db.run('INSERT INTO editor_codes (code_hash, user_id, origin, challenge, expires_at) VALUES (?, ?, ?, ?, ?)',

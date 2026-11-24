@@ -79,11 +79,11 @@ async function request(url, options = {}) {
   try {
     res = await fetch(url, options);
   } catch {
-    throw new Error(`Couldn't reach ${hostOf(url)}. Check your connection, or whether the site is running.`);
+    throw new Error(`Couldn't reach ${hostOf(url)}. Check your internet connection, and check that the site is running.`);
   }
   let data = null;
   try { data = await res.json(); } catch { /* not JSON */ }
-  if (!res.ok) throw Object.assign(new Error(data?.error || `The site answered ${res.status}.`), { status: res.status, data });
+  if (!res.ok) throw Object.assign(new Error(data?.error || `The site sent back an error (${res.status}).`), { status: res.status, data });
   return data;
 }
 
@@ -98,9 +98,9 @@ function upload(method, url, body, token, onProgress) {
       let data = null;
       try { data = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
       if (xhr.status >= 200 && xhr.status < 300) resolve(data);
-      else reject(Object.assign(new Error(data?.error || `The site answered ${xhr.status}.`), { status: xhr.status, data }));
+      else reject(Object.assign(new Error(data?.error || `The site sent back an error (${xhr.status}).`), { status: xhr.status, data }));
     };
-    xhr.onerror = () => reject(new Error(`Couldn't reach ${hostOf(url)}. Check your connection, or whether the site is running.`));
+    xhr.onerror = () => reject(new Error(`Couldn't reach ${hostOf(url)}. Check your internet connection, and check that the site is running.`));
     xhr.send(body);
   });
 }
@@ -125,9 +125,9 @@ function signInBody(base, onSignedIn) {
     }
   });
   return h('div', { class: 'signin-card' },
-    h('p', {}, `Games live on ${hostOf(base)}, under your account. Sign in with your Hack Club account to publish, post devlogs and ship your game for hearts.`),
+    h('p', {}, `Your games are kept on ${hostOf(base)}, under your account. Sign in with your Hack Club account to publish your game, post devlogs and ship your game for hearts.`),
     btn,
-    h('p', { style: { fontSize: '12px' } }, 'No account yet? You can make one in the window that opens. It\'s free.'),
+    h('p', { style: { fontSize: '12px' } }, 'Don\'t have an account yet? You can make one in the window that opens. It\'s free.'),
     err);
 }
 
@@ -138,7 +138,7 @@ function signInBody(base, onSignedIn) {
 export async function publishDialog({ project, files, screenshot, platformUrl } = {}) {
   const base = baseUrl(platformUrl);
   let user = account(base);
-  if (user) refreshAccount(base).then((u) => { if (!u && user) toast('The site signed this editor out. Sign in again to publish.', { type: 'error' }); });
+  if (user) refreshAccount(base).then((u) => { if (!u && user) toast('You were signed out of the site. Sign in again to publish.', { type: 'error' }); });
   let existing = published(project.id, base);
 
   const body = h('div', {});
@@ -156,14 +156,14 @@ export async function publishDialog({ project, files, screenshot, platformUrl } 
   const thumbBox = h('button', { type: 'button', class: 'publish-thumb', title: 'Choose a thumbnail' });
   const thumbNote = h('div', { class: 'setting-desc' });
   function renderThumb() {
-    thumbBox.replaceChildren(thumb ? h('img', { src: thumb.url, alt: 'Thumbnail' }) : h('span', {}, 'No thumbnail', h('br'), 'Click to pick'));
-    thumbNote.textContent = thumb ? thumb.label : 'Games with a picture get played more. Shipping needs one.';
+    thumbBox.replaceChildren(thumb ? h('img', { src: thumb.url, alt: 'Thumbnail' }) : h('span', {}, 'No thumbnail', h('br'), 'Click to choose one'));
+    thumbNote.textContent = thumb ? thumb.label : 'People play games that have a picture more often. You need a thumbnail to ship your game.';
     if (thumb) thumbBox.classList.add('c-pop');
     setTimeout(() => thumbBox.classList.remove('c-pop'), 400);
   }
   async function useScreenshot() {
     const blob = await screenshot?.();
-    if (blob) setThumb(blob, 'A screenshot of your game, just now.');
+    if (blob) setThumb(blob, 'This screenshot of your game was taken just now.');
     else toast('Run the game first, then take a screenshot of it.', { type: 'info' });
   }
   thumbBox.addEventListener('click', async () => {
@@ -177,7 +177,7 @@ export async function publishDialog({ project, files, screenshot, platformUrl } 
   });
   // Start with a screenshot when the game is running, else the first PNG called cover/thumbnail/icon.
   screenshot?.().then((blob) => {
-    if (blob && !thumb) setThumb(blob, 'A screenshot of your game, just now.');
+    if (blob && !thumb) setThumb(blob, 'This screenshot of your game was taken just now.');
     else if (!thumb) {
       const guess = pngs.find((p) => /(cover|thumb|thumbnail|icon|screenshot|title)\.png$/i.test(p));
       if (guess) setThumb(new Blob([asBytes(files[guess])], { type: 'image/png' }), guess);
@@ -186,7 +186,7 @@ export async function publishDialog({ project, files, screenshot, platformUrl } 
   });
 
   const titleInput = h('input', { class: 'input', maxlength: String(MAX_TITLE), value: existing?.title || project.name, 'aria-label': 'Title', spellcheck: 'true' });
-  const descInput = h('textarea', { class: 'input', maxlength: String(MAX_DESCRIPTION), rows: '4', placeholder: 'What is it? How do you play? (Keys, goal, anything a player needs.)', 'aria-label': 'Description' });
+  const descInput = h('textarea', { class: 'input', maxlength: String(MAX_DESCRIPTION), rows: '4', placeholder: 'What is your game? How do you play it? List the keys, the goal and anything else that a player needs to know.', 'aria-label': 'Description' });
   descInput.value = existing?.description || '';
   const err = h('div', { class: 'field-error', role: 'alert' });
   const progress = h('div', { class: 'setting-desc', 'aria-live': 'polite' });
@@ -210,12 +210,12 @@ export async function publishDialog({ project, files, screenshot, platformUrl } 
           h('div', { class: 'field' }, h('label', {}, 'Title'), titleInput),
           h('div', { class: 'field' }, h('label', {}, 'Description'), descInput)),
         h('div', { class: 'field' }, h('label', {}, 'Thumbnail'), thumbBox, thumbNote)),
-      existing ? h('p', { class: 'settings-note' }, 'This updates your game at ', h('a', { href: existing.url, target: '_blank', rel: 'noopener' }, existing.url.replace(/^https?:\/\//, '')), '. The link stays the same.') : null,
+      existing ? h('p', { class: 'settings-note' }, 'Publishing again updates your game at ', h('a', { href: existing.url, target: '_blank', rel: 'noopener' }, existing.url.replace(/^https?:\/\//, '')), '. The link stays the same.') : null,
       progress,
       err].filter(Boolean));
     renderThumb();
     const actions = [];
-    if (existing) actions.push({ label: 'Remove from site', value: 'delete', ghost: true, left: true });
+    if (existing) actions.push({ label: 'Remove from the site', value: 'delete', ghost: true, left: true });
     actions.push({ label: 'Cancel', value: null, ghost: true }, { label: existing ? 'Update' : 'Publish', value: 'publish', primary: true, submit: true });
     setActions(actions);
     setTimeout(() => titleInput.focus(), 30);
@@ -232,9 +232,9 @@ export async function publishDialog({ project, files, screenshot, platformUrl } 
       h('h3', { style: { margin: 0, font: '800 22px/1.1 var(--font-display)' } }, updated ? 'Updated!' : 'Published!'),
       h('div', { class: 'share-box', style: { width: '100%' } }, h('input', { class: 'input', readonly: true, value: url }), copy),
       h('ol', { class: 'publish-steps' },
-        h('li', {}, h('span', { class: 'n' }, '1'), h('span', {}, 'Post a devlog on the game\'s page: what you made since last time, with a screenshot.')),
-        h('li', {}, h('span', { class: 'n' }, '2'), h('span', {}, 'When it\'s playable and you\'ve tracked enough time, press Ship on the game\'s page.')),
-        h('li', {}, h('span', { class: 'n' }, '3'), h('span', {}, 'A reviewer plays it. Approved hours turn into hearts for the shop.')))));
+        h('li', {}, h('span', { class: 'n' }, '1'), h('span', {}, 'Post a devlog on the game\'s page. Say what you made since last time, and add a screenshot.')),
+        h('li', {}, h('span', { class: 'n' }, '2'), h('span', {}, 'When the game is playable and you have tracked enough time, press Ship on the game\'s page.')),
+        h('li', {}, h('span', { class: 'n' }, '3'), h('span', {}, 'A reviewer plays your game. For each hour that the reviewer approves, you get hearts to spend in the shop.')))));
     setActions([{ label: 'Close', value: 'done', ghost: true }, { label: 'Open the game\'s page', value: 'open', primary: true, submit: true }]);
   }
 
@@ -263,7 +263,7 @@ export async function publishDialog({ project, files, screenshot, platformUrl } 
     try {
       progress.textContent = 'Packing the game…';
       const love = await buildLove(files);
-      if (love.length > MAX_GAME_BYTES) throw new Error(`The game is ${formatBytes(love.length)} packed; the limit is 25 MB. Remove files it doesn't use, or make images and sounds smaller.`);
+      if (love.length > MAX_GAME_BYTES) throw new Error(`The packed game is ${formatBytes(love.length)}, but the limit is 25 MB. Remove files that the game doesn't use, or make its images and sounds smaller.`);
       if (thumb && thumb.blob.size > MAX_THUMBNAIL_BYTES) throw new Error('The thumbnail is bigger than 1 MB. Pick a smaller one.');
       const form = new FormData();
       form.append('meta', JSON.stringify({
@@ -301,7 +301,7 @@ export async function publishDialog({ project, files, screenshot, platformUrl } 
       renderDone({ ...game, playUrl: url }, Boolean(existing));
     } catch (e) {
       progress.textContent = '';
-      err.textContent = e.data?.code === 'sign-in' || e.status === 401 ? 'The site signed this editor out. Sign in again.' : e.message;
+      err.textContent = e.data?.code === 'sign-in' || e.status === 401 ? 'You were signed out of the site. Sign in again.' : e.message;
       if (e.status === 401) { user = null; renderSignIn(); }
     } finally {
       busy = false;
@@ -314,12 +314,12 @@ export async function publishDialog({ project, files, screenshot, platformUrl } 
     else if (value === 'done') finish(result);
     else if (value === 'open') { window.open(result?.url || existing?.url, '_blank', 'noopener'); finish(result); }
     else if (value === 'delete') {
-      const ok = await confirmDialog({ title: 'Remove from the site?', message: `“${existing.title}” and its page, devlogs and plays will be deleted from ${hostOf(base)}. Your project here stays.`, okLabel: 'Remove', danger: true });
+      const ok = await confirmDialog({ title: 'Remove from the site?', message: `This deletes “${existing.title}” from ${hostOf(base)}, along with its page, devlogs and plays. Your project in this editor won't be deleted.`, okLabel: 'Remove', danger: true });
       if (!ok) return;
       try {
         await request(`${base}/api/games/${existing.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${accountToken(base)}` } });
         savePublished(project.id, null);
-        toast('Removed from the site.', { type: 'success' });
+        toast('Your game was removed from the site.', { type: 'success' });
         finish({ deleted: existing.id });
       } catch (e) {
         err.textContent = e.message;
@@ -360,7 +360,7 @@ export async function publishDialog({ project, files, screenshot, platformUrl } 
 
 export async function fetchRemix(platformUrl, gameId) {
   const base = baseUrl(platformUrl);
-  if (!/^[0-9a-zA-Z_-]{4,32}$/.test(String(gameId))) throw new Error("That isn't a game id.");
+  if (!/^[0-9a-zA-Z_-]{4,32}$/.test(String(gameId))) throw new Error("That isn't a valid game ID.");
   const { game } = await request(`${base}/api/games/${gameId}`);
   const src = game.gameUrl || game.sourceUrl || `${base}/api/games/${gameId}/game.love`;
   let res;
@@ -369,7 +369,7 @@ export async function fetchRemix(platformUrl, gameId) {
   } catch {
     throw new Error(`Couldn't reach ${hostOf(base)} to download the game.`);
   }
-  if (!res.ok) throw new Error(`The game couldn't be downloaded (${res.status}).`);
+  if (!res.ok) throw new Error(`The game couldn't be downloaded (error ${res.status}).`);
   const files = await unzipToProjectFiles(new Uint8Array(await res.arrayBuffer()));
   return { name: `${game.title} (remix)`.slice(0, 80), files, remixOf: game.id, title: game.title };
 }

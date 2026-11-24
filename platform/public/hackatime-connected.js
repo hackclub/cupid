@@ -15,15 +15,15 @@ panel.setAttribute('aria-busy', 'false');
 const top = h('div', { class: 'auth-top blue' });
 if (error) {
   panel.replaceChildren(top,
-    h('h1', {}, "Hackatime didn't connect"),
+    h('h1', {}, "Connecting Hackatime didn't work"),
     h('p', { class: 'lead' }, error),
     h('p', { class: 'fine mt-16' }, 'Close this window and choose Connect Hackatime in the editor to try again.'),
     close);
 } else {
   panel.replaceChildren(top,
     h('h1', {}, 'Hackatime is connected'),
-    h('p', { class: 'lead' }, 'You can close this window and go back to the editor. It picks up your Hackatime key by itself.'),
-    h('p', { class: 'fine mt-16' }, 'Disconnect it any time on your account page.'),
+    h('p', { class: 'lead' }, 'You can close this window and go back to the editor. The editor gets your Hackatime key automatically.'),
+    h('p', { class: 'fine mt-16' }, 'You can disconnect it any time on your account page.'),
     close);
   setTimeout(() => burst(panel.querySelector('h1'), 12), 200);
 }

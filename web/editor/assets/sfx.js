@@ -45,9 +45,9 @@ export class SfxEditor {
       }
     } catch (e) {
       this.el.replaceChildren(h('div', { class: 'at-empty' },
-        h('strong', {}, "This sound effect file couldn't be read."),
+        h('strong', {}, "This .sfx file couldn't be read."),
         h('span', {}, String(e.message || e)),
-        h('button', { type: 'button', class: 'at-btn at-primary', onclick: () => { this.params = newSfxParams(); this.build(); this.changed(); } }, 'Start a new sound here')));
+        h('button', { type: 'button', class: 'at-btn at-primary', onclick: () => { this.params = newSfxParams(); this.build(); this.changed(); } }, 'Start a new sound in this file')));
       return;
     }
     this.build();
@@ -56,7 +56,7 @@ export class SfxEditor {
   build() {
     this.metaLabel = h('span', { class: 'at-meta' });
     this.savedLabel = h('span', { class: 'at-saved', 'aria-live': 'polite' });
-    this.autoBtn = button({ icon: 'repeat', label: 'Auto-play', title: 'Play after each change', cls: 'at-toggle', pressed: this.autoplay,
+    this.autoBtn = button({ icon: 'repeat', label: 'Auto-play', title: 'Play the sound after each change', cls: 'at-toggle', pressed: this.autoplay,
       onClick: () => { this.autoplay = !this.autoplay; this.autoBtn.setAttribute('aria-pressed', String(this.autoplay)); pulse(this.autoBtn); } });
     this.undoBtn = button({ icon: 'undo', title: 'Undo (Ctrl+Z)', onClick: () => this.undo() });
     this.redoBtn = button({ icon: 'redo', title: 'Redo (Ctrl+Shift+Z)', onClick: () => this.redo() });
@@ -72,7 +72,7 @@ export class SfxEditor {
     const presets = h('aside', { class: 'sfx-presets' },
       h('div', { class: 'c-label' }, 'Generate'),
       ...PRESETS.map((p) => {
-        const b = h('button', { type: 'button', class: `sfx-preset tint-${PRESET_COLORS[p.id] || 'pink'}`, title: `A new ${p.label.toLowerCase()} sound` },
+        const b = h('button', { type: 'button', class: `sfx-preset tint-${PRESET_COLORS[p.id] || 'pink'}`, title: `Make a new ${p.label.toLowerCase()} sound` },
           h('span', {}, p.label), icon('dice'));
         b.addEventListener('click', () => {
           this.set(p.make(Math.random), { play: true, commit: true });
@@ -82,12 +82,12 @@ export class SfxEditor {
       }),
       h('div', { class: 'c-label sfx-gap' }, 'Change'),
       (() => {
-        const b = h('button', { type: 'button', class: 'sfx-preset tint-ink', title: 'Nudge the sliders a little' }, h('span', {}, 'Mutate'), icon('shuffle'));
+        const b = h('button', { type: 'button', class: 'sfx-preset tint-ink', title: 'Move the sliders a little, at random' }, h('span', {}, 'Mutate'), icon('shuffle'));
         b.addEventListener('click', () => { this.set(mutate(this.params), { play: true, commit: true }); pulse(b); });
         return b;
       })(),
       (() => {
-        const b = h('button', { type: 'button', class: 'sfx-preset tint-plain', title: 'Back to a plain tone' }, h('span', {}, 'Reset'), icon('undo'));
+        const b = h('button', { type: 'button', class: 'sfx-preset tint-plain', title: 'Go back to a plain tone' }, h('span', {}, 'Reset'), icon('undo'));
         b.addEventListener('click', () => { this.set({ ...SFX_DEFAULTS, wave: this.params.wave }, { play: true, commit: true }); pulse(b); });
         return b;
       })());
@@ -267,7 +267,7 @@ export class SfxEditor {
     this.player?.stop();
     const samples = this.render();
     this.player = playSamples(samples, SFX_RATE, { onEnded: () => this.stopAnim() });
-    if (!this.player) { this.host.toast('This browser has no Web Audio, so sounds cannot play here.', { type: 'error' }); return; }
+    if (!this.player) { this.host.toast("This browser doesn't support Web Audio, so sounds can't play here.", { type: 'error' }); return; }
     this.playBtn.classList.remove('playing');
     void this.playBtn.offsetWidth;
     this.playBtn.classList.add('playing');
@@ -297,7 +297,7 @@ export class SfxEditor {
     this.dirty = false;
     this.host.setDirty(false);
     if (this.savedLabel) {
-      this.savedLabel.textContent = `Saved + ${wavPathFor(this.host.path).split('/').pop()}`;
+      this.savedLabel.textContent = `Saved, and updated ${wavPathFor(this.host.path).split('/').pop()}`;
       pulse(this.savedLabel);
       clearTimeout(this.savedTimer);
       this.savedTimer = setTimeout(() => { this.savedLabel.textContent = ''; }, 1800);
@@ -318,10 +318,10 @@ export class SfxEditor {
     const wav = wavPathFor(this.host.path);
     const name = luaName(wav, 'sound');
     return [
-      `-- ${wav} (baked from ${this.host.path} each time you save)`,
+      `-- The editor makes ${wav} again from ${this.host.path} whenever you save.`,
       `local ${name} = love.audio.newSource("${wav}", "static")`,
       '',
-      '-- play it; a clone lets the sound overlap itself:',
+      '-- Play a copy of the sound, so that it can overlap with itself:',
       `${name}:clone():play()`,
       '',
     ].join('\n');

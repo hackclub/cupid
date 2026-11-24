@@ -64,9 +64,9 @@ export function listShop(ctx) {
 
 export async function getItemImage(ctx, id) {
   const row = db.get('SELECT * FROM shop_items WHERE id = ?', Number(id));
-  if (!row?.image_ext) throw new HttpError(404, 'No such picture.');
+  if (!row?.image_ext) throw new HttpError(404, 'That picture doesn’t exist.');
   const file = await readImage('shop', row.id, row.image_ext, ctx.request);
-  if (!file) throw new HttpError(404, 'No such picture.');
+  if (!file) throw new HttpError(404, 'That picture doesn’t exist.');
   const headers = new Headers({ 'Content-Type': IMAGE_TYPES[row.image_ext], ETag: file.etag, 'Cache-Control': 'public, max-age=86400' });
   if (file.notModified) return new Response(null, { status: 304, headers });
   headers.set('Content-Length', String(file.size));
@@ -82,13 +82,13 @@ export async function orderItem(ctx, id) {
   if (!item) throw new HttpError(404, "That item isn't in the shop anymore.");
   rateLimit(`order:u:${user.id}`, config.orderLimit, 'ordered');
   // Cheap checks first, so nobody waits on Hack Club for an order that can't happen.
-  if (balanceOf(user.id) < item.price) throw new HttpError(409, `That costs ${item.price} ♥ and you have ${balanceOf(user.id)} ♥.`, { code: 'not-enough-hearts' });
+  if (balanceOf(user.id) < item.price) throw new HttpError(409, `That costs ${item.price} ♥, but you only have ${balanceOf(user.id)} ♥.`, { code: 'not-enough-hearts' });
   if (item.stock !== null && item.stock <= 0) throw new HttpError(409, 'That one is sold out.', { code: 'sold-out' });
 
   const identity = await fetchIdentity(config, user);
   const fresh = db.get('SELECT * FROM users WHERE id = ?', user.id);
   if (!isEligible(config, fresh)) {
-    throw new HttpError(403, 'Only people verified with Hack Club (and eligible for YSWS) can order. Check your verification on auth.hackclub.com.', { code: 'not-eligible', verification: verificationOf(fresh) });
+    throw new HttpError(403, 'Only people who are verified with Hack Club and eligible for YSWS can order. Check your verification status on auth.hackclub.com.', { code: 'not-eligible', verification: verificationOf(fresh) });
   }
   if (!identity.address) {
     throw new HttpError(409, 'Add a shipping address to your Hack Club account (auth.hackclub.com) first, so we know where to send it.', { code: 'no-address' });
@@ -128,7 +128,7 @@ function cleanItem(body, partial) {
   if (!partial || has('description')) out.description = cleanText('description', body.description, LIMITS.itemDescription, { label: 'description', words: false });
   if (!partial || has('price')) {
     const p = Number(body.price);
-    if (!Number.isInteger(p) || p < 1 || p > 1_000_000) throw new HttpError(422, 'The price is a whole number of hearts, at least 1.', { field: 'price' });
+    if (!Number.isInteger(p) || p < 1 || p > 1_000_000) throw new HttpError(422, 'The price must be a whole number of hearts, and at least 1.', { field: 'price' });
     out.price = p;
   }
   const optInt = (k, field, label) => {
@@ -141,7 +141,7 @@ function cleanItem(body, partial) {
   };
   optInt('stock', 'stock', 'Stock');
   optInt('maxPerUser', 'max_per_user', 'The limit per person');
-  if (!partial || has('regions')) out.regions = cleanLine('regions', body.regions ?? '', 200, { required: false, label: 'regions note', words: false });
+  if (!partial || has('regions')) out.regions = cleanLine('regions', body.regions ?? '', 200, { required: false, label: 'note about where it ships', words: false });
   if (!partial || has('imageUrl')) out.image_url = cleanImageUrl(body.imageUrl);
   if (!partial || has('color')) out.color = COLORS.includes(body.color) ? body.color : 'pink';
   if (!partial || has('active')) out.active = body.active === false ? 0 : 1;
@@ -171,7 +171,7 @@ export async function adminCreateItem(ctx) {
 export async function adminUpdateItem(ctx, id) {
   const { actor } = requireRole(ctx, 'admin');
   const row = db.get('SELECT * FROM shop_items WHERE id = ?', Number(id));
-  if (!row) throw new HttpError(404, 'No such item.');
+  if (!row) throw new HttpError(404, 'That item doesn’t exist.');
   const f = cleanItem(await readJson(ctx.request), true);
   const keys = Object.keys(f);
   if (keys.length) db.run(`UPDATE shop_items SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, ...keys.map((k) => f[k]), Date.now(), row.id);
@@ -183,7 +183,7 @@ export async function adminUpdateItem(ctx, id) {
 export async function adminItemImage(ctx, id) {
   const { actor } = requireRole(ctx, 'admin');
   const row = db.get('SELECT * FROM shop_items WHERE id = ?', Number(id));
-  if (!row) throw new HttpError(404, 'No such item.');
+  if (!row) throw new HttpError(404, 'That item doesn’t exist.');
   const bytes = new Uint8Array(await ctx.request.arrayBuffer().catch(() => {
     throw new HttpError(413, 'The picture can be at most 2 MB.');
   }));
@@ -200,7 +200,7 @@ export async function adminItemImage(ctx, id) {
 export async function adminDeleteItem(ctx, id) {
   const { actor } = requireRole(ctx, 'admin');
   const row = db.get('SELECT * FROM shop_items WHERE id = ?', Number(id));
-  if (!row) throw new HttpError(404, 'No such item.');
+  if (!row) throw new HttpError(404, 'That item doesn’t exist.');
   if (db.get('SELECT 1 FROM orders WHERE item_id = ?', row.id)) {
     db.run('UPDATE shop_items SET active = 0, updated_at = ? WHERE id = ?', Date.now(), row.id);
     logAction(actor, 'shop-retire', `item:${row.id}`, row.name);
@@ -233,7 +233,7 @@ export function adminOrders(ctx) {
 export function adminOrder(ctx, id) {
   const { actor } = requireRole(ctx, 'admin');
   const row = db.get('SELECT o.*, u.username, u.display_name, u.slack_id FROM orders o JOIN users u ON u.id = o.user_id WHERE o.id = ?', Number(id));
-  if (!row) throw new HttpError(404, 'No such order.');
+  if (!row) throw new HttpError(404, 'That order doesn’t exist.');
   const address = unsealJson(ctx.config, 'order-address', row.id, row.address);
   logAction(actor, 'view-address', `order:${row.id}`);
   return json({ order: { ...orderView(row), user: { username: row.username, displayName: row.display_name, slackId: row.slack_id }, handledBy: row.handled_by, address } });
@@ -244,13 +244,13 @@ async function decide(ctx, id, status) {
   const body = await readOptionalJson(ctx.request);
   const note = cleanText('note', body.note, 500, { label: 'note', words: false, required: status === 'rejected' });
   const row = db.get('SELECT * FROM orders WHERE id = ?', Number(id));
-  if (!row) throw new HttpError(404, 'No such order.');
+  if (!row) throw new HttpError(404, 'That order doesn’t exist.');
   if (row.status !== 'pending') throw new HttpError(409, `This order was already ${row.status}.`);
   db.tx(() => {
     const res = db.run("UPDATE orders SET status = ?, admin_note = ?, handled_by = ?, updated_at = ? WHERE id = ? AND status = 'pending'", status, note, actor, Date.now(), row.id);
-    if (!res.changes) throw new HttpError(409, 'This order was already decided.');
+    if (!res.changes) throw new HttpError(409, 'Someone already handled this order.');
     if (status === 'rejected') {
-      addEntry(row.user_id, row.price, 'refund', { ref: `order:${row.id}`, note: `Refund: ${row.item_name}`, actor });
+      addEntry(row.user_id, row.price, 'refund', { ref: `order:${row.id}`, note: `Refund for ${row.item_name}`, actor });
       if (row.item_id) db.run('UPDATE shop_items SET stock = stock + 1 WHERE id = ? AND stock IS NOT NULL', row.item_id);
     }
     // A fulfilled order doesn't need its address anymore once it's sent.

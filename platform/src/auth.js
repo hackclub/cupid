@@ -135,7 +135,7 @@ const RANK = { user: 0, reviewer: 1, admin: 2 };
 export function requireRole(ctx, role) {
   if (isAdminToken(ctx)) return { user: null, actor: 'admin token', role: 'admin' };
   if (bearer(ctx.request) && !ctx.config.adminToken && !auth(ctx)) {
-    throw new HttpError(503, 'The admin token is off: set ADMIN_TOKEN (see deploy/env.example).');
+    throw new HttpError(503, 'The admin token is turned off. Set ADMIN_TOKEN to turn it on (see deploy/env.example).');
   }
   const user = requireUser(ctx);
   if ((RANK[user.role] ?? 0) < RANK[role]) {

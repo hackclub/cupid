@@ -120,7 +120,7 @@ export function patternLetter(i) {
 
 export function parseSong(text) {
   const data = typeof text === 'string' && text.trim() ? JSON.parse(text) : {};
-  if (!isObj(data)) throw new Error('A song file must hold a JSON object.');
+  if (!isObj(data)) throw new Error('A .song file must contain a JSON object.');
   return normalizeSong(data);
 }
 

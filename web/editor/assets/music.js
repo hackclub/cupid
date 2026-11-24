@@ -44,8 +44,8 @@ export class MusicEditor {
       this.song = typeof text === 'string' && text.trim() ? parseSong(text) : defaultSong();
     } catch (e) {
       this.el.append(h('div', { class: 'at-empty' },
-        h('strong', {}, "This song file couldn't be read."), h('span', {}, String(e.message || e)),
-        h('button', { type: 'button', class: 'at-btn at-primary', onclick: () => { this.song = defaultSong(); this.build(); this.changed(); } }, 'Start a new song here')));
+        h('strong', {}, "This .song file couldn't be read."), h('span', {}, String(e.message || e)),
+        h('button', { type: 'button', class: 'at-btn at-primary', onclick: () => { this.song = defaultSong(); this.build(); this.changed(); } }, 'Start a new song in this file')));
       return;
     }
     this.build();
@@ -87,7 +87,7 @@ export class MusicEditor {
       onChange: () => this.edit(() => {}),
     });
     this.swing.el.classList.add('mu-swing');
-    this.loopBtn = button({ icon: 'repeat', label: 'Loop', title: 'The baked WAV loops seamlessly', cls: 'at-toggle', onClick: () => this.edit(() => { this.song.loop = !this.song.loop; }) });
+    this.loopBtn = button({ icon: 'repeat', label: 'Loop', title: 'Make the saved WAV file loop without a gap', cls: 'at-toggle', onClick: () => this.edit(() => { this.song.loop = !this.song.loop; }) });
     this.undoBtn = button({ icon: 'undo', title: 'Undo (Ctrl+Z)', onClick: () => this.undo() });
     this.redoBtn = button({ icon: 'redo', title: 'Redo (Ctrl+Shift+Z)', onClick: () => this.redo() });
     const top = h('div', { class: 'at-bar' },
@@ -218,7 +218,7 @@ export class MusicEditor {
       const p = this.song.patterns[pi];
       const b = h('button', {
         type: 'button', class: `mu-slot tint-${PATTERN_COLORS[pi % PATTERN_COLORS.length]} ${i === arrive ? 'sp-arrive' : ''}`,
-        title: `Plays pattern ${p?.name}. Click to edit it, Shift-click to put the selected pattern here, right-click to remove.`,
+        title: `This plays pattern ${p?.name}. Click to edit the pattern. Shift-click to put the selected pattern here. Right-click to remove it from the song.`,
       }, p?.name ?? '?');
       b.dataset.slot = String(i);
       b.addEventListener('click', (e) => {
@@ -233,7 +233,7 @@ export class MusicEditor {
       return b;
     });
     const add = button({ icon: 'plus', title: 'Add the selected pattern to the end of the song', cls: 'mu-slot-add', onClick: () => {
-      if (this.song.order.length >= MAX_ORDER) { this.host.toast(`A song plays at most ${MAX_ORDER} patterns.`, { type: 'info' }); return; }
+      if (this.song.order.length >= MAX_ORDER) { this.host.toast(`A song can play at most ${MAX_ORDER} patterns.`, { type: 'info' }); return; }
       this.edit(() => { this.song.order.push(this.pattern); }, { arriveSlot: this.song.order.length });
     } });
     this.orderEl.replaceChildren(...slots, add);
@@ -356,20 +356,20 @@ export class MusicEditor {
       }
     } else if (inst.type === 'drums') {
       body.push(sliderFor({ key: 'volume', label: 'Kit volume', min: 0, max: 1, digits: 2, format: (v) => `${Math.round(v * 100)}%` }, inst),
-        h('p', { class: 'mu-hint' }, 'Each row is one drum. Click the row names to hear them.'));
+        h('p', { class: 'mu-hint' }, 'Each row is one drum. Click the name of a row to hear its drum.'));
     } else {
       const files = this.sfxFiles();
       const pick = files.length
-        ? h('select', { class: 'at-text', 'aria-label': 'Sound effect file' }, h('option', { value: '' }, 'Choose a .sfx file…'), ...files.map((f) => h('option', { value: f, selected: f === inst.sfx }, f)))
-        : h('input', { type: 'text', class: 'at-text', value: inst.sfx, placeholder: 'sfx/coin.sfx', 'aria-label': 'Sound effect file' });
+        ? h('select', { class: 'at-text', 'aria-label': '.sfx file to play' }, h('option', { value: '' }, 'Choose a .sfx file…'), ...files.map((f) => h('option', { value: f, selected: f === inst.sfx }, f)))
+        : h('input', { type: 'text', class: 'at-text', value: inst.sfx, placeholder: 'sfx/coin.sfx', 'aria-label': '.sfx file to play' });
       pick.addEventListener('change', () => { this.edit(() => { inst.sfx = pick.value.trim(); }); this.preview(60); });
       const pitched = h('input', { type: 'checkbox', checked: inst.pitched });
       pitched.addEventListener('change', () => this.edit(() => { inst.pitched = pitched.checked; }));
       body.push(h('div', { class: 'c-label' }, 'Sound effect'), pick,
-        h('label', { class: 'at-check' }, pitched, h('span', {}, 'Follow the note (C4 plays it as made)')),
+        h('label', { class: 'at-check' }, pitched, h('span', {}, 'Follow the note (at C4, the sound plays as it was made)')),
         sliderFor({ key: 'volume', label: 'Volume', min: 0, max: 1, digits: 2, format: (v) => `${Math.round(v * 100)}%` }, inst));
       if (!files.length && !this.host.list) body.push(h('p', { class: 'mu-hint' }, 'Type the path of a .sfx file in this project.'));
-      else if (!files.length) body.push(h('p', { class: 'mu-hint' }, 'Make a sound effect first (New › Sound effect).'));
+      else if (!files.length) body.push(h('p', { class: 'mu-hint' }, 'Make a sound effect first. Press + Sound effect at the top of the file panel.'));
     }
 
     const chanVol = sliderFor({ key: 'volume', label: 'Channel volume', min: 0, max: 1, digits: 2, format: (v) => `${Math.round(v * 100)}%` }, ch);
@@ -498,7 +498,7 @@ export class MusicEditor {
   }
 
   addPattern(duplicate) {
-    if (this.song.patterns.length >= MAX_PATTERNS) { this.host.toast(`A song has at most ${MAX_PATTERNS} patterns.`, { type: 'info' }); return; }
+    if (this.song.patterns.length >= MAX_PATTERNS) { this.host.toast(`A song can have at most ${MAX_PATTERNS} patterns.`, { type: 'info' }); return; }
     const i = this.song.patterns.length;
     this.edit(() => {
       const notes = duplicate ? structuredClone(this.song.patterns[this.pattern].notes) : [];
@@ -509,7 +509,7 @@ export class MusicEditor {
   }
 
   deletePattern() {
-    if (this.song.patterns.length < 2) { this.host.toast('A song needs at least one pattern.', { type: 'info' }); pulse(this.patternsEl.children[0], 'c-nope'); return; }
+    if (this.song.patterns.length < 2) { this.host.toast('A song must have at least one pattern.', { type: 'info' }); pulse(this.patternsEl.children[0], 'c-nope'); return; }
     const del = this.pattern;
     this.edit(() => {
       this.song.patterns.splice(del, 1);
@@ -529,7 +529,7 @@ export class MusicEditor {
         for (const x of p.notes) x.length = Math.min(x.length, n - x.step);
       }
     });
-    if (lost) this.host.toast(`Notes after step ${n} were removed. Undo brings them back.`, { type: 'info' });
+    if (lost) this.host.toast(`Notes after step ${n} were removed. Press Undo to bring them back.`, { type: 'info' });
     this.renderGrid();
   }
 
@@ -730,7 +730,7 @@ export class MusicEditor {
     const { samples, stepSamples } = this.render();
     const loop = this.mode === 'pattern' || this.song.loop;
     this.player = playSamples(samples, SONG_RATE, { loop, offset, onEnded: () => this.stop() });
-    if (!this.player) { this.host.toast('This browser has no Web Audio, so songs cannot play here.', { type: 'error' }); return; }
+    if (!this.player) { this.host.toast("This browser doesn't support Web Audio, so songs can't play here.", { type: 'error' }); return; }
     this.stepSeconds = stepSamples / SONG_RATE;
     this.playBtn.replaceChildren(icon('stop', 18));
     this.playBtn.classList.add('playing');
@@ -812,7 +812,7 @@ export class MusicEditor {
     this.dirty = false;
     this.host.setDirty(false);
     if (this.savedLabel) {
-      this.savedLabel.textContent = `Saved + ${wavPathFor(this.host.path).split('/').pop()}`;
+      this.savedLabel.textContent = `Saved, and updated ${wavPathFor(this.host.path).split('/').pop()}`;
       pulse(this.savedLabel);
       clearTimeout(this.savedTimer);
       this.savedTimer = setTimeout(() => { this.savedLabel.textContent = ''; }, 1800);
@@ -843,7 +843,7 @@ export class MusicEditor {
     const wav = wavPathFor(this.host.path);
     const name = luaName(wav, 'music');
     return [
-      `-- ${wav} (baked from ${this.host.path} each time you save)`,
+      `-- The editor makes ${wav} again from ${this.host.path} whenever you save.`,
       `local ${name} = love.audio.newSource("${wav}", "stream")`,
       `${name}:setLooping(${this.song.loop ? 'true' : 'false'})`,
       `${name}:play()`,

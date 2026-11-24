@@ -112,7 +112,7 @@ async function renderSide() {
     side.append(await shipBox(), settingsPanel());
   } else if (!me) {
     side.append(h('div', { class: 'panel tint-yellow' }, h('h3', {}, 'Make one too'),
-      h('p', { class: 'mt-8' }, 'Cupid is a Hack Club YSWS: make a game, ship it, get stuff.'),
+      h('p', { class: 'mt-8' }, 'Cupid is a Hack Club YSWS. You make a game, ship it, and get stuff for it.'),
       h('div', { class: 'row mt-16' }, h('a', { class: 'c-btn small ink', href: '/' }, 'How it works'))));
   }
 }
@@ -133,35 +133,35 @@ async function shipBox() {
 
   if (pending) {
     parts.push(h('p', {}, statusChip('pending')),
-      h('p', { class: 'mt-8' }, `${hoursText(pending.hours)} of new time, shipped ${timeAgo(pending.createdAt)}. A reviewer will play it soon.`));
+      h('p', { class: 'mt-8' }, `You shipped ${hoursText(pending.hours)} of new time ${timeAgo(pending.createdAt)}. A reviewer will play it soon.`));
     box.replaceChildren(...parts);
     return box;
   }
   if (last?.status === 'rejected') {
-    parts.push(h('div', { class: 'notice bad mt-8' }, h('b', {}, 'Last ship needs changes: '), last.feedback || ''));
+    parts.push(h('div', { class: 'notice bad mt-8' }, h('b', {}, 'Your last ship needs changes: '), last.feedback || ''));
   } else if (last?.status === 'approved') {
-    parts.push(h('p', { class: 'fine' }, `Last ship approved: ${hoursText(last.approvedHours)}, +${last.hearts} ♥. Keep making it better and ship again.`));
+    parts.push(h('p', { class: 'fine' }, `Your last ship was approved for ${hoursText(last.approvedHours)}, and you got ${last.hearts} ♥. Keep making the game better and ship it again.`));
   }
 
   const meter = h('div', { class: `meter${newH >= min ? ' full' : ''}`, role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(min), 'aria-valuenow': String(Math.round(newH * 10) / 10) }, h('i'));
-  parts.push(meter, h('p', { class: 'fine' }, `${hoursText(newH)} new since your last approved ship · needs ${min} h · ${hoursText(trackedH)} tracked in all`));
+  parts.push(meter, h('p', { class: 'fine' }, `You have ${hoursText(newH)} of new time since your last approved ship. A ship needs ${min} h. You've tracked ${hoursText(trackedH)} on this game in all.`));
   setTimeout(() => { meter.firstChild.style.width = `${Math.min(100, (newH / Math.max(min, 0.01)) * 100)}%`; }, 60);
 
   const verified = user.verification === 'verified';
   const checks = [
-    [verified, verified ? 'Verified with Hack Club' : user.verification === 'pending' ? 'Hack Club is checking your identity' : h('span', {}, 'Verify with Hack Club at ', h('a', { href: 'https://auth.hackclub.com/', rel: 'noopener' }, 'auth.hackclub.com'))],
-    [user.hackatime, user.hackatime ? 'Hackatime connected' : h('span', {}, h('a', { href: `/auth/hackatime?next=${encodeURIComponent(location.pathname)}` }, 'Connect Hackatime'))],
-    [(game.hackatimeProjects || []).length > 0, (game.hackatimeProjects || []).length ? `Counting ${game.hackatimeProjects.join(', ')}` : 'Link a Hackatime project (below)'],
-    [Boolean(game.thumbnail), game.thumbnail ? 'Has a thumbnail' : 'Publish it with a thumbnail'],
-    [Boolean(game.description), game.description ? 'Has a description' : 'Publish it with a description'],
-    [newH >= min, `At least ${min} h of new time`],
+    [verified, verified ? 'You’re verified with Hack Club' : user.verification === 'pending' ? 'Hack Club is checking your identity' : h('span', {}, 'Verify with Hack Club at ', h('a', { href: 'https://auth.hackclub.com/', rel: 'noopener' }, 'auth.hackclub.com'))],
+    [user.hackatime, user.hackatime ? 'Hackatime is connected' : h('span', {}, h('a', { href: `/auth/hackatime?next=${encodeURIComponent(location.pathname)}` }, 'Connect Hackatime'))],
+    [(game.hackatimeProjects || []).length > 0, (game.hackatimeProjects || []).length ? `Time from ${game.hackatimeProjects.join(', ')} counts for this game` : 'Link a Hackatime project in the settings below'],
+    [Boolean(game.thumbnail), game.thumbnail ? 'It has a thumbnail' : 'Publish it with a thumbnail'],
+    [Boolean(game.description), game.description ? 'It has a description' : 'Publish it with a description'],
+    [newH >= min, `It has at least ${min} h of new time`],
   ];
   parts.push(h('ul', { class: 'checklist' }, checks.map(([ok, text]) => h('li', { class: ok ? 'ok' : 'no' }, text))));
   const ready = checks.every(([ok]) => ok);
   const button = h('button', { type: 'button', class: 'c-btn primary big', disabled: !ready }, icon('ship', 18), 'Ship this version');
   button.addEventListener('click', () => shipDialog(button));
   parts.push(button);
-  if (!ready) parts.push(h('p', { class: 'fine mt-8' }, 'Tick everything above to ship.'));
+  if (!ready) parts.push(h('p', { class: 'fine mt-8' }, 'You can ship when every item above has a tick.'));
   box.replaceChildren(...parts);
   return box;
 }
@@ -205,7 +205,7 @@ function settingsPanel() {
       const x = h('button', { type: 'button', class: 'c-btn small ghost', 'aria-label': `Unlink ${p}` }, icon('x', 12));
       x.addEventListener('click', () => { projects = projects.filter((n) => n !== p); renderList(); });
       return h('span', { class: 'c-chip blue' }, p, x);
-    }) : [h('span', { class: 'fine' }, 'None linked yet.')]));
+    }) : [h('span', { class: 'fine' }, 'No projects are linked yet.')]));
   };
   renderList();
   const picker = h('input', { class: 'c-input wide', list: 'ht-projects', placeholder: 'Project name', 'aria-label': 'Hackatime project to link' });
@@ -228,11 +228,11 @@ function settingsPanel() {
   form.append(
     h('h3', {}, 'Game settings'),
     h('div', { class: 'field mt-16' }, h('span', { class: 'label' }, 'Hackatime projects'),
-      h('span', { class: 'hint' }, 'Time tracked in these counts for this game. The editor adds its project when you publish.'),
+      h('span', { class: 'hint' }, 'Time tracked in these projects counts for this game. When you publish from the editor, it adds its own project here.'),
       list, h('div', { class: 'row' }, h('div', { class: 'grow' }, picker), add), datalist,
       h('span', { class: 'error', 'data-error-for': 'hackatimeProjects' })),
     h('div', { class: 'field' }, h('label', {}, 'Code repository ', h('span', { class: 'subtle' }, '(optional)')), repo,
-      h('span', { class: 'hint' }, 'Without one, your source page is the code link.'), h('span', { class: 'error', 'data-error-for': 'githubUrl' })),
+      h('span', { class: 'hint' }, 'If you don’t add one, the game’s source page is used as its code link.'), h('span', { class: 'error', 'data-error-for': 'githubUrl' })),
     h('p', { class: 'error', 'data-error-for': 'form' }),
     h('div', { class: 'row mt-16' }, save));
   form.addEventListener('submit', async (e) => {
@@ -262,7 +262,7 @@ async function refreshOwner() {
 function composer() {
   const text = h('textarea', { class: 'c-input area wide', name: 'body', maxlength: '2000', placeholder: 'What did you work on? What changed?', required: true });
   const file = h('input', { type: 'file', name: 'image', accept: 'image/png,image/jpeg,image/gif,image/webp', hidden: true });
-  const preview = h('span', { class: 'fine' }, 'Add a screenshot (optional, 2 MB)');
+  const preview = h('span', { class: 'fine' }, 'Add a screenshot (optional, up to 2 MB)');
   const drop = h('label', { class: 'file-drop' }, icon('image', 20), preview, file);
   file.addEventListener('change', () => {
     const f = file.files[0];
@@ -296,7 +296,7 @@ function composer() {
       text.value = '';
       text.dispatchEvent(new Event('input'));
       file.value = '';
-      preview.textContent = 'Add a screenshot (optional, 2 MB)';
+      preview.textContent = 'Add a screenshot (optional, up to 2 MB)';
       $('#timeline').prepend(devlogEntry(devlog));
       burst(post, 10);
       toast('Posted.', 'good');
@@ -319,7 +319,7 @@ function devlogEntry(d) {
   if (game.yours) {
     const del = h('button', { type: 'button', class: 'c-btn small ghost' }, 'Delete');
     del.addEventListener('click', async () => {
-      const ok = await dialog({ title: 'Delete this devlog?', body: [h('p', {}, 'It goes for good.')], actions: [{ label: 'Keep it', value: false }, { label: 'Delete', value: true, danger: true }] });
+      const ok = await dialog({ title: 'Delete this devlog?', body: [h('p', {}, 'You can’t undo this.')], actions: [{ label: 'Keep it', value: false }, { label: 'Delete', value: true, danger: true }] });
       if (!ok) return;
       await send(`/api/devlogs/${d.id}`, undefined, 'DELETE').catch((e) => toast(e.message, 'bad'));
       entry.remove();
@@ -332,8 +332,8 @@ function devlogEntry(d) {
 
 function shipEntry(s) {
   const text = s.status === 'approved'
-    ? `Shipped v${s.gameVersion}: ${hoursText(s.approvedHours)} approved${s.hearts != null && game.yours ? `, +${s.hearts} ♥` : ''}`
-    : s.status === 'pending' ? `Shipped v${s.gameVersion}: ${hoursText(s.hours)}, waiting for review` : `Shipped v${s.gameVersion}: needs changes`;
+    ? `v${s.gameVersion} was shipped and approved for ${hoursText(s.approvedHours)}${s.hearts != null && game.yours ? ` (+${s.hearts} ♥)` : ''}.`
+    : s.status === 'pending' ? `v${s.gameVersion} was shipped with ${hoursText(s.hours)} and is waiting for review.` : `v${s.gameVersion} was shipped and needs changes.`;
   const body = h('div', { class: 'entry-body' }, h('p', {}, h('b', {}, text)));
   if (s.feedback && game.yours) body.append(h('p', { class: 'prose mt-8 muted' }, `“${s.feedback}” — ${s.reviewer || 'a reviewer'}`));
   return h('article', { class: `entry ship ${s.status}` }, h('div', { class: 'entry-head' }, h('span', {}, timeAgo(s.reviewedAt || s.createdAt)), statusChip(s.status)), body);
@@ -348,7 +348,7 @@ async function loadTimeline() {
     tl.replaceChildren(...items.map((i) => i.el()));
     if (!items.length) {
       tl.replaceChildren(h('div', { class: 'empty' }, h('h3', {}, 'No devlogs yet.'),
-        h('p', { class: 'muted' }, game.yours ? 'Post what you worked on, with a screenshot. Reviewers read these.' : 'Check back later.')));
+        h('p', { class: 'muted' }, game.yours ? 'Post what you worked on, with a screenshot. Reviewers read your devlogs.' : 'Check back later.')));
     }
   } catch (e) {
     tl.replaceChildren(h('div', { class: 'notice bad' }, e.message));

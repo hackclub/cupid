@@ -26,7 +26,7 @@ const TOOLS = [
   { id: 'eraser', icon: 'eraser', label: 'Eraser', key: 'e' },
   { id: 'fill', icon: 'fill', label: 'Fill', key: 'g' },
   { id: 'line', icon: 'line', label: 'Line', key: 'l' },
-  { id: 'rect', icon: 'rect', label: 'Rectangle (click again to fill)', key: 'r' },
+  { id: 'rect', icon: 'rect', label: 'Rectangle (click it again to draw filled rectangles)', key: 'r' },
   { id: 'picker', icon: 'picker', label: 'Eyedropper', key: 'i' },
 ];
 
@@ -209,8 +209,8 @@ export class SpriteEditor {
     this.objectUrl = url;
     this.el.replaceChildren(h('div', { class: 'at-empty at-too-big' },
       h('img', { src: url, alt: '' }),
-      h('strong', {}, `${W} × ${H} is too big to paint here.`),
-      h('span', {}, `The sprite editor paints frames up to ${MAX_PAINT_SIZE} × ${MAX_PAINT_SIZE}. LÖVE still loads this image as it is.`)));
+      h('strong', {}, `This image is ${W} × ${H}, which is too big to edit here.`),
+      h('span', {}, `In the sprite editor, you can paint frames up to ${MAX_PAINT_SIZE} × ${MAX_PAINT_SIZE}. LÖVE can still load this image as it is.`)));
   }
 
   build() {
@@ -238,7 +238,7 @@ export class SpriteEditor {
         button({ icon: 'zoomOut', title: 'Zoom out (-)', onClick: () => this.zoomBy(-1) }),
         this.zoomLabel,
         button({ icon: 'zoomIn', title: 'Zoom in (+)', onClick: () => this.zoomBy(1) }),
-        button({ icon: 'fit', title: 'Fit (0)', onClick: () => this.fit() })),
+        button({ icon: 'fit', title: 'Zoom to fit (0)', onClick: () => this.fit() })),
       h('div', { class: 'at-group' }, this.gridBtn, this.onionBtn),
       h('div', { class: 'at-group' }, this.undoBtn, this.redoBtn),
       this.resizeBtn,
@@ -271,7 +271,7 @@ export class SpriteEditor {
         button({ icon: 'plus', label: 'Add color', title: 'Add the primary color to the palette', onClick: () => this.addCustom() })),
       h('div', { class: 'c-label' }, 'Recent'),
       this.recentEl,
-      h('p', { class: 'sp-hint' }, 'Left click paints the primary color, right click the secondary. Shift-click a color you added to remove it.'));
+      h('p', { class: 'sp-hint' }, 'Left click paints with the primary color, and right click paints with the secondary color. To remove a color that you added, shift-click it.'));
 
     // Frames
     this.framesEl = h('div', { class: 'sp-frames', role: 'listbox', 'aria-label': 'Frames' });
@@ -347,7 +347,7 @@ export class SpriteEditor {
       this.rectFill = !this.rectFill;
       const b = this.toolBtns.find((x) => x.dataset.tool === 'rect');
       b.replaceChildren(icon(this.rectFill ? 'rectFill' : 'rect'));
-      b.title = `${this.rectFill ? 'Filled rectangle' : 'Rectangle'} (R; click again to switch)`;
+      b.title = `${this.rectFill ? 'Filled rectangle (click it again to draw outlines)' : 'Rectangle (click it again to draw filled rectangles)'} (R)`;
     }
     this.tool = id;
     this.syncButtons();
@@ -414,7 +414,7 @@ export class SpriteEditor {
   }
 
   addCustom() {
-    if (this.primary[3] === 0) { this.host.toast('Pick a color first: transparent is already in the palette.', { type: 'info' }); return; }
+    if (this.primary[3] === 0) { this.host.toast('Pick a color first. Transparent is already in the palette.', { type: 'info' }); return; }
     const hex = rgbaToHex(this.primary);
     if ([...SWEETIE_16, ...this.custom].includes(hex)) {
       const el = [...this.paletteEl.children].find((s) => s.dataset.hex === hex);
@@ -460,7 +460,7 @@ export class SpriteEditor {
   renderRecent() {
     this.recentEl.replaceChildren(...(this.recent.length
       ? this.recent.map((hex) => this.swatch(hexToRgba(hex)))
-      : [h('span', { class: 'sp-none' }, 'Colors you paint with show up here.')]));
+      : [h('span', { class: 'sp-none' }, 'Colors that you paint with show up here.')]));
     this.syncColors();
   }
 
@@ -525,7 +525,7 @@ export class SpriteEditor {
 
   deleteFrame() {
     if (this.frames.length < 2) {
-      this.host.toast('A sprite needs at least one frame.', { type: 'info' });
+      this.host.toast('A sprite must have at least one frame.', { type: 'info' });
       pulse(this.framesEl.children[0], 'c-nope');
       return;
     }
@@ -932,7 +932,7 @@ export class SpriteEditor {
     apply.addEventListener('click', () => {
       const nw = Math.round(Number(w.value)), nh = Math.round(Number(hh.value));
       if (!(nw >= 1 && nh >= 1 && nw <= MAX_PAINT_SIZE && nh <= MAX_PAINT_SIZE)) {
-        msg.textContent = `1 to ${MAX_PAINT_SIZE} pixels.`;
+        msg.textContent = `Use a size from 1 to ${MAX_PAINT_SIZE} pixels.`;
         pulse(this.resizePop, 'c-nope');
         return;
       }
@@ -940,7 +940,7 @@ export class SpriteEditor {
       this.closeResize();
     });
     this.resizePop = h('div', { class: 'at-pop c-in', role: 'dialog', 'aria-label': 'Canvas size' },
-      h('div', { class: 'c-label' }, 'Canvas size (per frame)'),
+      h('div', { class: 'c-label' }, 'Canvas size (for each frame)'),
       h('div', { class: 'at-row' }, w, h('span', {}, '×'), hh, h('span', { class: 'at-meta' }, 'px')),
       presets, anchors, h('div', { class: 'at-row' }, msg, h('span', { class: 'at-spacer' }), apply));
     this.resizePop.addEventListener('keydown', (e) => {
@@ -1020,7 +1020,7 @@ export class SpriteEditor {
       return [
         `-- ${path}: ${this.fw}×${this.fh}`,
         `local ${name} = love.graphics.newImage("${path}")`,
-        `${name}:setFilter("nearest", "nearest") -- keep the pixels sharp when scaled`,
+        `${name}:setFilter("nearest", "nearest") -- keeps the pixels sharp when the image is scaled`,
         '',
         '-- in love.draw():',
         `love.graphics.draw(${name}, 100, 100, 0, 4, 4) -- x, y, rotation, scale x, scale y`,

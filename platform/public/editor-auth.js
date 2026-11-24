@@ -24,7 +24,7 @@ function show(...children) {
 
 function problem(text) {
   show(h('h1', {}, "This sign-in didn't work"), h('p', { class: 'lead' }, text),
-    h('p', { class: 'fine mt-16' }, 'Close this window and choose Sign in in the editor again.'));
+    h('p', { class: 'fine mt-16' }, 'Close this window and click Sign in in the editor again.'));
 }
 
 const host = (o) => o.replace(/^https?:\/\//, '');
@@ -42,10 +42,10 @@ function tellEditor(message) {
 function showCode(code) {
   const box = h('input', { class: 'c-input wide mono', readonly: true, value: code, 'aria-label': 'Sign-in code' });
   show(
-    h('h1', {}, 'Paste this code in the editor'),
-    h('p', { class: 'lead' }, `This window lost track of the editor, so copy this code into the editor at ${host(origin)}, where it's waiting for you. It works once, for 5 minutes.`),
+    h('h1', {}, 'Paste this code into the editor'),
+    h('p', { class: 'lead' }, `This window can't reach the editor, so copy this code and paste it into the editor at ${host(origin)}. The code works only once, and only for 5 minutes.`),
     h('div', { class: 'row mt-16' }, h('div', { class: 'grow' }, box), copyButton(code)),
-    h('p', { class: 'fine mt-16' }, 'Only paste it into the Cupid editor you opened this from. Never give it to anyone.'));
+    h('p', { class: 'fine mt-16' }, 'Only paste it into the Cupid editor that you opened this window from. Never give it to anyone.'));
   box.select();
 }
 
@@ -80,7 +80,7 @@ async function main() {
     return;
   }
   if (!config.editorOrigins.includes(origin) || !/^[A-Za-z0-9_-]{8,100}$/.test(state) || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) {
-    problem("It didn't come from a Cupid editor this site works with.");
+    problem("The request didn't come from a Cupid editor that this site works with.");
     return;
   }
   const user = await account();
@@ -101,15 +101,15 @@ async function main() {
   });
 
   show(
-    h('h1', {}, 'Sign in the editor?'),
-    h('p', { class: 'lead' }, 'The Cupid editor at ', h('strong', {}, host(origin)), ' wants to publish games for ',
+    h('h1', {}, 'Let the editor sign in as you?'),
+    h('p', { class: 'lead' }, 'If you allow this, the Cupid editor at ', h('strong', {}, host(origin)), ' can publish games as ',
       h('strong', {}, user.displayName), ` (@${user.username}).`),
     h('ul', {},
       h('li', {}, 'It can publish, update and remove your games, and post devlogs.'),
       h('li', {}, 'It can see your hearts and your ships.'),
       h('li', {}, "It can't ship, spend hearts or change your account."),
       h('li', {}, 'You can sign it out any time on your account page.')),
-    h('p', { class: 'fine' }, 'Only allow this if you just chose Sign in in the editor yourself. ', switchUser),
+    h('p', { class: 'fine' }, 'Only allow this if you just clicked Sign in in the editor yourself. ', switchUser),
     h('div', { class: 'row end mt-16' }, cancelButton, allowButton));
   allowButton.focus();
 }

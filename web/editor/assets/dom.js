@@ -253,7 +253,7 @@ export function copyLuaButton(snippet, host) {
     b.classList.toggle('copied', ok);
     label.textContent = ok ? 'Copied!' : 'Copy failed';
     pulse(b);
-    if (!ok) host?.toast?.("Couldn't copy. Your browser blocked the clipboard.", { type: 'error' });
+    if (!ok) host?.toast?.("Couldn't copy the code. Your browser blocked access to the clipboard.", { type: 'error' });
     timer = setTimeout(() => { label.textContent = 'Copy Lua'; b.classList.remove('copied'); }, 1600);
   });
   return b;

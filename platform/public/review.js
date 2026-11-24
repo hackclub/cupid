@@ -24,7 +24,7 @@ function queueItem(s, decided = false) {
   const b = h('button', { type: 'button', class: 'queue-item', 'aria-current': String(s.id === currentId) },
     s.thumbnail ? h('img', { src: s.thumbnail, alt: '' }) : h('span', { class: 'ph' }),
     h('span', {}, h('div', { class: 't' }, s.gameTitle),
-      h('div', { class: 'm' }, decided ? `${s.status} · ${s.reviewer || ''} · ${timeAgo(s.reviewedAt)}` : `${hoursText(s.hours)} · ${s.owner.displayName} · ${timeAgo(s.createdAt)}${s.claimedBy && !s.claimedByYou ? ` · open by ${s.claimedBy}` : ''}`)));
+      h('div', { class: 'm' }, decided ? `${s.status} · ${s.reviewer || ''} · ${timeAgo(s.reviewedAt)}` : `${hoursText(s.hours)} · ${s.owner.displayName} · ${timeAgo(s.createdAt)}${s.claimedBy && !s.claimedByYou ? ` · opened by ${s.claimedBy}` : ''}`)));
   b.addEventListener('click', () => open(s.id));
   return b;
 }
@@ -39,10 +39,10 @@ async function loadQueue() {
   }
   $('#review-counts').replaceChildren(chip(`${queue.counts.pending} waiting`, 'yellow'), chip(`${queue.counts.today} today`, 'blue'), chip(`${queue.counts.approved} approved`, 'green'));
   if (!queue.airtable) {
-    $('#review-notice').replaceChildren(h('div', { class: 'notice warn' }, 'The YSWS database sync (Airtable) is off on this site: approved ships wait in its queue until an admin sets it up.'));
+    $('#review-notice').replaceChildren(h('div', { class: 'notice warn' }, 'Sending ships to the YSWS database (Airtable) is turned off on this site. Approved ships wait in a queue until an admin sets it up.'));
   }
   queueEl.replaceChildren(...queue.waiting.map((s) => queueItem(s)));
-  if (!queue.waiting.length) queueEl.replaceChildren(h('div', { class: 'empty' }, h('h3', {}, 'All clear ♥'), h('p', { class: 'muted' }, 'Nothing waiting.')));
+  if (!queue.waiting.length) queueEl.replaceChildren(h('div', { class: 'empty' }, h('h3', {}, 'All clear'), h('p', { class: 'muted' }, 'No ships are waiting.')));
   decidedEl.replaceChildren(...queue.decided.map((s) => queueItem(s, true)));
 }
 
@@ -69,9 +69,9 @@ function decisionForm(data) {
   const form = h('form', { class: 'panel decide', novalidate: true });
   const hours = h('input', { class: 'c-input', name: 'hours', type: 'number', min: '0', max: '1000', step: '0.1', value: String(ship.hours), inputmode: 'decimal' });
   const bonus = h('input', { class: 'c-input', name: 'bonus', type: 'number', min: '0', max: String(data.maxBonusHearts), step: '1', value: '0', inputmode: 'numeric' });
-  const justification = h('textarea', { class: 'c-input area wide', name: 'justification', maxlength: '2000', placeholder: 'Why the hours changed: what you saw, what you didn’t count.' });
+  const justification = h('textarea', { class: 'c-input area wide', name: 'justification', maxlength: '2000', placeholder: 'Why did you change the hours? Say what you saw and what you didn’t count.' });
   const justField = h('div', { class: 'field', hidden: true }, h('label', {}, 'Justification (needed when you change the hours)'), justification, h('span', { class: 'error', 'data-error-for': 'justification' }));
-  const feedback = h('textarea', { class: 'c-input area wide', name: 'feedback', maxlength: '2000', placeholder: 'What you liked, what to try next. Needed when it needs changes.' });
+  const feedback = h('textarea', { class: 'c-input area wide', name: 'feedback', maxlength: '2000', placeholder: 'What did you like? What should they try next? Feedback is required if the ship needs changes.' });
   const total = h('b', { class: 'big-hours' }, '');
   const update = () => {
     const hrs = Number(hours.value) || 0;
@@ -85,7 +85,7 @@ function decisionForm(data) {
   const approve = h('button', { type: 'submit', class: 'c-btn green big', value: 'approve' }, icon('check', 18), 'Approve');
   const reject = h('button', { type: 'button', class: 'c-btn danger big' }, icon('x', 18), 'Needs changes');
   form.append(
-    h('h3', {}, 'Your call'),
+    h('h3', {}, 'Your decision'),
     h('div', { class: 'row' },
       h('div', { class: 'field' }, h('label', {}, 'Hours'), hours, h('span', { class: 'error', 'data-error-for': 'hours' })),
       h('div', { class: 'field' }, h('label', {}, 'Bonus ♥'), bonus, h('span', { class: 'error', 'data-error-for': 'bonus' })),
@@ -101,7 +101,7 @@ function decisionForm(data) {
         hours: hours.value, bonus: bonus.value, justification: justification.value, feedback: feedback.value,
       }));
       burst(approve, 24);
-      toast(`Approved: +${r.hearts} ♥ for ${data.owner?.displayName || 'them'}.`, 'good');
+      toast(`Approved. ${data.owner?.displayName || 'The maker'} gets ${r.hearts} ♥.`, 'good');
       next();
     } catch (err) {
       showError(form, err);
@@ -110,7 +110,7 @@ function decisionForm(data) {
   reject.addEventListener('click', async () => {
     try {
       await busy(reject, () => send(`/api/review/ships/${ship.id}/reject`, { feedback: feedback.value }));
-      toast('Sent back with your feedback.');
+      toast('The ship was sent back with your feedback.');
       next();
     } catch (err) {
       showError(form, err);
@@ -125,10 +125,10 @@ function hoursPanel(data) {
   return h('section', { class: 'panel tint-blue' },
     h('div', { class: 'row between' },
       h('div', {}, h('div', { class: 'c-label inherit' }, 'New time in this ship'), h('div', { class: 'big-hours' }, hoursText(ship.hours))),
-      h('div', {}, h('div', { class: 'c-label inherit' }, 'Tracked in all, at ship'), h('div', {}, hoursText(ship.trackedHours))),
-      h('div', {}, h('div', { class: 'c-label inherit' }, 'Approved before'), h('div', {}, hoursText(data.game?.approvedHoursTotal || 0)))),
-    rows.length ? h('div', { class: 'table-wrap mt-16' }, h('table', { class: 'data' }, h('thead', {}, h('tr', {}, h('th', {}, 'Hackatime project'), h('th', {}, 'At ship (all time)'), h('th', {}, 'Now'))), h('tbody', {}, rows))) : null,
-    data.hoursError ? h('p', { class: 'fine mt-8' }, `Couldn’t ask Hackatime now: ${data.hoursError}`) : null);
+      h('div', {}, h('div', { class: 'c-label inherit' }, 'Total tracked when shipped'), h('div', {}, hoursText(ship.trackedHours))),
+      h('div', {}, h('div', { class: 'c-label inherit' }, 'Approved in earlier ships'), h('div', {}, hoursText(data.game?.approvedHoursTotal || 0)))),
+    rows.length ? h('div', { class: 'table-wrap mt-16' }, h('table', { class: 'data' }, h('thead', {}, h('tr', {}, h('th', {}, 'Hackatime project'), h('th', {}, 'When shipped (all time)'), h('th', {}, 'Now'))), h('tbody', {}, rows))) : null,
+    data.hoursError ? h('p', { class: 'fine mt-8' }, `Couldn’t get the current hours from Hackatime: ${data.hoursError}`) : null);
 }
 
 async function open(id) {
@@ -152,7 +152,7 @@ async function open(id) {
   const trust = TRUST[owner?.hackatimeTrust];
   const parts = [
     h('div', { class: 'row between' },
-      h('div', {}, h('div', { class: 'row mb-8' }, statusChip(ship.status), chip(`v${ship.gameVersion}`, 'blue'), data.claim && !data.claim.byYou ? chip(`Open by ${data.claim.by}`, 'orange') : null),
+      h('div', {}, h('div', { class: 'row mb-8' }, statusChip(ship.status), chip(`v${ship.gameVersion}`, 'blue'), data.claim && !data.claim.byYou ? chip(`Opened by ${data.claim.by}`, 'orange') : null),
         h('h2', {}, game ? h('a', { href: `/play/${game.id}` }, ship.gameTitle) : ship.gameTitle)),
       h('div', { class: 'row' },
         game ? h('a', { class: 'c-btn small', href: `/play/${game.id}/source` }, icon('code', 14), 'Source') : null,
@@ -170,14 +170,14 @@ async function open(id) {
   ];
   if (ship.note || Object.keys(ship.survey || {}).length) {
     parts.push(h('div', { class: 'panel' }, h('h3', {}, 'From the maker'), ship.note ? h('p', { class: 'prose mt-8' }, ship.note) : null,
-      ship.survey?.heard ? h('p', { class: 'fine mt-8' }, `Heard about it: ${ship.survey.heard}`) : null));
+      ship.survey?.heard ? h('p', { class: 'fine mt-8' }, `How they heard about Cupid: ${ship.survey.heard}`) : null));
   }
   if (ship.status === 'pending') parts.push(decisionForm(data));
   else {
-    parts.push(h('div', { class: 'panel' }, h('h3', {}, ship.status === 'approved' ? `Approved by ${ship.reviewer}: ${hoursText(ship.approvedHours)}, +${ship.hearts} ♥` : `Sent back by ${ship.reviewer}`),
+    parts.push(h('div', { class: 'panel' }, h('h3', {}, ship.status === 'approved' ? `Approved by ${ship.reviewer} for ${hoursText(ship.approvedHours)} (+${ship.hearts} ♥)` : `Sent back by ${ship.reviewer}`),
       ship.feedback ? h('p', { class: 'prose mt-8' }, ship.feedback) : null,
       ship.justification ? h('p', { class: 'fine mt-8' }, `Justification: ${ship.justification}`) : null,
-      data.sync ? h('p', { class: 'fine mt-8' }, `YSWS sync: ${data.sync.status}${data.sync.error ? ` (${data.sync.error})` : ''}`) : null));
+      data.sync ? h('p', { class: 'fine mt-8' }, `Sync to the YSWS database: ${data.sync.status}${data.sync.error ? ` (${data.sync.error})` : ''}`) : null));
   }
   parts.push(h('div', { class: 'panel' }, h('h3', {}, `Devlogs (${data.devlogs.length})`),
     data.devlogs.length ? h('div', { class: 'timeline mt-16' }, data.devlogs.map((d) => {
@@ -188,7 +188,7 @@ async function open(id) {
         body.append(img);
       }
       return h('article', { class: 'entry' }, h('div', { class: 'entry-head' }, timeAgo(d.createdAt), chip(`v${d.gameVersion}`), d.hours != null ? chip(`${hoursText(d.hours)}`, 'blue') : null), body);
-    })) : h('p', { class: 'muted mt-8' }, 'No devlogs.')));
+    })) : h('p', { class: 'muted mt-8' }, 'This game has no devlogs.')));
   if (data.history.length || data.otherShips.length) {
     parts.push(h('div', { class: 'panel' }, h('h3', {}, 'Earlier ships'), h('div', { class: 'list mt-16' },
       [...data.history, ...data.otherShips].map((s) => h('div', { class: 'list-row' },
@@ -205,7 +205,7 @@ async function next() {
   await loadQueue();
   const following = queue?.waiting.find((s) => s.id !== done && !s.claimedBy);
   if (following) open(following.id);
-  else detail.replaceChildren(h('div', { class: 'empty c-in' }, h('h3', {}, 'All clear ♥'), h('p', { class: 'muted' }, 'Nothing else is waiting.')));
+  else detail.replaceChildren(h('div', { class: 'empty c-in' }, h('h3', {}, 'All clear'), h('p', { class: 'muted' }, 'No other ships are waiting.')));
 }
 
 async function main() {
@@ -215,7 +215,7 @@ async function main() {
     return;
   }
   if (user.role === 'user') {
-    detail.replaceChildren(h('div', { class: 'empty' }, h('h3', {}, 'Reviewers only'), h('p', { class: 'muted' }, 'Ask an admin if you’d like to help review.')));
+    detail.replaceChildren(h('div', { class: 'empty' }, h('h3', {}, 'Only reviewers can see this page'), h('p', { class: 'muted' }, 'Ask an admin if you’d like to help review.')));
     queueEl.closest('.review-layout').firstElementChild.hidden = true;
     return;
   }

@@ -118,7 +118,7 @@ export function ownedRow(ctx, id, { editor = true } = {}) {
 export function cleanProjectName(value, field = 'hackatimeProject') {
   if (value === undefined) return undefined;
   if (value === null || value === '') return null;
-  if (typeof value !== 'string') throw new HttpError(422, 'A Hackatime project name must be text.', { field });
+  if (typeof value !== 'string') throw new HttpError(422, 'The name of a Hackatime project must be text.', { field });
   const name = value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 200);
   return name || null;
 }
@@ -164,14 +164,14 @@ async function readUpload(ctx) {
 
   const game = form.get('game');
   if (!game || typeof game === 'string') throw new HttpError(422, 'The upload has no game file (a "game" part with the .love).', { field: 'game' });
-  if (game.size > lim.gameBytes) throw new HttpError(413, `The game is ${mb(game.size)}; the limit is ${mb(lim.gameBytes)}.`, { field: 'game' });
+  if (game.size > lim.gameBytes) throw new HttpError(413, `The game is ${mb(game.size)}, but the limit is ${mb(lim.gameBytes)}.`, { field: 'game' });
   const gameBytes = new Uint8Array(await game.arrayBuffer());
   inspectZip(gameBytes);
 
   let thumbnail = null;
   const thumb = form.get('thumbnail');
   if (thumb && typeof thumb !== 'string' && thumb.size > 0) {
-    if (thumb.size > lim.thumbnailBytes) throw new HttpError(413, `The thumbnail is ${mb(thumb.size)}; the limit is ${mb(lim.thumbnailBytes)}.`, { field: 'thumbnail' });
+    if (thumb.size > lim.thumbnailBytes) throw new HttpError(413, `The thumbnail is ${mb(thumb.size)}, but the limit is ${mb(lim.thumbnailBytes)}.`, { field: 'thumbnail' });
     thumbnail = new Uint8Array(await thumb.arrayBuffer());
     inspectPng(thumbnail);
   }
@@ -275,7 +275,7 @@ export async function patchGame(ctx, id) {
   const binds = [];
   if ('hackatimeProjects' in body) {
     if (!Array.isArray(body.hackatimeProjects) || body.hackatimeProjects.length > MAX_PROJECTS) {
-      throw new HttpError(422, `Link at most ${MAX_PROJECTS} Hackatime projects.`, { field: 'hackatimeProjects' });
+      throw new HttpError(422, `You can link at most ${MAX_PROJECTS} Hackatime projects.`, { field: 'hackatimeProjects' });
     }
     const names = [...new Set(body.hackatimeProjects.map((n) => cleanProjectName(n, 'hackatimeProjects')).filter(Boolean))];
     const others = db.all('SELECT title, hackatime_projects FROM games WHERE owner_id = ? AND id != ?', user.id, id);
@@ -303,7 +303,7 @@ export async function patchGame(ctx, id) {
 export async function deleteGame(ctx, id) {
   ownedRow(ctx, id);
   if (db.get("SELECT 1 FROM ships WHERE game_id = ? AND status = 'approved'", id)) {
-    throw new HttpError(409, "This game has approved ships, so it stays: it's part of the YSWS record. Ask an admin if it really has to go.", { code: 'shipped' });
+    throw new HttpError(409, "This game can't be deleted because it has approved ships, which are part of the YSWS record. Ask an admin if it really has to go.", { code: 'shipped' });
   }
   await removeGame(id);
   return json({ id, deleted: true });
@@ -499,7 +499,7 @@ export async function getSourceFile(ctx, id) {
   const path = ctx.url.searchParams.get('path') || '';
   const { bytes, entries } = await sourceOf(row);
   const entry = entries.find((e) => e.name === path);
-  if (!entry) throw new HttpError(404, 'No such file in this game.');
+  if (!entry) throw new HttpError(404, 'This game has no file with that name.');
   if (entry.usize > MAX_TEXT_BYTES) throw new HttpError(413, 'That file is too big to show here. Download the .love to read it.');
   const data = readEntry(bytes, entries, path);
   return new Response(data, {

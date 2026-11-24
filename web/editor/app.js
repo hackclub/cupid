@@ -131,7 +131,7 @@ async function init() {
 
   let opened = false;
   try {
-    opened = (await importRemixHash()) || (await importShareHash());
+    opened = (await importRemixHash()) || (await importTemplateHash()) || (await importShareHash());
   } catch (e) {
     toast(`Could not open the shared project: ${e.message}`, { type: 'error', timeout: 6000 });
   }
@@ -146,7 +146,7 @@ async function init() {
       consolePanel.info('Welcome to Cupid! Press F5 to run, or open the project menu to try the examples.');
     }
   }
-  window.addEventListener('hashchange', () => importRemixHash().then((r) => r || importShareHash()).catch((e) => toast(e.message, { type: 'error' })));
+  window.addEventListener('hashchange', () => importRemixHash().then((r) => r || importTemplateHash()).then((r) => r || importShareHash()).catch((e) => toast(e.message, { type: 'error' })));
   tracker = startHackatime({
     projectName: () => state.project?.name || 'Cupid',
     root: $('#editor-pane'),
@@ -1506,7 +1506,7 @@ async function publish() {
     return;
   }
   if (!files['main.lua']) {
-    toast('Add a main.lua at the top of the project before publishing: LÖVE needs it to start the game.', { type: 'error', timeout: 6000 });
+    toast('Add a file called main.lua at the top of the project before you publish. LÖVE needs it to start the game.', { type: 'error', timeout: 6000 });
     return;
   }
   if (settings.get('compatCheck')) {
@@ -1542,7 +1542,7 @@ function renderAccount() {
       p ? { label: 'This game\'s page (ship it here)', icon: 'rocket', action: () => window.open(p.url, '_blank', 'noopener') } : null,
       { label: 'Your games and ships', icon: 'user', shortcut: pending ? `${pending} in review` : undefined, action: () => openSite('/account') },
       { label: `Shop · ${hearts} ♥`, icon: 'heart', action: () => openSite('/shop') },
-      { label: 'Cupid site settings', icon: 'settings', action: () => showSettings('publish') },
+      { label: 'Settings for the Cupid site', icon: 'settings', action: () => showSettings('publish') },
       '-',
       { label: 'Sign out', icon: 'logOut', action: () => signOut() },
     ].filter(Boolean));
@@ -1569,8 +1569,22 @@ async function refreshYsws() {
   if (before !== null && now > Number(before)) {
     heartsBumpUntil = Date.now() + 1500;
     renderAccount();
-    toast(`+${now - before} ♥ A reviewer approved your game!`, { type: 'success', timeout: 6000 });
+    toast(`A reviewer approved your game, and you got ${now - before} hearts.`, { type: 'success', timeout: 6000 });
   }
+}
+
+/** <editor>#template=<id>: a new project from one of the examples (the site's "Open Heart Catcher" link). */
+async function importTemplateHash() {
+  const m = /[#&]template=([\w-]+)/.exec(location.hash);
+  if (!m) return false;
+  history.replaceState(null, '', location.pathname + location.search);
+  const template = (await loadExampleIndex()).find((t) => t.id === m[1]);
+  if (!template) {
+    toast(`The editor has no example called “${m[1]}”.`, { type: 'error' });
+    return false;
+  }
+  await createFromTemplate(template);
+  return true;
 }
 
 async function importRemixHash() {
@@ -1581,7 +1595,7 @@ async function importRemixHash() {
   const project = await store.createProject(await uniqueProjectName(r.name), r.files);
   rememberRemix(project.id, r.remixOf);
   await openProject(project.id);
-  toast(`Remixing “${r.title}”. Make it yours!`, { type: 'success' });
+  toast(`This is a copy of “${r.title}” that you can change.`, { type: 'success' });
   return true;
 }
 
@@ -1594,8 +1608,8 @@ function setHackatimeStatus(text, on = true) {
 async function updateHackatimeStatus() {
   const el = $('#status-hackatime');
   if (!hackatimeKey()) {
-    setHackatimeStatus('Hackatime off', false);
-    el.title = 'Hours count for Cupid only with Hackatime. Click to connect it.';
+    setHackatimeStatus('Hackatime is off', false);
+    el.title = 'Cupid counts only the hours that Hackatime tracks. Click to connect it.';
     return;
   }
   el.title = 'Time tracked today by Hackatime';
@@ -1603,7 +1617,7 @@ async function updateHackatimeStatus() {
   const r = await checkKey();
   if (r.ok) setHackatimeStatus(r.text);
   else {
-    setHackatimeStatus('Hackatime: check key', false);
+    setHackatimeStatus('Check your Hackatime key', false);
     el.title = r.error;
   }
 }

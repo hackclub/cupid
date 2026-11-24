@@ -24,7 +24,7 @@ async function overview() {
     [s.reportsOpen, 'reported games', '#reports'], [`${s.syncWaiting}/${s.syncFailed}`, 'sync waiting / failed', '#sync'],
   ];
   return [
-    s.airtable ? null : h('div', { class: 'notice warn mb-24' }, 'The YSWS database sync is off: set AIRTABLE_TOKEN and AIRTABLE_BASE_ID (README.md). Approved ships wait in the queue meanwhile.'),
+    s.airtable ? null : h('div', { class: 'notice warn mb-24' }, 'Sending ships to the YSWS database is turned off. To turn it on, set AIRTABLE_TOKEN and AIRTABLE_BASE_ID (see README.md). Until then, approved ships wait in the queue.'),
     h('div', { class: 'steps tiles stagger' }, tiles.map(([v, l, href], i) => h(href ? 'a' : 'div', { class: `step ${TILE_COLORS[i % TILE_COLORS.length]}`, href },
       h('span', { class: 'num' }, String(v)), h('p', {}, l)))),
   ];
@@ -42,7 +42,7 @@ async function people() {
       sel.addEventListener('change', async () => {
         try {
           await send(`/api/admin/users/${encodeURIComponent(u.username)}/role`, { role: sel.value });
-          toast(`@${u.username} is now ${sel.value}.`, 'good');
+          toast(`@${u.username} now has the ${sel.value} role.`, 'good');
         } catch (e) {
           toast(e.message, 'bad');
           sel.value = u.role;
@@ -56,9 +56,9 @@ async function people() {
         }
         const ok = await dialog({
           title: `Ban @${u.username}?`,
-          body: [h('p', {}, 'They’re signed out everywhere, their games are hidden and their waiting ships are rejected.'),
-            h('input', { class: 'c-input wide', name: 'reason', placeholder: 'Why (kept in the log)' }),
-            h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'addresses' }), 'Also ban the networks they used lately (30 days)'),
+          body: [h('p', {}, 'They will be signed out everywhere, their games will be hidden, and their waiting ships will be rejected.'),
+            h('input', { class: 'c-input wide', name: 'reason', placeholder: 'Reason (this goes in the log)' }),
+            h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'addresses' }), 'Also ban the networks that they used in the last 30 days'),
             h('p', { class: 'error', 'data-error-for': 'form' })],
           actions: [{ label: 'Cancel', value: null }, { label: 'Ban', value: true, danger: true, submit: true }],
           onSubmit: (form) => send(`/api/admin/users/${encodeURIComponent(u.username)}/ban`, { reason: form.reason.value, addresses: form.addresses.checked }),
@@ -69,7 +69,7 @@ async function people() {
       hearts.addEventListener('click', async () => {
         const ok = await dialog({
           title: `Change @${u.username}'s hearts`,
-          body: [h('p', { class: 'muted' }, `They have ${u.hearts} ♥. They see the reason in their history.`),
+          body: [h('p', { class: 'muted' }, `They have ${u.hearts} ♥. They will see the reason in their history.`),
             h('input', { class: 'c-input wide', name: 'delta', type: 'number', step: '1', placeholder: 'e.g. 25 or -10' }), h('span', { class: 'error', 'data-error-for': 'delta' }),
             h('input', { class: 'c-input wide', name: 'note', placeholder: 'Reason' }), h('span', { class: 'error', 'data-error-for': 'note' }),
             h('p', { class: 'error', 'data-error-for': 'form' })],
@@ -99,13 +99,13 @@ function itemForm(item, colors) {
   const nodes = [
     f('name', 'Name', { value: item?.name || '', maxlength: '80' }),
     f('description', 'Description', { textarea: true, maxlength: '1000' }),
-    h('div', { class: 'row' }, f('price', 'Price ♥', { type: 'number', min: '1', value: item?.price ?? '' }), f('stock', 'Stock (empty: unlimited)', { type: 'number', min: '0', value: item?.stock ?? '' }), f('maxPerUser', 'Per person (empty: any)', { type: 'number', min: '0', value: item?.maxPerUser ?? '' })),
-    f('regions', 'Where it ships (a note)', { value: item?.regions || '', maxlength: '200' }),
+    h('div', { class: 'row' }, f('price', 'Price ♥', { type: 'number', min: '1', value: item?.price ?? '' }), f('stock', 'Stock (leave empty for unlimited)', { type: 'number', min: '0', value: item?.stock ?? '' }), f('maxPerUser', 'Limit per person (leave empty for no limit)', { type: 'number', min: '0', value: item?.maxPerUser ?? '' })),
+    f('regions', 'Where it can be shipped (a note)', { value: item?.regions || '', maxlength: '200' }),
     f('imageUrl', 'Picture link (https), or upload one below', { value: item?.image && !item.image.startsWith(location.origin) ? item.image : '', type: 'url' }),
     h('div', { class: 'field' }, h('label', {}, 'Upload a picture'), h('input', { type: 'file', name: 'picture', 'aria-label': 'Upload a picture', accept: 'image/png,image/jpeg,image/gif,image/webp' })),
     h('div', { class: 'row' },
       h('div', { class: 'field' }, h('label', {}, 'Color'), h('select', { class: 'c-input', name: 'color', 'aria-label': 'Color' }, colors.map((c) => h('option', { value: c, selected: c === (item?.color || 'pink') }, c)))),
-      f('sort', 'Order', { type: 'number', value: item?.sort ?? 0 }),
+      f('sort', 'Sort order', { type: 'number', value: item?.sort ?? 0 }),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'active', checked: item ? item.active : true }), 'On sale')),
     h('p', { class: 'error', 'data-error-for': 'form' }),
   ];
@@ -144,32 +144,32 @@ async function shop() {
       const del = h('button', { type: 'button', class: 'c-btn small danger' }, 'Remove');
       del.addEventListener('click', async () => {
         const r = await send(`/api/admin/shop/items/${it.id}`, undefined, 'DELETE').catch((x) => toast(x.message, 'bad'));
-        if (r) toast(r.deleted ? 'Removed.' : 'It has orders, so it’s off sale instead.');
+        if (r) toast(r.deleted ? 'Removed.' : 'It has orders, so it was taken off sale instead.');
         render();
       });
       return h('tr', {}, h('td', {}, h('b', {}, it.name), h('div', { class: 'fine' }, it.regions || '')), h('td', { class: 'mono' }, `${it.price} ♥`),
-        h('td', {}, it.stock ?? '∞'), h('td', {}, String(it.ordered)), h('td', {}, it.active ? chip('On sale', 'green') : chip('Off', '')), h('td', {}, h('div', { class: 'row' }, e, del)));
-    })) : h('div', { class: 'empty' }, h('h3', {}, 'No items yet'), h('p', { class: 'muted' }, 'Add the first thing people can get.'))];
+        h('td', {}, it.stock ?? '∞'), h('td', {}, String(it.ordered)), h('td', {}, it.active ? chip('On sale', 'green') : chip('Off sale', '')), h('td', {}, h('div', { class: 'row' }, e, del)));
+    })) : h('div', { class: 'empty' }, h('h3', {}, 'No items yet'), h('p', { class: 'muted' }, 'Add the first thing that people can get.'))];
 }
 
 async function orderDialog(id) {
   const { order } = await api(`/api/admin/orders/${id}`);
   const a = order.address;
   const addressBlock = a ? h('pre', { class: 'code' }, [a.name, a.line1, a.line2, [a.city, a.state, a.postalCode].filter(Boolean).join(', '), a.country, a.phone, a.email].filter(Boolean).join('\n'))
-    : h('p', { class: 'muted' }, order.status === 'pending' ? 'No address on this order.' : 'The address was removed once the order was done.');
-  const note = h('input', { class: 'c-input wide', name: 'note', placeholder: 'Tracking number, or why not (they see this)' });
+    : h('p', { class: 'muted' }, order.status === 'pending' ? 'This order has no address.' : 'The address was removed when the order was finished.');
+  const note = h('input', { class: 'c-input wide', name: 'note', placeholder: 'A tracking number, or why it’s rejected (they will see this)' });
   const choice = await dialog({
     title: `Order #${order.id}: ${order.itemName}`,
     body: [h('p', {}, `${order.user.displayName} (@${order.user.username}${order.user.slackId ? `, ${order.user.slackId}` : ''}) · ${order.price} ♥ · ${timeAgo(order.createdAt)} `, statusChip(order.status)),
       addressBlock, order.status === 'pending' ? note : (order.note ? h('p', {}, order.note) : null)],
     actions: order.status === 'pending'
-      ? [{ label: 'Close', value: null }, { label: 'Reject + refund', value: 'reject', danger: true }, { label: 'Mark sent', value: 'fulfil', primary: true }]
+      ? [{ label: 'Close', value: null }, { label: 'Reject and refund', value: 'reject', danger: true }, { label: 'Mark as sent', value: 'fulfil', primary: true }]
       : [{ label: 'Close', value: null, primary: true }],
   });
   if (!choice) return;
   try {
     await send(`/api/admin/orders/${order.id}/${choice}`, { note: note.value });
-    toast(choice === 'fulfil' ? 'Marked as sent.' : 'Rejected; hearts refunded.', 'good');
+    toast(choice === 'fulfil' ? 'Marked as sent.' : 'Rejected, and the hearts were refunded.', 'good');
   } catch (e) {
     toast(e.message, 'bad');
   }
@@ -189,12 +189,12 @@ async function orders() {
       open.addEventListener('click', () => orderDialog(o.id));
       return h('tr', {}, h('td', { class: 'mono' }, String(o.id)), h('td', {}, h('b', {}, o.itemName)), h('td', {}, h('a', { href: `/u/${o.user.username}` }, o.user.displayName)),
         h('td', { class: 'mono' }, String(o.price)), h('td', {}, timeAgo(o.createdAt)), h('td', {}, statusChip(o.status)), h('td', {}, open));
-    })) : h('div', { class: 'empty' }, h('h3', {}, 'Nothing here'))];
+    })) : h('div', { class: 'empty' }, h('h3', {}, 'No orders here'))];
 }
 
 async function reports() {
   const { games } = await api('/api/admin/reports');
-  if (!games.length) return [h('div', { class: 'empty' }, h('h3', {}, 'No reports ♥'), h('p', { class: 'muted' }, 'Nothing hidden or reported.'))];
+  if (!games.length) return [h('div', { class: 'empty' }, h('h3', {}, 'No reports'), h('p', { class: 'muted' }, 'No games are hidden or reported.'))];
   return [h('div', { class: 'list' }, games.map((g) => {
     const act = (label, path, method = 'POST', cls = '') => {
       const b = h('button', { type: 'button', class: `c-btn small ${cls}` }, label);
@@ -217,24 +217,24 @@ async function sync() {
   const { airtable, jobs } = await api('/api/admin/sync');
   return [
     airtable ? h('div', { class: 'notice ok mb-24' }, `Sending approved ships to the Airtable table “${airtable.table}” (${airtable.fields} field names).`)
-      : h('div', { class: 'notice warn mb-24' }, 'Off: set AIRTABLE_TOKEN and AIRTABLE_BASE_ID. These wait until then.'),
+      : h('div', { class: 'notice warn mb-24' }, 'Sending ships to the YSWS database is turned off. Set AIRTABLE_TOKEN and AIRTABLE_BASE_ID to turn it on. Until then, the ships below wait here.'),
     jobs.length ? table(['#', 'Ship', 'State', 'Tries', 'Record', 'Last error', ''], jobs.map((j) => {
       const retry = h('button', { type: 'button', class: 'c-btn small' }, 'Retry now');
       retry.addEventListener('click', async () => {
         const r = await busy(retry, () => send(`/api/admin/sync/${j.id}/retry`)).catch((e) => toast(e.message, 'bad'));
-        if (r) toast(`Sync #${j.id}: ${r.status}${r.error ? ` (${r.error})` : ''}`, r.status === 'done' ? 'good' : 'bad');
+        if (r) toast(`Sync job #${j.id}: ${r.status}${r.error ? ` (${r.error})` : ''}`, r.status === 'done' ? 'good' : 'bad');
         render();
       });
       return h('tr', {}, h('td', { class: 'mono' }, String(j.id)), h('td', {}, h('a', { href: `/review?ship=${j.shipId}` }, j.title)),
         h('td', {}, chip(j.status, j.status === 'done' ? 'green' : j.status === 'failed' ? 'bad' : 'yellow')), h('td', {}, String(j.attempts)),
         h('td', { class: 'mono' }, j.recordId || '–'), h('td', { class: 'fine' }, j.error || ''), h('td', {}, j.status !== 'done' ? retry : null));
-    })) : h('div', { class: 'empty' }, h('h3', {}, 'Nothing approved yet'))];
+    })) : h('div', { class: 'empty' }, h('h3', {}, 'No ships have been approved yet'))];
 }
 
 async function log() {
   const { log: rows } = await api('/api/admin/log');
   return [rows.length ? table(['When', 'Who', 'What', 'On', ''], rows.map((r) => h('tr', {}, h('td', {}, timeAgo(r.at)), h('td', {}, r.actor), h('td', {}, chip(r.action, 'violet')), h('td', { class: 'mono' }, r.target), h('td', { class: 'fine' }, r.detail))))
-    : h('div', { class: 'empty' }, h('h3', {}, 'Nothing yet'))];
+    : h('div', { class: 'empty' }, h('h3', {}, 'The log is empty'))];
 }
 
 const TABS = { overview, users: people, shop, orders, reports, sync, log };
@@ -257,7 +257,7 @@ async function main() {
     return;
   }
   if (user.role !== 'admin') {
-    body.replaceChildren(h('div', { class: 'empty' }, h('h3', {}, 'Admins only')));
+    body.replaceChildren(h('div', { class: 'empty' }, h('h3', {}, 'Only admins can see this page')));
     $('#admin-tabs').hidden = true;
     return;
   }

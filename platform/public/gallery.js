@@ -34,7 +34,7 @@ async function load(reset) {
     more.hidden = !cursor;
     if (!grid.children.length) {
       grid.replaceChildren(h('div', { class: 'empty' },
-        h('h3', {}, q ? `Nothing matches “${q}”.` : 'No games here yet.'),
+        h('h3', {}, q ? `No games match “${q}”.` : 'No games here yet.'),
         h('p', { class: 'muted' }, q ? 'Try other words.' : 'Make the first one!'),
         q ? null : h('a', { class: 'c-btn primary', href: editorUrl() }, 'Open the editor')));
     }

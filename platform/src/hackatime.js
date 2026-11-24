@@ -33,7 +33,7 @@ const TIMEOUT = 10_000;
 
 const turnedOff = () => new HttpError(404, 'Hackatime is turned off on this site.', { code: 'hackatime-off' });
 const notConnected = () => new HttpError(404, "Your account isn't connected to Hackatime.", { code: 'not-connected' });
-const unreachable = () => new HttpError(502, "Hackatime didn't answer just now. Please try again in a minute.", { code: 'hackatime-down' });
+const unreachable = () => new HttpError(502, "We couldn't reach Hackatime just now. Please try again in a minute.", { code: 'hackatime-down' });
 
 export const encryptToken = (config, userId, token) => seal(config, 'hackatime-token', userId, token);
 export const decryptToken = (config, userId, stored) => unseal(config, 'hackatime-token', userId, stored);
@@ -215,12 +215,12 @@ export async function callback(ctx) {
   const params = ctx.url.searchParams;
   if (params.get('error')) return failed(ctx, next, 'Connecting Hackatime was cancelled.');
   if (!state || params.get('state') !== state || !params.get('code')) {
-    return failed(ctx, next, 'That Hackatime connection expired or came from somewhere else. Please try again.');
+    return failed(ctx, next, 'That attempt to connect Hackatime expired, or it didn’t start on this site. Please try again.');
   }
   const a = auth(ctx);
   const user = a?.via === 'web' ? a.user : null;
   if (!user || String(user.id) !== userId) {
-    return failed(ctx, '/account', 'Sign in on this site first, then connect Hackatime from your account.');
+    return failed(ctx, '/account', 'Sign in on this site first, then connect Hackatime from your account page.');
   }
 
   let accessToken;
@@ -243,7 +243,7 @@ export async function callback(ctx) {
   } catch (e) {
     console.error('Hackatime: connecting failed:', e.name === 'TimeoutError' ? 'timed out' : e.message);
     if (accessToken) revokeAt(config, accessToken);
-    return failed(ctx, next, "Hackatime didn't answer just now. Please try again.");
+    return failed(ctx, next, "We couldn't reach Hackatime just now. Please try again.");
   }
 
   // A Hackatime account is connected to one account here at a time:
@@ -380,7 +380,7 @@ export async function fetchGameHours(config, gameId) {
   if (!row) throw new HttpError(404, "This game doesn't exist.");
   const names = projectsOf(row);
   if (!names.length) {
-    throw new HttpError(409, 'This game has no Hackatime project linked yet. Publish it from the editor with Hackatime on, or link a project on the game page.', { code: 'no-projects' });
+    throw new HttpError(409, 'This game has no Hackatime project linked yet. Publish it from the editor with Hackatime turned on, or link a project on the game’s page.', { code: 'no-projects' });
   }
   const breakdown = await projectSeconds(config, { id: row.user_id, hackatime_id: row.hackatime_id, hackatime_token: row.hackatime_token }, names);
   const seconds = Object.values(breakdown).reduce((a, b) => a + b, 0);

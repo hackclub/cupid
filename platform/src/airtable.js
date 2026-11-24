@@ -116,7 +116,7 @@ async function airtableRequest(config, method, path, body) {
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    const err = new Error(`Airtable answered ${res.status}${data?.error?.type ? ` (${String(data.error.type).slice(0, 60)})` : ''}`);
+    const err = new Error(`Airtable returned error ${res.status}${data?.error?.type ? ` (${String(data.error.type).slice(0, 60)})` : ''}`);
     err.status = res.status;
     throw err;
   }
@@ -138,7 +138,7 @@ async function sendJob(config, job) {
   const identity = await fetchIdentity(config, user);
   const data = await airtableRequest(config, 'POST', '', { records: [{ fields: recordFields(config, { ship, game, identity, create: true }) }] });
   const id = data?.records?.[0]?.id;
-  if (typeof id !== 'string') throw new Error('Airtable gave no record id');
+  if (typeof id !== 'string') throw new Error('Airtable didn’t return a record id');
   db.run('UPDATE games SET airtable_record_id = ? WHERE id = ?', id, game.id);
   return id;
 }

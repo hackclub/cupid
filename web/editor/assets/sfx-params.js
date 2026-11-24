@@ -58,42 +58,42 @@ export const formatHighpass = (v) => (v <= 0 ? 'off' : fmt.cutoff(highpassHz(v))
  */
 export const PARAMS = [
   { key: 'frequency', group: 'oscillator', label: 'Frequency', min: 20, max: 8000, curve: 'log', unit: 'Hz', digits: 1,
-    format: (v) => `${fmt.hz(v)} · ${noteName(hzToMidi(v))}`, help: 'Start pitch' },
-  { key: 'volume', group: 'oscillator', label: 'Volume', min: 0, max: 1, unit: '%', digits: 2, format: fmt.percent, help: 'Output level' },
+    format: (v) => `${fmt.hz(v)} · ${noteName(hzToMidi(v))}`, help: 'The pitch that the sound starts at' },
+  { key: 'volume', group: 'oscillator', label: 'Volume', min: 0, max: 1, unit: '%', digits: 2, format: fmt.percent, help: 'How loud the sound is' },
 
-  { key: 'attack', group: 'envelope', label: 'Attack', min: 0, max: 2, curve: 'sq+', unit: 's', digits: 3, format: fmt.seconds, help: 'Time to rise to full level' },
-  { key: 'sustain', group: 'envelope', label: 'Sustain', min: 0, max: 2, curve: 'sq+', unit: 's', digits: 3, format: fmt.seconds, help: 'Time held at full level' },
-  { key: 'punch', group: 'envelope', label: 'Punch', min: 0, max: 1, unit: '%', digits: 2, format: fmt.percent, help: 'Extra level at the start of the sustain' },
-  { key: 'decay', group: 'envelope', label: 'Decay', min: 0, max: 3, curve: 'sq+', unit: 's', digits: 3, format: fmt.seconds, help: 'Time to fade out' },
+  { key: 'attack', group: 'envelope', label: 'Attack', min: 0, max: 2, curve: 'sq+', unit: 's', digits: 3, format: fmt.seconds, help: 'How long the sound takes to rise to full volume' },
+  { key: 'sustain', group: 'envelope', label: 'Sustain', min: 0, max: 2, curve: 'sq+', unit: 's', digits: 3, format: fmt.seconds, help: 'How long the sound stays at full volume' },
+  { key: 'punch', group: 'envelope', label: 'Punch', min: 0, max: 1, unit: '%', digits: 2, format: fmt.percent, help: 'Extra volume at the start of the sustain' },
+  { key: 'decay', group: 'envelope', label: 'Decay', min: 0, max: 3, curve: 'sq+', unit: 's', digits: 3, format: fmt.seconds, help: 'How long the sound takes to fade out' },
 
   { key: 'slide', group: 'pitch', label: 'Slide', min: -24, max: 24, curve: 'sq', unit: 'oct/s', digits: 2,
-    format: (v) => `${v > 0 ? '+' : ''}${trim(v, 2)} oct/s`, help: 'Pitch change; negative falls' },
+    format: (v) => `${v > 0 ? '+' : ''}${trim(v, 2)} oct/s`, help: 'How fast the pitch rises, in octaves per second. Negative values make the pitch fall' },
   { key: 'deltaSlide', group: 'pitch', label: 'Slide change', min: -48, max: 48, curve: 'sq', unit: 'oct/s²', digits: 2,
     format: (v) => `${v > 0 ? '+' : ''}${trim(v, 2)} oct/s²`, help: 'How fast the slide itself changes' },
   { key: 'minFrequency', group: 'pitch', label: 'Cutoff pitch', min: 20, max: 8000, curve: 'log', unit: 'Hz', digits: 1,
     format: (v) => (v <= 20 ? 'off' : fmt.hz(v)), help: 'The sound stops when a falling slide reaches this pitch' },
   { key: 'repeat', group: 'pitch', label: 'Repeat', min: 0, max: 2, curve: 'sq+', unit: 's', digits: 3, off: 0,
-    format: (v) => (v === 0 ? 'off' : `every ${fmt.seconds(v)}`), help: 'Restart the pitch effects every so often' },
+    format: (v) => (v === 0 ? 'off' : `every ${fmt.seconds(v)}`), help: 'How often the pitch effects start again' },
 
   { key: 'vibratoDepth', group: 'vibrato', label: 'Vibrato depth', min: 0, max: 12, curve: 'sq+', unit: 'st', digits: 2, off: 0,
-    format: (v) => (v === 0 ? 'off' : `${trim(v, 2)} st`), help: 'Vibrato amount, in semitones' },
-  { key: 'vibratoSpeed', group: 'vibrato', label: 'Vibrato speed', min: 0, max: 40, curve: 'sq+', unit: 'Hz', digits: 2, format: (v) => `${trim(v, 1)} Hz`, help: 'Vibrato rate' },
+    format: (v) => (v === 0 ? 'off' : `${trim(v, 2)} st`), help: 'How far the vibrato moves the pitch, in semitones' },
+  { key: 'vibratoSpeed', group: 'vibrato', label: 'Vibrato speed', min: 0, max: 40, curve: 'sq+', unit: 'Hz', digits: 2, format: (v) => `${trim(v, 1)} Hz`, help: 'How fast the pitch moves up and down' },
   { key: 'arpeggio', group: 'vibrato', label: 'Arpeggio', min: -24, max: 24, unit: 'st', digits: 0, step: 1,
-    format: (v) => `${v > 0 ? '+' : ''}${trim(v, 0)} st`, help: 'Pitch jump, in semitones' },
+    format: (v) => `${v > 0 ? '+' : ''}${trim(v, 0)} st`, help: 'How far the pitch jumps, in semitones' },
   { key: 'arpeggioTime', group: 'vibrato', label: 'Arpeggio time', min: 0, max: 2, curve: 'sq+', unit: 's', digits: 3, off: 0,
-    format: (v) => (v === 0 ? 'off' : `at ${fmt.seconds(v)}`), help: 'When the jump happens' },
+    format: (v) => (v === 0 ? 'off' : `at ${fmt.seconds(v)}`), help: 'When the pitch jump happens' },
 
-  { key: 'duty', group: 'duty', label: 'Duty', min: 0, max: 1, unit: '%', digits: 2, format: fmt.percent, help: 'Square-wave pulse width' },
+  { key: 'duty', group: 'duty', label: 'Duty', min: 0, max: 1, unit: '%', digits: 2, format: fmt.percent, help: 'The width of each pulse in a square wave' },
   { key: 'dutySweep', group: 'duty', label: 'Duty sweep', min: -2, max: 2, curve: 'sq', unit: '/s', digits: 3,
-    format: (v) => `${v > 0 ? '+' : ''}${trim(v * 100, 1)}%/s`, help: 'Change of duty per second' },
+    format: (v) => `${v > 0 ? '+' : ''}${trim(v * 100, 1)}%/s`, help: 'How much the duty changes each second' },
 
   { key: 'lowpass', group: 'filters', label: 'Low-pass', min: 0, max: 1, unit: '%', digits: 3, off: 1,
-    format: formatLowpass, fromHz: (hz) => Math.log(hz / 100) / Math.log(200), help: 'Low-pass cutoff (100 Hz to 20 kHz); lower is darker' },
+    format: formatLowpass, fromHz: (hz) => Math.log(hz / 100) / Math.log(200), help: 'The cutoff of the low-pass filter, from 100 Hz to 20 kHz. Lower values sound darker' },
   { key: 'highpass', group: 'filters', label: 'High-pass', min: 0, max: 1, unit: '%', digits: 3, off: 0,
-    format: formatHighpass, fromHz: (hz) => Math.log(hz / 10) / Math.log(500), help: 'High-pass cutoff (10 Hz to 5 kHz); higher is thinner' },
+    format: formatHighpass, fromHz: (hz) => Math.log(hz / 10) / Math.log(500), help: 'The cutoff of the high-pass filter, from 10 Hz to 5 kHz. Higher values sound thinner' },
 
   { key: 'bitcrush', group: 'effects', label: 'Bitcrush', min: 0, max: 1, unit: '%', digits: 3, off: 0,
-    format: (v) => (v <= 0 ? 'off' : fmt.percent(v)), help: 'Sample-rate and bit-depth reduction' },
+    format: (v) => (v <= 0 ? 'off' : fmt.percent(v)), help: 'Lowers the sample rate and the bit depth' },
 ];
 
 export const PARAM = Object.fromEntries(PARAMS.map((p) => [p.key, p]));
@@ -183,7 +183,7 @@ export function extraFields(data) {
 /** Parse .sfx text: {params, extra}. Throws on invalid JSON. */
 export function parseSfx(text) {
   const data = typeof text === 'string' && text.trim() ? JSON.parse(text) : {};
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('A sound effect file must hold a JSON object.');
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('A .sfx file must contain a JSON object.');
   return { params: normalizeSfx(data), extra: extraFields(data), version: data.version };
 }
 

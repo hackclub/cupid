@@ -1,12 +1,15 @@
--- Heart Catcher: a starter that uses all three asset tools.
+-- Heart Catcher: a starter game that uses all three asset tools.
 --
---   sprites/hero.png   a 4-frame walk strip (open it: the sprite editor)
---   sprites/heart.png  one 16x16 image
---   sfx/jump.sfx       sound effects: edit the .sfx, the editor bakes
---   sfx/catch.sfx      a .wav next to it that LÖVE plays
---   music/theme.song   a song: the editor bakes music/theme.wav
+-- These are the files that the game uses:
+--   sprites/hero.png   A strip of 4 frames for the walk animation. Open it to
+--                      edit it in the sprite editor.
+--   sprites/heart.png  A single 16x16 image.
+--   sfx/jump.sfx       Sound effects. When you save a .sfx file, the editor
+--   sfx/catch.sfx      writes a .wav file next to it, and LÖVE plays the .wav.
+--   music/theme.song   A song. When you save it, the editor writes
+--                      music/theme.wav.
 --
--- Change any of them, press F5, and the game uses the new version.
+-- Change any of these files, then press F5. The game will use the new version.
 
 local W, H = 400, 240
 local GROUND = 200
@@ -18,7 +21,7 @@ local score, best, missed = 0, 0, 0
 local spawnTimer = 0
 local img, quads, heartImg, sounds, music = nil, {}, nil, {}, nil
 
--- Loads a file if it's there, so the game still runs while you rename things.
+-- Loads a file if it exists, so that the game still runs while you rename files.
 local function try(fn, ...)
   local ok, value = pcall(fn, ...)
   if ok then return value end
@@ -67,7 +70,7 @@ function love.update(dt)
   end
   hero.t = moving and hero.t + dt or 0
 
-  -- Hearts fall faster as the score goes up.
+  -- As the score goes up, hearts fall faster and more often.
   spawnTimer = spawnTimer - dt
   if spawnTimer <= 0 then
     spawnTimer = math.max(0.35, 1.1 - score * 0.02)
@@ -137,9 +140,9 @@ function love.draw()
     love.graphics.setColor(1, 1, 1)
   end
 
-  love.graphics.print(("HEARTS %d   BEST %d   MISSED %d/5"):format(score, best, missed), 8, 8)
+  love.graphics.print(("Hearts: %d   Best: %d   Missed: %d of 5"):format(score, best, missed), 8, 8)
   love.graphics.setColor(1, 1, 1, 0.5)
-  love.graphics.print("arrows move  space jumps  m music", 8, H - 18)
+  love.graphics.print("Arrow keys to move, Space to jump, M for music", 8, H - 18)
   love.graphics.setColor(1, 1, 1)
   love.graphics.pop()
 end

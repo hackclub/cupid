@@ -58,15 +58,15 @@ export function classify(path) {
 
 /** Asks Hackatime for today's total with a key: {ok, text} or {ok: false, error}. */
 export async function checkKey(key = hackatimeKey()) {
-  if (!key) return { ok: false, error: 'No API key yet.' };
+  if (!key) return { ok: false, error: "You haven't added an API key yet." };
   try {
     const res = await fetch(`${hackatimeUrl()}/users/current/statusbar/today`, { headers: { Authorization: `Bearer ${key}` } });
-    if (res.status === 401 || res.status === 403) return { ok: false, error: "Hackatime didn't accept that key. Copy it again from your Hackatime settings." };
-    if (!res.ok) return { ok: false, error: `Hackatime answered ${res.status}. Try again in a moment.` };
+    if (res.status === 401 || res.status === 403) return { ok: false, error: "That key doesn't work with Hackatime. Copy it again from your Hackatime settings." };
+    if (!res.ok) return { ok: false, error: `Hackatime sent back an error (${res.status}). Try again in a moment.` };
     const data = await res.json();
     return { ok: true, text: data?.data?.grand_total?.text || '0 mins', seconds: data?.data?.grand_total?.total_seconds || 0 };
   } catch {
-    return { ok: false, error: "Couldn't reach Hackatime. Check your connection." };
+    return { ok: false, error: "Couldn't reach Hackatime. Check your internet connection." };
   }
 }
 

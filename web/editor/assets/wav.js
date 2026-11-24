@@ -39,7 +39,7 @@ export function decodeWav(bytes) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   const tag = (o) => String.fromCharCode(u8[o], u8[o + 1], u8[o + 2], u8[o + 3]);
-  if (u8.length < 12 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') throw new Error('Not a WAV file.');
+  if (u8.length < 12 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') throw new Error("This isn't a WAV file.");
   let fmt = null;
   let data = null;
   for (let o = 12; o + 8 <= u8.length;) {
@@ -62,7 +62,7 @@ export function decodeWav(bytes) {
   if (!fmt || !data) throw new Error('This WAV file has no sound data.');
   const { channels, bits, format, sampleRate } = fmt;
   const bytesPer = bits / 8;
-  if (!channels || ![8, 16, 24, 32].includes(bits)) throw new Error(`Unsupported WAV (${bits}-bit).`);
+  if (!channels || ![8, 16, 24, 32].includes(bits)) throw new Error(`This WAV file uses ${bits}-bit samples, which aren't supported.`);
   const frames = Math.floor(data.size / (bytesPer * channels));
   const samples = new Float32Array(frames);
   const read = (o) => {

@@ -167,10 +167,10 @@ async function handleApi(ctx) {
   try {
     const method = request.method === 'HEAD' ? 'GET' : request.method;
     const matches = API.filter(([, re]) => re.test(url.pathname));
-    if (!matches.length) throw new HttpError(404, 'No such API endpoint.');
+    if (!matches.length) throw new HttpError(404, 'That API endpoint doesn’t exist.');
     const route = matches.find(([m]) => m === method);
     if (!route) throw new HttpError(405, 'Method not allowed.', { allow: [...new Set(matches.map(([m]) => m))].join(', ') });
-    if (ctx.onPlayerHost && !PLAYER_HOST_API.includes(route[2])) throw new HttpError(404, 'No such API endpoint.');
+    if (ctx.onPlayerHost && !PLAYER_HOST_API.includes(route[2])) throw new HttpError(404, 'That API endpoint doesn’t exist.');
     const params = url.pathname.match(route[1]).slice(1);
     res = await route[2](ctx, ...params);
   } catch (e) {
@@ -195,6 +195,7 @@ const TYPES = {
   '.txt': 'text/plain; charset=utf-8',
   '.woff2': 'font/woff2',
   '.love': 'application/octet-stream',
+  '.wav': 'audio/wav',
 };
 
 /**
@@ -485,10 +486,10 @@ export function startServer(config = loadConfig()) {
   server.listen(config.port, config.host, () => {
     console.log(`${config.programName} on ${config.publicOrigin} (listening on ${config.host}:${config.port}, data in ${config.dataDir})`);
     if (config.playerOrigin) console.log(`The player runs on ${config.playerOrigin}.`);
-    console.log(config.hackclub ? `Hack Club sign-in: on (${config.hackclub.url})` : 'Hack Club sign-in: OFF (set HACKCLUB_CLIENT_ID and HACKCLUB_CLIENT_SECRET): nobody can sign in.');
-    console.log(config.hackatime ? `Hackatime: on (${config.hackatime.url})` : 'Hackatime: off (HACKATIME_CLIENT_ID is not set): ships can\'t count hours.');
-    console.log(config.airtable ? `YSWS sync: on (Airtable table "${config.airtable.table}", ${config.airtable.fields} fields)` : 'YSWS sync: off (AIRTABLE_TOKEN is not set): approved ships wait in the queue.');
-    if (!config.adminToken) console.log('ADMIN_TOKEN is not set: scripts/admin.mjs is off (admins can still use /admin).');
+    console.log(config.hackclub ? `Hack Club sign-in: on (${config.hackclub.url})` : 'Hack Club sign-in: OFF (set HACKCLUB_CLIENT_ID and HACKCLUB_CLIENT_SECRET), so nobody can sign in.');
+    console.log(config.hackatime ? `Hackatime: on (${config.hackatime.url})` : 'Hackatime: off (HACKATIME_CLIENT_ID is not set), so hours can\'t be counted for ships.');
+    console.log(config.airtable ? `YSWS sync: on (Airtable table "${config.airtable.table}", ${config.airtable.fields} fields)` : 'YSWS sync: off (AIRTABLE_TOKEN is not set), so approved ships wait in the queue.');
+    if (!config.adminToken) console.log('ADMIN_TOKEN is not set, so scripts/admin.mjs won\'t work (admins can still use /admin).');
   });
   const stop = () => {
     stopSyncWorker();

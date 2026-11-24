@@ -1,20 +1,22 @@
 # Cupid
 
-Cupid is a Hack Club **You Ship, We Ship** for making games, and the tools to make them. You make a
-[LÖVE](https://love2d.org) 12 game in one browser tab: write the Lua, draw the sprites, make the sound effects and
-the music. You publish it, post devlogs, and **ship** it. A reviewer plays it, and every approved hour earns
-**hearts** (♥) to spend in the shop. [Hackatime](https://hackatime.hackclub.com) counts the hours.
+Cupid is a Hack Club **You Ship, We Ship** (YSWS) for making games. This repository also has the tools that you
+use to make them. You make a [LÖVE](https://love2d.org) 12 game in one browser tab: you write the Lua, draw the
+sprites, and make the sound effects and the music. Then you publish the game, post devlogs and **ship** it. A
+reviewer plays it, and for every hour that the reviewer approves, you get **hearts** (♥) to spend in the shop.
+[Hackatime](https://hackatime.hackclub.com) tracks your hours.
 
-It's for a wide audience: coders, and also artists and musicians who'd rather draw a walk cycle or write a loop
-than write a physics engine. Time in the sprite, sound and music editors counts, too.
+Cupid is for a wide audience. Coders are welcome, and so are artists and musicians who would rather draw a walk
+cycle or write a loop than write a physics engine. When you work in the sprite, sound and music editors, that
+time counts too.
 
 Cupid has three parts:
 
 | Part | Where | What it is |
 | --- | --- | --- |
-| The editor | `web/editor/` | Cupid's browser editor for LÖVE 12, with a lite layer of asset tools (below), publishing, Hack Club sign-in and Hackatime |
-| The site | `platform/` | The YSWS: games, devlogs, ships and review, hearts, the shop, admin, and the sync to Hack Club's YSWS database. [platform/README.md](platform/README.md) |
-| The engine | `love/`, `deps/`, `web/player/` | The real LÖVE 12 engine compiled to WebAssembly, with a Lua JIT (the rest of this README) |
+| The editor | `web/editor/` | Cupid's browser editor for LÖVE 12. It has simple tools for art and sound (see below), publishing, sign-in with Hack Club, and Hackatime |
+| The site | `platform/` | The YSWS site: games, devlogs, ships and reviews, hearts, the shop and the admin pages. It also syncs with Hack Club's YSWS database. See [platform/README.md](platform/README.md) |
+| The engine | `love/`, `deps/`, `web/player/` | The real LÖVE 12 engine, compiled to WebAssembly, with a JIT compiler for Lua. The rest of this README is about the engine |
 
 ## Trying it all on your computer
 
@@ -33,18 +35,18 @@ python3 build.py
 python3 serve.py
 ```
 
-That's the editor on http://localhost:8765. In another terminal:
+This starts the editor on http://localhost:8765. Then run this in another terminal:
 
 ```bash
 cd platform && sh scripts/copy-player.sh && node dev/run.mjs --seed
 ```
 
-That's the site on http://localhost:8787, with pretend versions of Hack Club Auth, Hackatime and Airtable
-(`platform/dev/standins.mjs`), so signing in, connecting Hackatime, shipping, reviewing and buying all work
-without registering anything. Sign in as "Ada" to review and administer. The editor publishes there by default
-(Settings › Cupid site).
+This starts the site on http://localhost:8787. The site uses pretend versions of Hack Club Auth, Hackatime and
+Airtable (`platform/dev/standins.mjs`). This means that you can sign in, connect Hackatime, ship, review and buy
+things without registering for anything. Sign in as "Ada" to review games and to use the admin pages. By default,
+the editor publishes to this site. You can change that in Settings › Cupid site.
 
-Tests:
+To run the tests:
 
 ```bash
 node web/editor/assets/assets.test.mjs
@@ -56,43 +58,46 @@ node tools/platform-tests/test.mjs
 
 ## The editor's asset tools
 
-A lite layer for art and sound, in `web/editor/assets/`. Everything they save is a file LÖVE loads as it is, so
-games need no helper library.
+These are simple tools for art and sound, in `web/editor/assets/`. Every file that they save is a file that LÖVE
+can load as it is, so games don't need a helper library.
 
 | Tool | Opens | Saves | In the game |
 | --- | --- | --- | --- |
-| Sprite editor | `.png` | the PNG. Animation frames are a horizontal strip; their count and speed sit in a `cupid` text chunk that LÖVE ignores | `love.graphics.newImage("sprites/hero.png")` and quads |
-| Sound effect editor | `.sfx` | the `.sfx` (its settings, JSON) and a `.wav` next to it | `love.audio.newSource("sfx/jump.wav", "static")` |
-| Music editor | `.song` | the `.song` (a step sequencer: up to 4 channels of synths, a drum kit or `.sfx` sounds, patterns and an arrangement) and a `.wav` next to it that loops without a gap | `love.audio.newSource("music/theme.wav", "stream")` |
+| Sprite editor | `.png` | The PNG. The frames of an animation are in a horizontal strip. The number of frames and their speed are stored in a `cupid` text chunk, which LÖVE ignores | `love.graphics.newImage("sprites/hero.png")` and quads |
+| Sound effect editor | `.sfx` | The `.sfx` file (its settings, as JSON) and a `.wav` file next to it | `love.audio.newSource("sfx/jump.wav", "static")` |
+| Music editor | `.song` | The `.song` file and a `.wav` file next to it. The music editor is a step sequencer. A song has up to 4 channels, with patterns and an arrangement. Each channel plays a synth, a drum kit or `.sfx` sounds. The `.wav` file loops without a gap | `love.audio.newSource("music/theme.wav", "stream")` |
 
-- The three color blocks at the top of the file panel make a new sprite, sound effect or song.
-- Each tool has **Copy Lua**, which copies the code to use the asset.
-- The sounds come from a JavaScript synthesizer that follows smitten's.
-- The **Heart Catcher** template uses all three.
+- To make a new sprite, sound effect or song, press one of the three colored buttons at the top of the file panel.
+- Each tool has a **Copy Lua** button. It copies the code that you need to use the asset.
+- A synthesizer written in JavaScript makes the sounds. It works like the synthesizer in smitten.
+- The **Heart Catcher** template uses all three tools.
 
 ## Shipping
 
-1. **Publish** (top bar) puts the project on the site. It asks you to sign in with Hack Club, and can use a
-   screenshot of the running game as the thumbnail. Publishing again updates the same game.
-2. **Connect Hackatime** (Settings › Hackatime, or the status bar) gets your Hackatime key in one click. The editor
-   then logs heartbeats while you type, paint or compose, and the status bar shows today's total.
-3. On the game's page on the site, post **devlogs** and press **Ship**. A ship needs Hack Club verification,
-   at least `SHIP_MIN_HOURS` (1) of new tracked time, a thumbnail and a description.
-4. A reviewer plays the exact version you shipped and approves the hours. You get `HEARTS_PER_HOUR` (10) hearts
-   for each hour, plus any bonus. The editor's top bar shows your hearts and says when new ones arrive.
+1. **Publish** (in the top bar) puts the project on the site. First, you sign in with Hack Club. You can use a
+   screenshot of the running game as the thumbnail. If you publish the same project again, the same game is
+   updated.
+2. **Connect Hackatime** (in Settings › Hackatime, or in the status bar) gets your Hackatime key in one click.
+   After that, the editor sends heartbeats to Hackatime while you type, paint or compose. The status bar shows
+   your total for today.
+3. On the game's page on the site, post **devlogs** and press **Ship**. To ship, your Hack Club account must be
+   verified, and you need at least `SHIP_MIN_HOURS` (1 hour) of new tracked time, a thumbnail and a description.
+4. A reviewer plays the exact version that you shipped and approves the hours. You get `HEARTS_PER_HOUR` (10)
+   hearts for each hour, plus any bonus. The editor shows your hearts in the top bar, and it shows a message when
+   you get new ones.
 
-[platform/README.md](platform/README.md) has the rules, the settings, the Hack Club Auth, Hackatime and Airtable
-setup, deploying, and the API.
+See [platform/README.md](platform/README.md) for the rules, the settings, how to set up Hack Club Auth, Hackatime
+and Airtable, how to deploy, and the API.
 
 ## The look
 
-`web/shared/tokens.css` holds the design tokens shared by the editor, the asset tools, the player and the site:
+`web/shared/tokens.css` has the design tokens that the editor, the asset tools, the player and the site all share:
 
-- Flat, a little brutalist: hard edges, solid blocks of color, no gradients and no blurred shadows.
-- Areas are set apart by background color rather than borders. Borders show only in high-contrast mode
-  (Settings › Appearance in the editor, the footer on the site).
-- Motion is short and physical: things lift on hover, press down on click and pop when they change, and all of it
-  turns off with `prefers-reduced-motion`.
+- The style is flat and a little brutalist: hard edges, solid blocks of color, no gradients and no blurred shadows.
+- Areas are set apart by their background color, not by borders. Borders only appear in high-contrast mode. You
+  can turn it on in Settings › Appearance in the editor, or in the footer of the site.
+- Motion is short and physical. Things lift when you hover over them, press down when you click them, and pop
+  when they change. All motion turns off when `prefers-reduced-motion` is set.
 
 # The engine
 

@@ -30,7 +30,7 @@ HEAD = '''<!doctype html>
 </html>
 '''
 
-DESC = 'Make a game in your browser, ship it, get stuff. Cupid is a Hack Club YSWS for teenagers.'
+DESC = 'Make a game in your browser, ship it, and get real things for the hours that you put in. Cupid is a Hack Club program for teenagers.'
 
 def page(name, title, main, script=None, desc=DESC, popup=False, robots=False):
     html = HEAD.format(
@@ -46,90 +46,85 @@ def page(name, title, main, script=None, desc=DESC, popup=False, robots=False):
 
 HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.6 1.1 4.4 2.6.8-1.5 2.3-2.6 4.4-2.6 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21z"/></svg>'
 
-page('index.html', 'Cupid · Make a game. Get stuff.', '''
-<section class="band pink hero">
-  <div class="hero-hearts" id="hero-hearts" aria-hidden="true"></div>
-  <div class="wrap">
-    <span class="c-chip kicker" white>A Hack Club YSWS · for teens, 13 to 18</span>
-    <h1>Make a <span class="hl">game</span>. Get stuff.</h1>
-    <p class="lead">Cupid is a game studio in one browser tab. Write the code, draw the sprites, make the sound effects and the music. Ship what you make, earn hearts for every hour, and spend them in the shop.</p>
-    <div class="hero-actions">
-      <a class="c-btn big" data-editor-link href="/">Open the editor</a>
-      <a class="c-btn big alt" id="hero-signin" href="/signin">Sign in with Hack Club</a>
+page('index.html', 'Cupid · Make a game, get real things for it', '''
+<section class="home-hero" aria-labelledby="hero-title">
+  <div class="wrap hero-grid">
+    <div class="hero-text">
+      <h1 id="hero-title">Make a game in your browser, and get real things for it.</h1>
+      <p class="lead">Cupid puts a code editor, a sprite editor, a sound effect maker and a music sequencer in one tab. When you ship a game, a reviewer plays it, and each hour that they approve is worth <b data-rate>10</b>&nbsp;hearts. You spend the hearts in the shop.</p>
+      <div class="hero-actions">
+        <a class="c-btn big primary" data-editor-link href="/">Open the editor</a>
+        <a class="text-link" id="hero-signin" href="/signin">or sign in with Hack Club</a>
+      </div>
+      <p class="fine hero-who">For teenagers from 13 to 18. Hack Club checks your age once, for all of its programs.</p>
     </div>
-    <ol class="deal" aria-label="The deal">
-      <li>Make a game in your browser</li>
-      <li>Hackatime logs your hours</li>
-      <li>Ship it for review</li>
-      <li>Get hearts ♥ for every hour</li>
-      <li>Spend them in the shop</li>
+
+    <div class="stickers" aria-label="Three things that were made in Cupid">
+      <button type="button" class="sticker sprite" id="sticker-sprite" aria-label="Play the walk cycle of the sprite">
+        <span class="sticker-art"><span class="walker" aria-hidden="true"></span></span>
+        <span class="sticker-name">hero.png</span>
+        <span class="sticker-what">A sprite, 16 by 20 pixels, with 4 frames</span>
+      </button>
+      <button type="button" class="sticker sound" id="sticker-sound" aria-label="Play the jump sound">
+        <span class="sticker-art"><canvas width="240" height="80" aria-hidden="true"></canvas></span>
+        <span class="sticker-name">jump.sfx</span>
+        <span class="sticker-what">A sound effect from the Jump preset</span>
+      </button>
+      <button type="button" class="sticker song" id="sticker-song" aria-label="Play the song">
+        <span class="sticker-art"><canvas width="240" height="80" aria-hidden="true"></canvas></span>
+        <span class="sticker-name">theme.song</span>
+        <span class="sticker-what">A song with 4 channels, at 132 beats a minute</span>
+      </button>
+      <p class="sticker-note">Press one. All three come from Heart Catcher, the starter game.</p>
+    </div>
+  </div>
+</section>
+
+<section class="home-how" aria-labelledby="how">
+  <div class="wrap how-grid">
+    <div>
+      <h2 id="how">How it works</h2>
+      <p class="muted">You don't need to install anything, and you don't need to know how to code yet.</p>
+    </div>
+    <ol class="how-list">
+      <li><span class="n" aria-hidden="true">1</span><div><h3>Make a game</h3><p>Start from an example or from an empty project. You write the game in Lua with LÖVE 12, and you draw and compose in the same tab.</p></div></li>
+      <li><span class="n" aria-hidden="true">2</span><div><h3>Connect Hackatime</h3><p>Hackatime counts the time that you spend in the editor. Time in the art and music tools counts too.</p></div></li>
+      <li><span class="n" aria-hidden="true">3</span><div><h3>Publish and post devlogs</h3><p>A devlog is a screenshot and a few lines about what changed. Devlogs help the reviewer understand your hours. <a href="/devlogs">Read some devlogs</a></p></div></li>
+      <li><span class="n" aria-hidden="true">4</span><div><h3>Ship it</h3><p>A reviewer plays the version that you shipped. If they approve it, you get <b data-rate>10</b> hearts for each hour. You can ship the same game again after you add more. <a href="/shop">See the shop</a></p></div></li>
     </ol>
   </div>
 </section>
 
-<section class="band" aria-labelledby="how">
+<section class="home-games" aria-labelledby="fresh">
   <div class="wrap">
-    <div class="section-title"><h2 id="how">How it works</h2><span class="c-label">Three steps, no installs</span></div>
-    <div class="steps">
-      <div class="step yellow">
-        <span class="num">01</span>
-        <h3>Make</h3>
-        <p>Open the editor. Start from an example or a blank page. Code in Lua with <b>LÖVE 12</b>, paint pixel art, make sound effects and chiptune music, all built in.</p>
-        <a data-editor-link href="/">Open the editor →</a>
-      </div>
-      <div class="step blue">
-        <span class="num">02</span>
-        <h3>Log</h3>
-        <p>Connect <b>Hackatime</b> once and your hours count by themselves while you work. Post devlogs as you go: a screenshot and a few lines about what changed.</p>
-        <a href="/devlogs">See devlogs →</a>
-      </div>
-      <div class="step green">
-        <span class="num">03</span>
-        <h3>Ship</h3>
-        <p>Publish your game, then ship it from its page. A reviewer plays it. Approved hours turn into hearts: <b data-rate>10</b> ♥ for every hour. Ship again whenever you’ve added more.</p>
-        <a href="/shop">See the shop →</a>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="band violet" aria-labelledby="who">
-  <div class="wrap">
-    <div class="section-title"><h2 id="who">Who can join</h2></div>
-    <div class="facts">
-      <div class="fact on-color"><strong>13–18</strong>Teenagers anywhere in the world. You verify who you are once, with Hack Club.</div>
-      <div class="fact on-color"><strong><span data-min>1</span> h</strong>The least a ship can be. Most good ships are many hours: take your time.</div>
-      <div class="fact on-color"><strong>0 lines</strong>of code needed to start. Never made a game? The examples and the art and music tools get you going.</div>
-    </div>
-  </div>
-</section>
-
-<section class="band" aria-labelledby="fresh">
-  <div class="wrap">
-    <div class="section-title"><h2 id="fresh">Fresh games</h2><a class="c-btn small" href="/games">All games →</a></div>
+    <div class="section-title"><h2 id="fresh">Games that people made here</h2><a class="text-link" href="/games">See all the games</a></div>
     <div class="grid stagger" id="fresh-games"></div>
   </div>
 </section>
 
-<section class="band surface" id="faq" aria-labelledby="faq-title">
-  <div class="wrap">
-    <div class="section-title"><h2 id="faq-title">Questions</h2></div>
+<section class="home-faq" id="faq" aria-labelledby="faq-title">
+  <div class="wrap faq-grid">
+    <div><h2 id="faq-title">Questions</h2></div>
     <div class="faq">
-      <details><summary>What counts as hours?</summary><div class="answer"><p>Time Hackatime tracks while you work on your game in the Cupid editor: writing code, and (if you turn it on in the editor's settings) drawing sprites and making sound. Idle time and playing your own game don't count.</p><p>Working in a desktop editor too? Track it with Hackatime there and link that project on your game's page.</p></div></details>
-      <details><summary>Do I need to know how to code?</summary><div class="answer"><p>No. Start from an example and change things until it's yours. The editor explains errors, and LÖVE is one of the friendliest ways to learn. Art and music count as making a game too.</p></div></details>
-      <details><summary>Do art and music count?</summary><div class="answer"><p>Yes. The editor has a sprite editor, a sound effect maker and a music tracker. A game with great art and music is a great game. Say what you made in your devlogs so the reviewer sees it.</p></div></details>
-      <details><summary>What's a devlog?</summary><div class="answer"><p>A short update on your game's page: a screenshot and a few lines about what you did. They show your progress and help the reviewer understand your hours. Post one every couple of hours of work.</p></div></details>
-      <details><summary>How does review work?</summary><div class="answer"><p>When you ship, a reviewer plays the version you shipped, reads your devlogs and checks your hours. Approved: hearts land in your account. Needs changes: you get feedback, fix it and ship again. You can ship the same game again later for the new hours.</p></div></details>
-      <details><summary>What can I get in the shop?</summary><div class="answer"><p>Things for making more games: hardware, art supplies, stickers and more. Look in the <a href="/shop">shop</a>. Shipping is through your Hack Club address.</p></div></details>
-      <details><summary>Why do I need to verify with Hack Club?</summary><div class="answer"><p>YSWS programs are for teenagers, so Hack Club checks your age once, for all of its programs. Your details stay with Hack Club; this site only asks for your address when it has something to send you.</p></div></details>
+      <details><summary>Who can join?</summary><div class="answer"><p>Teenagers from 13 to 18, anywhere in the world. You verify who you are once, through Hack Club, and the same check works for every Hack Club program.</p></div></details>
+      <details><summary>Which time counts as hours?</summary><div class="answer"><p>The time that Hackatime tracks while you work on your game in the Cupid editor. That includes writing code, and it includes drawing sprites and making sounds unless you turn that off in the settings of the editor. Time when you are idle or playing your own game doesn't count.</p><p>If you also work in a desktop editor, track that time with Hackatime too, and add the name of that project on the page of your game.</p></div></details>
+      <details><summary>Do I need to know how to code?</summary><div class="answer"><p>No. You can start from an example and change it until it's yours. The editor explains errors in plain words, and LÖVE is a friendly way to learn. Art and music are part of making a game, too.</p></div></details>
+      <details><summary>What is a devlog?</summary><div class="answer"><p>A devlog is a short update on the page of your game: a screenshot and a few lines about what you did. Devlogs show your progress, and they help the reviewer understand the hours that you tracked. A good habit is one devlog for every couple of hours of work.</p></div></details>
+      <details><summary>How does review work?</summary><div class="answer"><p>When you ship, a reviewer plays the version that you shipped, reads your devlogs and checks your hours. If the reviewer approves the ship, the hearts go into your account. If the game needs changes, you get feedback, and you can fix it and ship again. Later you can ship the same game again for the new hours.</p></div></details>
+      <details><summary>What is in the shop?</summary><div class="answer"><p>Things that help you make more games, like hardware, art supplies and stickers. Have a look in the <a href="/shop">shop</a>. Orders go to the address that you gave Hack Club.</p></div></details>
+      <details><summary>Why do I need to verify with Hack Club?</summary><div class="answer"><p>These programs are for teenagers, so Hack Club checks your age once. Hack Club keeps your details. This site gets your address from Hack Club only when there is something to send to you.</p></div></details>
     </div>
   </div>
 </section>
 
-<section class="band yellow">
-  <div class="wrap row between">
-    <h2>Your first game is one click away.</h2>
-    <a class="c-btn big ink" data-editor-link href="/">Open the editor</a>
+<section class="home-start">
+  <div class="wrap start-grid">
+    <img class="start-heart" src="/home/heart.png" width="16" height="16" alt="">
+    <div>
+      <h2>Start with Heart Catcher</h2>
+      <p>The starter game has one sprite, two sound effects and a song. Change any of them, press F5, and play the result.</p>
+    </div>
+    <a class="c-btn big primary" id="start-link" data-editor-link href="/">Open Heart Catcher</a>
   </div>
 </section>
 ''', 'home.js')
@@ -175,7 +170,7 @@ page('play.html', 'Play · Cupid', '''
 page('source.html', 'Source · Cupid', '''
 <div class="wrap page">
   <div class="section-title" id="source-head"><h1>Source</h1></div>
-  <p class="lead" id="source-lead">The files in this game, for anyone to read and learn from.</p>
+  <p class="lead" id="source-lead">These are the files of this game. Anyone can read them and learn from them.</p>
   <div class="source-layout mt-24">
     <div class="file-list" id="files" aria-label="Files"></div>
     <div id="viewer"><pre class="code" aria-live="polite">Pick a file.</pre></div>
@@ -194,7 +189,7 @@ page('profile.html', 'Profile · Cupid', '''
 
 page('devlogs.html', 'Devlogs · Cupid', '''
 <div class="wrap page">
-  <div class="section-title"><h1>Devlogs</h1><span class="c-label">What everyone's making, newest first</span></div>
+  <div class="section-title"><h1>Devlogs</h1><span class="c-label">What people are making, with the newest first</span></div>
   <div class="feed stagger" id="feed"></div>
   <div class="row mt-24"><button class="c-btn" id="more" type="button" hidden>Load more</button></div>
 </div>
@@ -235,7 +230,7 @@ page('review.html', 'Review · Cupid', '''
       <div class="c-label mt-24 mb-8">Decided lately</div>
       <div class="queue" id="decided"></div>
     </div>
-    <div id="detail"><div class="empty"><h3>Pick a ship</h3><p class="muted">Open one from the queue. It's yours for a while, so nobody else reviews it at the same time.</p></div></div>
+    <div id="detail"><div class="empty"><h3>Pick a ship</h3><p class="muted">When you open a ship from the queue, it is held for you for a while, so that nobody else reviews it at the same time.</p></div></div>
   </div>
 </div>
 ''', 'review.js', robots=True)
@@ -261,10 +256,10 @@ page('signin.html', 'Sign in · Cupid', f'''
   <div class="auth-card c-in">
     <div class="auth-top"></div>
     <h1>Sign in</h1>
-    <p class="lead">Cupid uses your Hack Club account. New here? Signing in makes your Hack Club account if you don't have one, and checks you're a teenager (13 to 18).</p>
+    <p class="lead">You sign in to Cupid with your Hack Club account. If you don't have one yet, you can make one when you sign in. Hack Club also checks that you are a teenager (13 to 18).</p>
     <div id="signin-error" class="notice bad mt-16" hidden></div>
     <a class="c-btn primary big" id="hc-signin" href="/auth/hackclub">Sign in with Hack Club</a>
-    <p class="fine mt-16">We keep your username here and your Hack Club id. Your name, email and address stay with Hack Club; we only ask for them when we need to send you something or record a ship.</p>
+    <p class="fine mt-16">This site keeps your username and your Hack Club ID. Hack Club keeps your name, email and address. We get them from Hack Club only when we need to send you something or to record a ship.</p>
   </div>
 </div>
 ''', 'signin.js', robots=True)
@@ -279,7 +274,7 @@ page('signup.html', 'Pick a username · Cupid', '''
       <div class="field">
         <label for="username">Username</label>
         <input class="c-input wide" id="username" name="username" autocomplete="username" required maxlength="20" spellcheck="false" autocapitalize="none">
-        <span class="hint" id="username-rules">3 to 20 characters: lower-case letters, numbers, - and _.</span>
+        <span class="hint" id="username-rules">3 to 20 characters long, using lower-case letters, numbers, - and _. It must start with a letter or number.</span>
         <span class="error" data-error-for="username"></span>
       </div>
       <div class="field">
@@ -305,7 +300,7 @@ page('hackatime-connected.html', 'Hackatime · Cupid', '''
 page('404.html', 'Not found · Cupid', '''
 <div class="wrap notfound">
   <h1>404</h1>
-  <p class="lead mt-16">There's nothing here. Maybe it was deleted, or the link has a typo.</p>
+  <p class="lead mt-16">There is nothing at this address. The page may have been deleted, or the link may have a typo.</p>
   <div class="row mt-24"><a class="c-btn primary" href="/">Home</a><a class="c-btn" href="/games">Games</a></div>
 </div>
 ''', robots=True)
