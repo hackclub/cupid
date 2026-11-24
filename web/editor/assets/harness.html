@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asset tools harness</title>
+<link rel="stylesheet" href="../../shared/tokens.css">
+<link rel="stylesheet" href="assets.css">
+<style>
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px var(--font-ui); }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; gap: 6px; align-items: center; padding: 8px; background: var(--surface-2); flex-wrap: wrap; }
+  header button { min-height: 30px; padding: 0 12px; border: 0; background: var(--surface-3); color: var(--fg); font: 600 12px var(--font-ui); cursor: pointer; }
+  header button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+  #status { margin-left: auto; font: 12px var(--font-mono); color: var(--fg-muted); }
+  #stage { position: relative; flex: 1; min-height: 0; }
+  #files { font: 11px var(--font-mono); color: var(--fg-muted); padding: 4px 8px; background: var(--surface-2); }
+</style>
+</head>
+<body>
+<header>
+  <button data-tool="sprite">Sprite</button>
+  <button data-tool="sfx">Sound effect</button>
+  <button data-tool="music">Music</button>
+  <span style="width: 16px"></span>
+  <button id="theme">Toggle theme</button>
+  <button id="contrast">High contrast</button>
+  <button id="save">Save (Ctrl+S)</button>
+  <span id="status"></span>
+</header>
+<div id="stage"></div>
+<div id="files"></div>
+<script type="module" src="harness.js"></script>
+</body>
+</html>

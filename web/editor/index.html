@@ -4,23 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cupid</title>
-<meta name="description" content="Write, run and share LÖVE 12 games in your browser.">
+<meta name="description" content="Make LÖVE 12 games in your browser: code, sprites, sound effects and music. Ship them for the Cupid YSWS.">
 <meta name="color-scheme" content="dark light">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23e74a99' d='M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23ff3d8b' d='M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z'/></svg>">
 <script>
   // Apply the saved theme before first paint (see settings.js).
   (function () {
     var t = 'system';
+    var s = null;
     try {
-      var s = JSON.parse(localStorage.getItem('cupid.settings') || localStorage.getItem('smitten.settings') || '{}');
+      s = JSON.parse(localStorage.getItem('cupid.settings') || localStorage.getItem('smitten.settings') || '{}');
       if (s && s.theme) t = s.theme;
       else if (localStorage.getItem('lws.theme')) t = JSON.parse(localStorage.getItem('lws.theme'));
     } catch (e) {}
     if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     document.documentElement.dataset.theme = t;
+    if (s && s.contrast === 'high') document.documentElement.dataset.contrast = 'high';
   })();
 </script>
+<link rel="stylesheet" href="shared/tokens.css">
 <link rel="stylesheet" href="editor.css">
+<link rel="stylesheet" href="assets/assets.css">
+<script src="config.js"></script>
 </head>
 <body>
 <div id="app" class="booting">
@@ -50,6 +55,9 @@
       <button id="btn-share" class="btn ghost" type="button" data-icon="link" title="Copy a link that contains this project"><span class="label">Share</span></button>
       <button id="btn-export" class="btn ghost" type="button" data-icon="download" aria-haspopup="menu" title="Export or download the project"><span class="label">Export</span></button>
       <span class="topbar-sep" aria-hidden="true"></span>
+      <button id="btn-publish" class="btn" type="button" data-icon="rocket" data-icon-size="14" title="Publish this game to the Cupid site, to share it and ship it"><span class="label">Publish</span></button>
+      <div id="account-area" class="account-area"></div>
+      <span class="topbar-sep" aria-hidden="true"></span>
       <button id="btn-help" class="icon-btn" type="button" data-icon="help" aria-haspopup="menu" title="Help" aria-label="Help"></button>
       <button id="btn-settings" class="icon-btn" type="button" data-icon="settings" title="Settings (Ctrl+,)" aria-label="Settings"></button>
     </div>
@@ -65,6 +73,7 @@
           <button id="btn-import" class="icon-btn small" type="button" data-icon="upload" title="Import files, folders or a .love/.zip" aria-label="Import" aria-haspopup="menu"></button>
         </div>
       </div>
+      <div id="asset-new" class="asset-new-row" aria-label="New asset"></div>
       <div id="file-tree" role="tree" aria-label="Files"></div>
       <div class="sidebar-footer" id="sidebar-footer"></div>
       <input type="file" id="input-files" multiple hidden>
@@ -80,6 +89,7 @@
       <div id="editor-area">
         <div id="editor-host"></div>
         <div id="preview" hidden></div>
+        <div id="tool-host" hidden></div>
         <div id="editor-empty" class="empty-state" hidden>
           <span class="empty-icon" data-icon="code" data-icon-size="32"></span>
           <h2>No file open</h2>
@@ -99,6 +109,7 @@
         <span class="spacer"></span>
         <button id="status-cursor" class="status-item" type="button" title="Go to line (Ctrl+G)"></button>
         <button id="status-indent" class="status-item" type="button" title="Indentation (change in Settings)"></button>
+        <button id="status-hackatime" class="status-item hackatime" type="button" title="Hackatime"></button>
         <span id="status-lang" class="status-item static"></span>
         <span id="status-engine" class="status-item static" title="Engine version"></span>
       </div>

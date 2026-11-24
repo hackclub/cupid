@@ -1,0 +1,153 @@
+// Settings, from environment variables. `platform/.env` is read too when it
+// exists (deploy/env.example lists every setting); variables already set in
+// the environment win.
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+const int = (value, fallback) => {
+  const n = Number.parseInt(value, 10);
+  return Number.isFinite(n) ? n : fallback;
+};
+const num = (value, fallback) => {
+  const n = Number.parseFloat(value);
+  return Number.isFinite(n) ? n : fallback;
+};
+const list = (value) => String(value || '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean);
+const flag = (value) => /^(1|true|yes|on)$/i.test(String(value || ''));
+
+// What Cupid asks Hack Club Auth for. Official (HQ) programs get address and
+// birthday too, which the shop (shipping) and the unified YSWS database
+// need; a community app must set HACKCLUB_SCOPE to
+// "openid profile email name slack_id verification_status" (README.md).
+export const DEFAULT_HACKCLUB_SCOPE = 'openid profile email name slack_id verification_status birthdate address basic_info';
+
+/** Reads the configuration. env defaults to process.env (plus platform/.env). */
+export function loadConfig(env = null) {
+  if (!env) {
+    const file = process.env.ENV_FILE || join(ROOT, '.env');
+    if (existsSync(file)) process.loadEnvFile(file);
+    env = process.env;
+  }
+  const port = int(env.PORT, 8787);
+  const publicUrl = new URL(env.PUBLIC_URL || `http://localhost:${port}`);
+  const dataDir = resolve(ROOT, env.DATA_DIR || 'data');
+  mkdirSync(join(dataDir, 'games'), { recursive: true });
+  mkdirSync(join(dataDir, 'devlogs'), { recursive: true });
+  mkdirSync(join(dataDir, 'shop'), { recursive: true });
+
+  // The player runs untrusted games. With PLAYER_URL (another host name for
+  // this same server, e.g. https://play.cupid.example) it runs there, where
+  // the site's cookies never go, and keeps save files. Without it, the
+  // player runs in a sandbox with no origin of its own (no cookies, no
+  // saves between visits).
+  let playerOrigin = null;
+  if (env.PLAYER_URL) {
+    playerOrigin = new URL(env.PLAYER_URL).origin;
+    if (playerOrigin === publicUrl.origin) playerOrigin = null;
+  }
+
+  const config = {
+    port,
+    host: env.HOST || '127.0.0.1',
+    // The address people use, behind any proxy: links, cookies (Secure when
+    // https) and the CSRF check use it.
+    publicOrigin: publicUrl.origin,
+    playerOrigin,
+    secureCookies: publicUrl.protocol === 'https:',
+    dataDir,
+    dbFile: join(dataDir, 'cupid.db'),
+    gamesDir: join(dataDir, 'games'),
+    devlogsDir: join(dataDir, 'devlogs'),
+    shopDir: join(dataDir, 'shop'),
+    publicDir: join(ROOT, 'public'),
+
+    programName: env.PROGRAM_NAME || 'Cupid',
+    editorUrl: env.EDITOR_URL || 'http://localhost:8765/',
+    // Editors that may publish for a signed-in person (CORS, and where the
+    // sign-in popup may send its code).
+    editorOrigins: list(env.EDITOR_ORIGINS ?? 'http://localhost:8765,http://127.0.0.1:8765,http://localhost:8796,http://127.0.0.1:8796'),
+
+    // Behind a reverse proxy (Nest's, or Caddy), the client's address is the
+    // last one in X-Forwarded-For, believed only from the proxy: "1" trusts
+    // connections from loopback and private addresses; or list the proxy's
+    // addresses (a trailing * matches a prefix, e.g. "10.0.*,fd00:*").
+    trustProxy: /^(0|false|no|off)?$/i.test(String(env.TRUST_PROXY || '')) ? false
+      : flag(env.TRUST_PROXY) ? true : list(env.TRUST_PROXY),
+
+    adminToken: env.ADMIN_TOKEN || '',
+    // Slack ids of people who become admins when they sign in.
+    adminSlackIds: list(env.ADMIN_SLACK_IDS),
+    secret: env.SECRET || readOrCreateSecret(dataDir),
+
+    reportThreshold: Math.max(1, int(env.REPORT_THRESHOLD, 3)),
+    maxGameBytes: int(env.MAX_GAME_BYTES, 25 * 1024 * 1024),
+    maxThumbnailBytes: int(env.MAX_THUMBNAIL_BYTES, 1024 * 1024),
+    maxDevlogImageBytes: int(env.MAX_DEVLOG_IMAGE_BYTES, 2 * 1024 * 1024),
+    publishLimit: int(env.PUBLISH_LIMIT_PER_HOUR, 10),
+    reportLimit: int(env.REPORT_LIMIT_PER_HOUR, 20),
+    signupLimit: int(env.SIGNUP_LIMIT_PER_HOUR, 5),
+    devlogLimit: int(env.DEVLOG_LIMIT_PER_HOUR, 10),
+    shipLimit: int(env.SHIP_LIMIT_PER_HOUR, 5),
+    orderLimit: int(env.ORDER_LIMIT_PER_HOUR, 10),
+
+    // The YSWS rules (README.md, "The rules").
+    ysws: {
+      shipMinHours: Math.max(0, num(env.SHIP_MIN_HOURS, 1)),
+      heartsPerHour: Math.max(0, num(env.HEARTS_PER_HOUR, 10)),
+      maxBonusHearts: Math.max(0, int(env.MAX_BONUS_HEARTS, 100)),
+      // How long a reviewer holds a ship they opened, so two don't review it at once.
+      claimMinutes: Math.max(1, int(env.REVIEW_CLAIM_MINUTES, 20)),
+      // Optional: the first day that counts (YYYY-MM-DD), sent to Hackatime.
+      hoursSince: /^\d{4}-\d{2}-\d{2}$/.test(env.HOURS_SINCE || '') ? env.HOURS_SINCE : null,
+      requireEligible: !/^(0|false|no|off)$/i.test(String(env.REQUIRE_YSWS_ELIGIBLE ?? 'on')),
+    },
+
+    // "Sign in with Hack Club" (https://auth.hackclub.com/docs/oidc-guide):
+    // the only way in. Without the client id and secret nobody can sign in.
+    hackclub: env.HACKCLUB_CLIENT_ID && env.HACKCLUB_CLIENT_SECRET ? {
+      clientId: env.HACKCLUB_CLIENT_ID,
+      clientSecret: env.HACKCLUB_CLIENT_SECRET,
+      url: (env.HACKCLUB_AUTH_URL || 'https://auth.hackclub.com').replace(/\/+$/, ''),
+      scope: env.HACKCLUB_SCOPE || DEFAULT_HACKCLUB_SCOPE,
+    } : null,
+
+    // "Connect Hackatime" (src/hackatime.js): the editor gets the API key
+    // with one click, and games show (and ship) the hours tracked for them.
+    hackatime: env.HACKATIME_CLIENT_ID && env.HACKATIME_CLIENT_SECRET ? {
+      clientId: env.HACKATIME_CLIENT_ID,
+      clientSecret: env.HACKATIME_CLIENT_SECRET,
+      url: (env.HACKATIME_URL || 'https://hackatime.hackclub.com').replace(/\/+$/, ''),
+      scope: 'profile read',
+    } : null,
+
+    // The program's Airtable (src/airtable.js): approved ships go to its
+    // "YSWS Project Submission" table, which feeds the unified YSWS database.
+    airtable: env.AIRTABLE_TOKEN && env.AIRTABLE_BASE_ID ? {
+      token: env.AIRTABLE_TOKEN,
+      baseId: env.AIRTABLE_BASE_ID,
+      table: env.AIRTABLE_TABLE || 'YSWS Project Submission',
+      url: (env.AIRTABLE_URL || 'https://api.airtable.com').replace(/\/+$/, ''),
+      // "program": a program's own submission table ("Optional - Override Hours Spent", ...).
+      // "unified": straight into the unified database ("Override Hours Spent", plus the YSWS link).
+      fields: env.AIRTABLE_FIELDS === 'unified' ? 'unified' : 'program',
+      yswsRecordId: env.AIRTABLE_YSWS_RECORD_ID || '',
+      retryBaseMs: Math.max(10, int(env.AIRTABLE_RETRY_BASE_MS, 30_000)),
+    } : null,
+  };
+  return config;
+}
+
+// A random secret kept in the data folder, so a fresh install works without
+// setting SECRET. It salts IP hashes and encrypts stored tokens and addresses.
+function readOrCreateSecret(dataDir) {
+  const file = join(dataDir, 'secret');
+  if (existsSync(file)) return readFileSync(file, 'utf8').trim();
+  const secret = randomBytes(32).toString('base64url');
+  writeFileSync(file, `${secret}\n`, { mode: 0o600 });
+  return secret;
+}

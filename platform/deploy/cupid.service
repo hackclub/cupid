@@ -1,0 +1,46 @@
+# Cupid's YSWS site as a systemd service, for a Hack Club Nest
+# container (or any Linux server). See README.md, "Deploying on Hack Club Nest".
+#
+#   cp deploy/cupid.service /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now cupid
+#   journalctl -eu cupid          # its log
+#
+# It runs as the unprivileged user "cupid" (useradd --system --home /var/lib/cupid cupid),
+# from /opt/cupid (a checkout of the repository), with its settings in
+# /etc/cupid/env (deploy/env.example) and its data in /var/lib/cupid.
+
+[Unit]
+Description=Cupid (the YSWS site)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=cupid
+Group=cupid
+WorkingDirectory=/opt/cupid/platform
+# Settings (deploy/env.example), readable by the cupid user:
+#   chown root:cupid /etc/cupid/env && chmod 640 /etc/cupid/env
+Environment=ENV_FILE=/etc/cupid/env
+ExecStart=/usr/bin/node src/server.js
+Restart=on-failure
+RestartSec=5
+
+# Hardening: the server only writes to its data folder.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/var/lib/cupid
+StateDirectory=cupid
+StateDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

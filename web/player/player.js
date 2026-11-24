@@ -573,6 +573,7 @@ if (embedded) {
     else if (msg.type === 'stop') Module?._loveweb_quit();
     else if (msg.type === 'pause') Module?._loveweb_set_paused(msg.paused ? 1 : 0);
     else if (msg.type === 'focus') canvas.focus();
+    else if (msg.type === 'screenshot') screenshot(msg.id, msg.maxWidth);
   });
   engineReady.then(() => post({ type: 'ready' }));
 } else if (gameUrl) {
@@ -588,3 +589,25 @@ if (embedded) {
 }
 
 canvas.addEventListener('pointerdown', () => canvas.focus());
+
+// A picture of the game as it is now, for the editor (a thumbnail to
+// publish with). WebGL clears its buffer once the frame is shown, so this
+// copies it in an animation frame that runs right after the engine's.
+function screenshot(id, maxWidth = 640) {
+  requestAnimationFrame(() => {
+    const w = canvas.width;
+    const h = canvas.height;
+    if (!w || !h) {
+      post({ type: 'screenshot', id, png: null });
+      return;
+    }
+    const scale = Math.min(1, maxWidth / w);
+    const out = document.createElement('canvas');
+    out.width = Math.max(1, Math.round(w * scale));
+    out.height = Math.max(1, Math.round(h * scale));
+    const ctx = out.getContext('2d');
+    ctx.imageSmoothingEnabled = scale < 1;
+    ctx.drawImage(canvas, 0, 0, out.width, out.height);
+    out.toBlob((png) => post({ type: 'screenshot', id, png }), 'image/png');
+  });
+}

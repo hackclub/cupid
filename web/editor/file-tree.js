@@ -2,7 +2,7 @@
 // the app performs the actual file operations.
 
 import { h, icon } from './ui.js';
-import { iconFor, dirName } from './file-types.js';
+import { iconFor, dirName, assetKind } from './file-types.js';
 
 const INTERNAL_TYPE = 'application/x-lws-path';
 
@@ -144,7 +144,7 @@ export class FileTree {
       draggable: 'true',
       title: node.path,
       style: `--depth: ${depth}`,
-      dataset: { path: node.path, kind: node.kind },
+      dataset: { path: node.path, kind: node.kind, asset: isDir ? '' : assetKind(node.path) },
     },
     h('span', { class: 'twisty' }, isDir ? icon(open ? 'chevronDown' : 'chevronRight', 14) : null),
     icon(isDir ? (open ? 'folderOpen' : 'folder') : iconFor(node.path, node.data), 15),

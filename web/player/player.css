@@ -1,11 +1,12 @@
 :root {
-  --bg: #0b0c0f;
-  --fg: #eef0f3;
-  --muted: #9a9ea8;
-  --accent: #e74a99;
-  --brand: #e74a99;
-  --panel: rgba(22, 24, 28, 0.86);
+  --bg: #121114;
+  --fg: #f5f1e8;
+  --muted: #a39d93;
+  --accent: #ff3d8b;
+  --brand: #ff3d8b;
+  --panel: #25222a;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --pop: cubic-bezier(.2, .9, .3, 1.25);
   color-scheme: dark;
 }
 
@@ -16,7 +17,7 @@ html, body {
   height: 100%;
   background: var(--bg);
   color: var(--fg);
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 14px/1.45 "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -66,11 +67,12 @@ body.pixelated #canvas { image-rendering: pixelated; }
   animation: splash-in 0.6s var(--ease) both;
 }
 @keyframes splash-in { from { opacity: 0; transform: scale(0.96); } }
-.splash .mark { width: 64px; height: 64px; fill: var(--brand); }
+.splash .mark { width: 64px; height: 64px; fill: var(--brand); animation: beat 1.4s var(--pop) infinite; }
+@keyframes beat { 0%, 60%, 100% { transform: scale(1); } 15% { transform: scale(1.14); } 30% { transform: scale(.96); } 45% { transform: scale(1.08); } }
 #splash-image { display: block; max-width: min(70vw, 720px); max-height: 60vh; object-fit: contain; }
 #splash-image[hidden], .splash .mark[hidden], #splash-caption[hidden] { display: none; }
 body.pixelated #splash-image, #splash-image.pixel { image-rendering: pixelated; }
-#splash-caption { margin: 0; color: var(--muted); font-size: 13px; letter-spacing: 0.02em; }
+#splash-caption { margin: 0; color: var(--muted); font: 700 11px/1 ui-monospace, "JetBrains Mono", Menlo, monospace; letter-spacing: 0.1em; text-transform: uppercase; }
 #overlay.light { --muted: rgba(0, 0, 0, 0.55); --fg: #16171b; }
 #overlay.light .bar { background: rgba(0, 0, 0, 0.12); }
 
@@ -85,16 +87,16 @@ body.pixelated #splash-image, #splash-image.pixel { image-rendering: pixelated; 
   gap: 10px;
   padding: 0 24px;
 }
-.bar { width: 160px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.bar { width: 180px; height: 6px; border-radius: 0; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .bar[hidden] { display: none; }
-#overlay-progress { height: 100%; width: 0; border-radius: 2px; background: var(--fg); opacity: 0.8; transition: width 0.2s var(--ease); }
+#overlay-progress { height: 100%; width: 0; border-radius: 0; background: var(--brand); transition: width 0.2s var(--ease); }
 #overlay-progress.indeterminate { width: 30%; animation: slide 1.1s ease-in-out infinite; }
 @keyframes slide { from { transform: translateX(-110%); } to { transform: translateX(340%); } }
 #overlay-status { color: var(--muted); font-size: 13px; min-height: 1.45em; white-space: pre-wrap; max-width: 60ch; text-align: center; }
 #overlay-status:empty { display: none; }
 #overlay-status.error {
   color: #ffb1b1; text-align: left; font: 12px/1.5 ui-monospace, Menlo, monospace;
-  padding: 12px 14px; border-radius: 10px; background: rgba(229, 72, 77, 0.12);
+  padding: 12px 14px; border-radius: 0; background: #45120f; border-left: 4px solid #ff4b3e;
 }
 /* When something goes wrong or the game ends, the message takes the middle. */
 #overlay.message .splash { display: none; }
@@ -103,20 +105,20 @@ body.pixelated #splash-image, #splash-image.pixel { image-rendering: pixelated; 
 .play {
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: 68px;
+  height: 68px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: 0;
   color: #fff;
   background: var(--accent);
   cursor: pointer;
-  transition: transform 0.18s var(--ease), filter 0.18s;
+  transition: transform 0.18s var(--pop), box-shadow 0.18s var(--pop);
 }
 .play[hidden] { display: none; }
 .play svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.play:hover { transform: scale(1.06); filter: brightness(1.08); }
-.play:active { transform: scale(0.95); }
+.play:hover { transform: translate(-4px, -4px) rotate(-3deg); box-shadow: 4px 4px 0 #ffd43b; }
+.play:active { transform: scale(0.94); box-shadow: none; }
 .play:focus-visible { outline: 3px solid rgba(255, 255, 255, 0.85); outline-offset: 4px; }
 
 #file-picker { color: var(--muted); cursor: pointer; }
@@ -145,12 +147,11 @@ body:hover #toolbar { opacity: 0.85; }
   color: var(--fg);
   background: var(--panel);
   border: 0;
-  border-radius: 8px;
-  backdrop-filter: blur(8px);
+  border-radius: 0;
   cursor: pointer;
   transition: transform 0.15s var(--ease);
 }
-#toolbar button:hover { transform: scale(1.06); }
+#toolbar button:hover { transform: translateY(-2px); background: var(--accent); }
 #toolbar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 body.embed #toolbar { display: none; }
 
@@ -169,9 +170,8 @@ body.embed #toolbar { display: none; }
   padding: 8px 8px 8px 14px;
   background: var(--panel);
   border: 0;
-  border-radius: 12px;
-  backdrop-filter: blur(8px);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  border-radius: 0;
+  box-shadow: 4px 4px 0 #000;
 }
 #dialog-bar[hidden] { display: none; }
 #dialog-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -182,7 +182,8 @@ body.embed #toolbar { display: none; }
   color: var(--fg);
   background: rgba(255, 255, 255, 0.1);
   border: 0;
-  border-radius: 8px;
+  border-radius: 0;
+  font-weight: 600;
   cursor: pointer;
 }
 #dialog-bar #dialog-ok { color: #fff; background: var(--accent); font-weight: 600; }

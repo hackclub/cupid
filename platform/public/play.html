@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play · Cupid</title>
+<meta name="description" content="Make a game in your browser, ship it, get stuff. Cupid is a Hack Club YSWS for teenagers.">
+<meta property="og:title" content="Play">
+<meta property="og:description" content="Make a game in your browser, ship it, get stuff. Cupid is a Hack Club YSWS for teenagers.">
+<meta name="cupid-editor-url" content="">
+<meta name="cupid-player-origin" content="">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/site.css">
+<script type="module" src="/play.js"></script>
+</head>
+<body>
+<!--#header-->
+<main id="main">
+<div class="wrap page" id="play-page">
+  <div class="game-head" id="game-head"><div class="card skeleton narrow"><div class="line wide"></div><div class="line"></div></div></div>
+  <div class="play-layout mt-24">
+    <div>
+      <div class="stage" id="stage"></div>
+      <div class="stage-bar" id="stage-bar"></div>
+      <div class="panel" id="about" hidden></div>
+      <section class="mt-32" aria-labelledby="log-title">
+        <div class="section-title"><h2 id="log-title">Devlogs</h2></div>
+        <div id="composer"></div>
+        <div class="timeline" id="timeline"></div>
+      </section>
+    </div>
+    <aside class="side" id="side"></aside>
+  </div>
+</div>
+</main>
+<!--#footer-->
+</body>
+</html>

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cupid · Make a game. Get stuff.</title>
+<meta name="description" content="Make a game in your browser, ship it, get stuff. Cupid is a Hack Club YSWS for teenagers.">
+<meta property="og:title" content="Cupid">
+<meta property="og:description" content="Make a game in your browser, ship it, get stuff. Cupid is a Hack Club YSWS for teenagers.">
+<meta name="cupid-editor-url" content="">
+<meta name="cupid-player-origin" content="">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/site.css">
+<script type="module" src="/home.js"></script>
+</head>
+<body>
+<!--#header-->
+<main id="main">
+<section class="band pink hero">
+  <div class="hero-hearts" id="hero-hearts" aria-hidden="true"></div>
+  <div class="wrap">
+    <span class="c-chip kicker" white>A Hack Club YSWS · for teens, 13 to 18</span>
+    <h1>Make a <span class="hl">game</span>. Get stuff.</h1>
+    <p class="lead">Cupid is a game studio in one browser tab. Write the code, draw the sprites, make the sound effects and the music. Ship what you make, earn hearts for every hour, and spend them in the shop.</p>
+    <div class="hero-actions">
+      <a class="c-btn big" data-editor-link href="/">Open the editor</a>
+      <a class="c-btn big alt" id="hero-signin" href="/signin">Sign in with Hack Club</a>
+    </div>
+    <ol class="deal" aria-label="The deal">
+      <li>Make a game in your browser</li>
+      <li>Hackatime logs your hours</li>
+      <li>Ship it for review</li>
+      <li>Get hearts ♥ for every hour</li>
+      <li>Spend them in the shop</li>
+    </ol>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="how">
+  <div class="wrap">
+    <div class="section-title"><h2 id="how">How it works</h2><span class="c-label">Three steps, no installs</span></div>
+    <div class="steps">
+      <div class="step yellow">
+        <span class="num">01</span>
+        <h3>Make</h3>
+        <p>Open the editor. Start from an example or a blank page. Code in Lua with <b>LÖVE 12</b>, paint pixel art, make sound effects and chiptune music, all built in.</p>
+        <a data-editor-link href="/">Open the editor →</a>
+      </div>
+      <div class="step blue">
+        <span class="num">02</span>
+        <h3>Log</h3>
+        <p>Connect <b>Hackatime</b> once and your hours count by themselves while you work. Post devlogs as you go: a screenshot and a few lines about what changed.</p>
+        <a href="/devlogs">See devlogs →</a>
+      </div>
+      <div class="step green">
+        <span class="num">03</span>
+        <h3>Ship</h3>
+        <p>Publish your game, then ship it from its page. A reviewer plays it. Approved hours turn into hearts: <b data-rate>10</b> ♥ for every hour. Ship again whenever you’ve added more.</p>
+        <a href="/shop">See the shop →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band violet" aria-labelledby="who">
+  <div class="wrap">
+    <div class="section-title"><h2 id="who">Who can join</h2></div>
+    <div class="facts">
+      <div class="fact on-color"><strong>13–18</strong>Teenagers anywhere in the world. You verify who you are once, with Hack Club.</div>
+      <div class="fact on-color"><strong><span data-min>1</span> h</strong>The least a ship can be. Most good ships are many hours: take your time.</div>
+      <div class="fact on-color"><strong>0 lines</strong>of code needed to start. Never made a game? The examples and the art and music tools get you going.</div>
+    </div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="fresh">
+  <div class="wrap">
+    <div class="section-title"><h2 id="fresh">Fresh games</h2><a class="c-btn small" href="/games">All games →</a></div>
+    <div class="grid stagger" id="fresh-games"></div>
+  </div>
+</section>
+
+<section class="band surface" id="faq" aria-labelledby="faq-title">
+  <div class="wrap">
+    <div class="section-title"><h2 id="faq-title">Questions</h2></div>
+    <div class="faq">
+      <details><summary>What counts as hours?</summary><div class="answer"><p>Time Hackatime tracks while you work on your game in the Cupid editor: writing code, and (if you turn it on in the editor's settings) drawing sprites and making sound. Idle time and playing your own game don't count.</p><p>Working in a desktop editor too? Track it with Hackatime there and link that project on your game's page.</p></div></details>
+      <details><summary>Do I need to know how to code?</summary><div class="answer"><p>No. Start from an example and change things until it's yours. The editor explains errors, and LÖVE is one of the friendliest ways to learn. Art and music count as making a game too.</p></div></details>
+      <details><summary>Do art and music count?</summary><div class="answer"><p>Yes. The editor has a sprite editor, a sound effect maker and a music tracker. A game with great art and music is a great game. Say what you made in your devlogs so the reviewer sees it.</p></div></details>
+      <details><summary>What's a devlog?</summary><div class="answer"><p>A short update on your game's page: a screenshot and a few lines about what you did. They show your progress and help the reviewer understand your hours. Post one every couple of hours of work.</p></div></details>
+      <details><summary>How does review work?</summary><div class="answer"><p>When you ship, a reviewer plays the version you shipped, reads your devlogs and checks your hours. Approved: hearts land in your account. Needs changes: you get feedback, fix it and ship again. You can ship the same game again later for the new hours.</p></div></details>
+      <details><summary>What can I get in the shop?</summary><div class="answer"><p>Things for making more games: hardware, art supplies, stickers and more. Look in the <a href="/shop">shop</a>. Shipping is through your Hack Club address.</p></div></details>
+      <details><summary>Why do I need to verify with Hack Club?</summary><div class="answer"><p>YSWS programs are for teenagers, so Hack Club checks your age once, for all of its programs. Your details stay with Hack Club; this site only asks for your address when it has something to send you.</p></div></details>
+    </div>
+  </div>
+</section>
+
+<section class="band yellow">
+  <div class="wrap row between">
+    <h2>Your first game is one click away.</h2>
+    <a class="c-btn big ink" data-editor-link href="/">Open the editor</a>
+  </div>
+</section>
+</main>
+<!--#footer-->
+</body>
+</html>

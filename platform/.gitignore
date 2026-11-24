@@ -1,0 +1,9 @@
+node_modules/
+# The database, game files, backups and the generated secret (DATA_DIR)
+data/
+# Local settings (copy deploy/env.example)
+.env
+# Copied from the engine build by scripts/copy-player.sh
+public/player/
+public/tokens.css
+data-dev/

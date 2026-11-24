@@ -1,11 +1,14 @@
 // User preferences: defaults, persistence and change notifications.
 
 const KEY = 'cupid.settings';
+// Where this copy of the editor publishes to (config.js, replaced when deploying).
+const CONFIG = globalThis.CUPID_CONFIG || {};
 const OLD_KEYS = ['smitten.settings']; // the project's earlier name
 
 export const DEFAULTS = {
   // Appearance
   theme: 'system',          // 'system' | 'light' | 'dark'
+  contrast: 'normal',       // 'normal' | 'high'
   editorFontSize: 13,       // px
   // Editor
   tabSize: 2,
@@ -29,6 +32,12 @@ export const DEFAULTS = {
   // Console
   consoleTimestamps: false,
   consoleWrap: true,
+  // Publishing and the YSWS (account.js, publish.js)
+  platformUrl: CONFIG.platformUrl || 'http://localhost:8787',
+  // Hackatime (hackatime.js)
+  hackatimeKey: '',
+  hackatimeUrl: CONFIG.hackatimeUrl || 'https://hackatime.hackclub.com/api/hackatime/v1',
+  hackatimeArt: true,       // count time in the sprite, sound and music editors
 };
 
 let values = load();
@@ -89,7 +98,9 @@ export function resolvedTheme() {
 
 export function applyTheme() {
   document.documentElement.dataset.theme = resolvedTheme();
+  if (values.contrast === 'high') document.documentElement.dataset.contrast = 'high';
+  else delete document.documentElement.dataset.contrast;
 }
 
 darkQuery.addEventListener('change', () => { if (values.theme === 'system') applyTheme(); });
-settings.onChange((key) => { if (key === 'theme') applyTheme(); });
+settings.onChange((key) => { if (key === 'theme' || key === 'contrast') applyTheme(); });

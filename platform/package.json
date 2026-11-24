@@ -1,0 +1,20 @@
+{
+  "name": "cupid-ysws",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cupid's YSWS site: publish, play and ship LÖVE games made in the Cupid editor, with Hack Club sign-in, Hackatime hours, reviews, hearts and a shop. A Node server with SQLite (node:sqlite). No dependencies.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node dev/run.mjs",
+    "copy-player": "sh scripts/copy-player.sh",
+    "seed": "node scripts/seed.mjs",
+    "admin": "node scripts/admin.mjs",
+    "backup": "node scripts/backup.mjs",
+    "pages": "python3 dev/pages.py",
+    "test": "node ../tools/platform-tests/test.mjs"
+  }
+}

@@ -266,7 +266,13 @@ def copy_web():
     for sub in ("player", "editor", "dev"):
         src = WEB / sub
         if src.exists():
-            shutil.copytree(src, DIST, dirs_exist_ok=True)
+            # Tests and harnesses stay in the repository.
+            shutil.copytree(src, DIST, dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("*.test.mjs", "harness.html", "harness.js"))
+    # The design tokens shared by the editor, the asset tools, the player and
+    # the YSWS site (platform/scripts/copy-player.sh copies them there).
+    if (WEB / "shared").exists():
+        shutil.copytree(WEB / "shared", DIST / "shared", dirs_exist_ok=True)
     for name in ("player.js", "player.html"):
         player = DIST / name
         if player.exists():

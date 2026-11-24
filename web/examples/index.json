@@ -1,4 +1,5 @@
 [
+  {"id": "starter", "name": "Heart Catcher", "description": "A starter with all three asset tools: a sprite strip, sound effects and a music loop. Open any of them to edit.", "files": ["main.lua", "conf.lua", "sprites/hero.png", "sprites/heart.png", "sfx/jump.sfx", "sfx/jump.wav", "sfx/catch.sfx", "sfx/catch.wav", "music/theme.song", "music/theme.wav"]},
   {"id": "hello", "name": "Hello", "description": "The classic: a circling heart, mouse clicks and text.", "files": ["main.lua"]},
   {"id": "platformer", "name": "Platformer", "description": "Run, jump and collect coins. Keyboard input, tile collisions and a scrolling camera.", "files": ["main.lua", "player.lua", "conf.lua"]},
   {"id": "particles", "name": "Particles", "description": "Fire, magic and snow from a ParticleSystem with a texture generated at runtime.", "files": ["main.lua", "conf.lua"]},

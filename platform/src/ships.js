@@ -1,0 +1,377 @@
+// Ships and their review: the YSWS part.
+//
+// A ship is a version of a game sent for review. Its hours are the time
+// Hackatime tracked for the game's projects since the last approved ship
+// (games.shipped_seconds). Rules (README.md, "The rules"): signed in on the
+// site, verified and YSWS-eligible with Hack Club, the game public with a
+// thumbnail and a description, at least SHIP_MIN_HOURS of new time, and
+// no other ship of the game waiting.
+//
+// Reviewers (and admins) work through the queue oldest first. Opening a
+// ship claims it for REVIEW_CLAIM_MINUTES so two reviewers don't do the
+// same one. Approving sets the hours (the tracked new time by default;
+// changing it needs a justification), adds hearts (hours × HEARTS_PER_HOUR,
+// plus an optional bonus) to the ledger, and queues the ship for the YSWS
+// database (airtable.js). Rejecting needs feedback; the owner can fix
+// things and ship again.
+
+import { HttpError, json, readJson, readOptionalJson, withPublicCors } from './http.js';
+import { db, rateLimit } from './db.js';
+import { hasRole, isEligible, requireRole, verificationOf } from './auth.js';
+import { getRow, isOwner, isStaff, ownedRow, publicGame, slug, visibleRow } from './games.js';
+import { fetchGameHours, projectsOf, trustLevel } from './hackatime.js';
+import { fetchIdentity } from './hackclub.js';
+import { readGameFile, shipFile, snapshotForShip } from './storage.js';
+import { addEntry } from './ledger.js';
+import { logAction } from './log.js';
+import { LIMITS, cleanText } from './validate.js';
+import { syncStatusOf } from './airtable.js';
+
+const hours = (seconds) => Math.round(((seconds || 0) / 3600) * 10) / 10;
+const SURVEY_MAX = 500;
+
+function parse(text, fallback) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return fallback;
+  }
+}
+
+/** A ship as its owner and reviewers see it. */
+export function shipView(s, origin, { full = false } = {}) {
+  const out = {
+    id: s.id,
+    gameId: s.game_id,
+    gameTitle: s.title,
+    gameVersion: s.game_version,
+    status: s.status,
+    hours: hours(s.new_seconds),
+    trackedHours: hours(s.tracked_seconds),
+    approvedHours: s.approved_seconds != null ? hours(s.approved_seconds) : null,
+    hearts: s.hearts ?? null,
+    bonusHearts: s.bonus_hearts ?? null,
+    feedback: s.feedback || null,
+    note: s.note || '',
+    reviewer: s.reviewer_name || null,
+    reviewedAt: s.reviewed_at || null,
+    createdAt: s.created_at,
+    fileUrl: `${origin}/api/games/${s.game_id}/ships/${s.id}/${slug(s.title)}.love`,
+  };
+  if (full) {
+    out.breakdown = Object.fromEntries(Object.entries(parse(s.breakdown, {})).map(([k, v]) => [k, hours(v)]));
+    out.survey = parse(s.survey, {});
+    out.justification = s.justification || null;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Shipping
+
+/** POST /api/games/<id>/ships {note, survey: {heard, doingWell, improve}}: ship the game as it is now. */
+export async function shipGame(ctx, id) {
+  const { config } = ctx;
+  const { user, row } = ownedRow(ctx, id, { editor: false });
+  const body = await readOptionalJson(ctx.request);
+  const note = cleanText('note', body.note, LIMITS.devlog, { label: 'note' });
+  const survey = {};
+  for (const key of ['heard', 'doingWell', 'improve']) {
+    const v = cleanText(key, body.survey?.[key], SURVEY_MAX, { label: 'answer', words: false });
+    if (v) survey[key] = v;
+  }
+
+  if (row.status !== 'public') throw new HttpError(409, 'This game is hidden right now, so it can’t be shipped.', { code: 'hidden' });
+  if (!row.has_thumbnail) throw new HttpError(409, 'Give the game a thumbnail first (publish it from the editor with one).', { code: 'no-thumbnail' });
+  if (!row.description.trim()) throw new HttpError(409, 'Give the game a description first: what it is and how to play.', { code: 'no-description' });
+  if (db.get("SELECT 1 FROM ships WHERE game_id = ? AND status = 'pending'", id)) {
+    throw new HttpError(409, 'This game already has a ship waiting for review.', { code: 'pending' });
+  }
+  rateLimit(`ship:u:${user.id}`, config.shipLimit, 'shipped');
+
+  // Eligibility, asked fresh (someone may just have been verified). If Hack
+  // Club can't be reached, what it said last counts.
+  let fresh = user;
+  try {
+    await fetchIdentity(config, user);
+    fresh = db.get('SELECT * FROM users WHERE id = ?', user.id);
+  } catch (e) {
+    if (e.status !== 502 && e.status !== 503) throw e;
+  }
+  if (!isEligible(config, fresh)) {
+    const v = verificationOf(fresh);
+    throw new HttpError(403, v === 'pending'
+      ? 'Hack Club is still checking your identity. You can ship once you’re verified.'
+      : v === 'ineligible'
+        ? 'Your Hack Club account isn’t eligible for YSWS programs (they’re for teenagers, 13 to 18).'
+        : 'Verify your identity with Hack Club first (auth.hackclub.com), then ship.', { code: 'not-eligible', verification: v });
+  }
+
+  if (!config.hackatime) throw new HttpError(503, 'Hackatime isn’t set up on this site, so ships can’t count hours yet.', { code: 'hackatime-off' });
+  if (!fresh.hackatime_id) throw new HttpError(409, 'Connect Hackatime first (in your account), so your hours count.', { code: 'not-connected' });
+  const { seconds: tracked, breakdown } = await fetchGameHours(config, id);
+  const game = getRow(id);
+  const newSeconds = Math.max(0, tracked - game.shipped_seconds);
+  const need = Math.round(config.ysws.shipMinHours * 3600);
+  if (newSeconds < need) {
+    throw new HttpError(409, `This ship has ${hours(newSeconds)} h of new time; a ship needs at least ${config.ysws.shipMinHours} h. Keep going!`, {
+      code: 'not-enough-hours', newHours: hours(newSeconds), minHours: config.ysws.shipMinHours,
+    });
+  }
+
+  let ship;
+  try {
+    ship = db.get(`INSERT INTO ships (game_id, user_id, game_version, title, tracked_seconds, new_seconds, breakdown, note, survey, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+    id, user.id, game.version, game.title, tracked, newSeconds, JSON.stringify(breakdown), note, JSON.stringify(survey), Date.now());
+  } catch (e) {
+    if (/UNIQUE/.test(e.message)) throw new HttpError(409, 'This game already has a ship waiting for review.', { code: 'pending' });
+    throw e;
+  }
+  try {
+    await snapshotForShip(id, ship.id);
+  } catch (e) {
+    db.run('DELETE FROM ships WHERE id = ?', ship.id);
+    throw e;
+  }
+  return json({ ship: shipView(ship, ctx.origin) }, 201);
+}
+
+/** GET /api/games/<id>/ships: its owner and staff see every ship; others the approved ones. */
+export function listGameShips(ctx, id) {
+  const row = visibleRow(ctx, id);
+  const mine = isOwner(ctx, row) || isStaff(ctx);
+  const rows = db.all(`SELECT * FROM ships WHERE game_id = ? ${mine ? '' : "AND status = 'approved'"} ORDER BY created_at DESC LIMIT 100`, id);
+  return json({
+    ships: rows.map((s) => {
+      const v = shipView(s, ctx.origin);
+      if (!mine) return { id: v.id, status: v.status, approvedHours: v.approvedHours, gameVersion: v.gameVersion, reviewedAt: v.reviewedAt, createdAt: v.createdAt };
+      return v;
+    }),
+  });
+}
+
+/** GET /api/games/<id>/ships/<ship>/<name>.love: the game as shipped (public for public games, so the sandboxed player can fetch it). */
+export async function getShipFile(ctx, id, shipId) {
+  const row = visibleRow(ctx, id);
+  const ship = db.get('SELECT * FROM ships WHERE id = ? AND game_id = ?', Number(shipId), id);
+  if (!ship) throw new HttpError(404, 'No such ship.');
+  const file = await readGameFile(id, shipFile(ship.id), ctx.request);
+  if (!file) throw new HttpError(404, "This ship's file is missing.");
+  const headers = new Headers({
+    'Content-Type': 'application/octet-stream',
+    'Content-Disposition': `attachment; filename="${slug(ship.title)}-v${ship.game_version}.love"`,
+    'Cache-Control': 'public, max-age=3600',
+    ETag: file.etag,
+  });
+  let res;
+  if (file.notModified) res = new Response(null, { status: 304, headers });
+  else {
+    headers.set('Content-Length', String(file.size));
+    res = new Response(file.body, { headers });
+  }
+  return row.status === 'public' ? withPublicCors(res) : res;
+}
+
+// ---------------------------------------------------------------------------
+// Review
+
+const nameOf = (u) => (u ? u.display_name || u.username : 'admin token');
+
+function claimHolder(ship, now = Date.now()) {
+  return ship.claimed_by && ship.claimed_until > now ? ship.claimed_by : null;
+}
+
+/** GET /api/review/queue: waiting ships, oldest first, and the latest decisions. */
+export function reviewQueue(ctx) {
+  const { user } = requireRole(ctx, 'reviewer');
+  const now = Date.now();
+  const waiting = db.all(`SELECT s.*, g.has_thumbnail, g.version, u.username, u.display_name, c.display_name AS claimer
+    FROM ships s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = s.user_id LEFT JOIN users c ON c.id = s.claimed_by
+    WHERE s.status = 'pending' ORDER BY s.created_at ASC LIMIT 200`);
+  const decided = db.all(`SELECT s.*, g.has_thumbnail, g.version, u.username, u.display_name FROM ships s JOIN users u ON u.id = s.user_id
+    LEFT JOIN games g ON g.id = s.game_id WHERE s.status != 'pending' ORDER BY s.reviewed_at DESC LIMIT 20`);
+  const counts = db.get(`SELECT
+      SUM(status = 'pending') AS pending,
+      SUM(status = 'approved') AS approved,
+      SUM(status = 'rejected') AS rejected,
+      SUM(status != 'pending' AND reviewed_at > ?) AS today
+    FROM ships`, now - 86400_000);
+  const item = (s) => ({
+    ...shipView(s, ctx.origin),
+    owner: { username: s.username, displayName: s.display_name },
+    thumbnail: s.has_thumbnail ? `${ctx.origin}/api/games/${s.game_id}/thumbnail.png?v=${s.version}` : null,
+    claimedBy: claimHolder(s, now) ? s.claimer || 'someone' : null,
+    claimedByYou: Boolean(user && claimHolder(s, now) === user.id),
+  });
+  return json({
+    waiting: waiting.map(item),
+    decided: decided.map((s) => ({
+      ...shipView(s, ctx.origin),
+      owner: { username: s.username, displayName: s.display_name },
+      thumbnail: s.has_thumbnail ? `${ctx.origin}/api/games/${s.game_id}/thumbnail.png?v=${s.version}` : null,
+    })),
+    counts: { pending: counts.pending || 0, approved: counts.approved || 0, rejected: counts.rejected || 0, today: counts.today || 0 },
+    airtable: Boolean(ctx.config.airtable),
+    heartsPerHour: ctx.config.ysws.heartsPerHour,
+    maxBonusHearts: ctx.config.ysws.maxBonusHearts,
+  });
+}
+
+function reviewShipRow(id) {
+  const ship = db.get('SELECT * FROM ships WHERE id = ?', Number(id));
+  if (!ship) throw new HttpError(404, 'No such ship.');
+  return ship;
+}
+
+/** GET /api/review/ships/<id>: everything a reviewer needs about a ship. Fresh hours when Hackatime answers. */
+export async function reviewShip(ctx, id) {
+  const { config } = ctx;
+  const { user } = requireRole(ctx, 'reviewer');
+  const ship = reviewShipRow(id);
+  const game = getRow(ship.game_id);
+  const owner = db.get('SELECT * FROM users WHERE id = ?', ship.user_id);
+  let live = null;
+  let liveError = null;
+  if (ship.status === 'pending' && config.hackatime) {
+    try {
+      live = await fetchGameHours(config, ship.game_id);
+    } catch (e) {
+      liveError = e.message;
+    }
+  }
+  const trust = owner ? await trustLevel(config, owner) : null;
+  const history = db.all('SELECT * FROM ships WHERE game_id = ? AND id != ? ORDER BY created_at DESC LIMIT 50', ship.game_id, ship.id);
+  const otherGames = db.all(`SELECT s.*, g.title AS current_title FROM ships s JOIN games g ON g.id = s.game_id
+    WHERE s.user_id = ? AND s.game_id != ? ORDER BY s.created_at DESC LIMIT 20`, ship.user_id, ship.game_id);
+  const devlogs = db.all('SELECT id, body, image_ext, hackatime_seconds, game_version, created_at FROM devlogs WHERE game_id = ? ORDER BY created_at DESC LIMIT 100', ship.game_id);
+  const claimer = claimHolder(ship) ? db.get('SELECT username, display_name FROM users WHERE id = ?', ship.claimed_by) : null;
+  return json({
+    ship: shipView(ship, ctx.origin, { full: true }),
+    claim: claimer ? { by: claimer.display_name, byYou: Boolean(user && ship.claimed_by === user.id), until: ship.claimed_until } : null,
+    game: game ? {
+      ...publicGame(game, ctx.origin),
+      status: game.status,
+      hackatimeProjects: projectsOf(game),
+      shippedHours: hours(game.shipped_seconds),
+      approvedHoursTotal: hours(game.approved_seconds),
+    } : null,
+    owner: owner ? {
+      username: owner.username,
+      displayName: owner.display_name,
+      slackId: owner.slack_id,
+      verification: verificationOf(owner),
+      eligible: isEligible(config, owner),
+      hackatimeTrust: trust,
+      joinedAt: owner.created_at,
+      status: owner.status,
+    } : null,
+    hours: live ? {
+      trackedNow: hours(live.seconds),
+      sinceLastApproved: hours(Math.max(0, live.seconds - (game?.shipped_seconds || 0))),
+      breakdown: Object.fromEntries(Object.entries(live.breakdown).map(([k, v]) => [k, hours(v)])),
+    } : null,
+    hoursError: liveError,
+    history: history.map((s) => shipView(s, ctx.origin)),
+    otherShips: otherGames.map((s) => ({ ...shipView(s, ctx.origin), gameTitle: s.current_title })),
+    devlogs: devlogs.map((d) => ({
+      id: d.id, body: d.body, image: d.image_ext ? `${ctx.origin}/api/devlogs/${d.id}/image.${d.image_ext}` : null,
+      hours: d.hackatime_seconds != null ? hours(d.hackatime_seconds) : null, gameVersion: d.game_version, createdAt: d.created_at,
+    })),
+    sync: syncStatusOf(ship.id),
+    heartsPerHour: config.ysws.heartsPerHour,
+    maxBonusHearts: config.ysws.maxBonusHearts,
+  });
+}
+
+function checkCanDecide(ship, user) {
+  if (ship.status !== 'pending') throw new HttpError(409, `This ship was already ${ship.status}.`, { code: 'decided' });
+  if (user && ship.user_id === user.id) throw new HttpError(403, "You can't review your own ship.", { code: 'own-ship' });
+  const holder = claimHolder(ship);
+  if (holder && (!user || holder !== user.id)) throw new HttpError(409, 'Another reviewer has this ship open right now.', { code: 'claimed' });
+}
+
+/** POST /api/review/ships/<id>/claim: hold it for REVIEW_CLAIM_MINUTES. */
+export function claimShip(ctx, id) {
+  const { user } = requireRole(ctx, 'reviewer');
+  if (!user) throw new HttpError(400, 'Claims are for reviewers signed in on the site.');
+  const ship = reviewShipRow(id);
+  checkCanDecide(ship, user);
+  const until = Date.now() + ctx.config.ysws.claimMinutes * 60_000;
+  const res = db.run(`UPDATE ships SET claimed_by = ?, claimed_until = ? WHERE id = ? AND status = 'pending'
+    AND (claimed_by IS NULL OR claimed_by = ? OR claimed_until < ?)`, user.id, until, ship.id, user.id, Date.now());
+  if (!res.changes) throw new HttpError(409, 'Another reviewer has this ship open right now.', { code: 'claimed' });
+  return json({ claimed: true, until });
+}
+
+/** POST /api/review/ships/<id>/release */
+export function releaseShip(ctx, id) {
+  const { user } = requireRole(ctx, 'reviewer');
+  const ship = reviewShipRow(id);
+  if (user) db.run('UPDATE ships SET claimed_by = NULL, claimed_until = NULL WHERE id = ? AND claimed_by = ?', ship.id, user.id);
+  return json({ released: true });
+}
+
+/**
+ * POST /api/review/ships/<id>/approve {hours, justification, bonus, feedback}.
+ * hours defaults to the tracked new time; anything else needs a justification.
+ */
+export async function approveShip(ctx, id) {
+  const { config } = ctx;
+  const { user, actor } = requireRole(ctx, 'reviewer');
+  const body = await readJson(ctx.request);
+  const ship = reviewShipRow(id);
+  checkCanDecide(ship, user);
+  const tracked = hours(ship.new_seconds);
+  const given = body.hours === undefined || body.hours === null || body.hours === '' ? tracked : Number(body.hours);
+  if (!Number.isFinite(given) || given < 0 || given > 1000) throw new HttpError(422, 'Hours must be a number from 0 to 1000.', { field: 'hours' });
+  const approvedHours = Math.round(given * 10) / 10;
+  const justification = cleanText('justification', body.justification, LIMITS.feedback, { label: 'justification', words: false });
+  if (Math.abs(approvedHours - tracked) > 0.05 && !justification) {
+    throw new HttpError(422, `You changed the hours from the tracked ${tracked} h: say why in the justification.`, { field: 'justification' });
+  }
+  const bonus = body.bonus === undefined || body.bonus === '' || body.bonus === null ? 0 : Number(body.bonus);
+  if (!Number.isInteger(bonus) || bonus < 0 || bonus > config.ysws.maxBonusHearts) {
+    throw new HttpError(422, `The bonus must be a whole number of hearts from 0 to ${config.ysws.maxBonusHearts}.`, { field: 'bonus' });
+  }
+  const feedback = cleanText('feedback', body.feedback, LIMITS.feedback, { label: 'feedback', words: false });
+  const fromHours = Math.round(approvedHours * config.ysws.heartsPerHour);
+  const total = fromHours + bonus;
+  const approvedSeconds = Math.round(approvedHours * 3600);
+  const now = Date.now();
+  db.tx(() => {
+    const res = db.run(`UPDATE ships SET status = 'approved', reviewer_id = ?, reviewer_name = ?, reviewed_at = ?, approved_seconds = ?,
+        justification = ?, feedback = ?, hearts = ?, bonus_hearts = ?, claimed_by = NULL, claimed_until = NULL
+      WHERE id = ? AND status = 'pending'`, user?.id ?? null, nameOf(user), now, approvedSeconds, justification || null, feedback || null, total, bonus, ship.id);
+    if (!res.changes) throw new HttpError(409, 'This ship was already decided.', { code: 'decided' });
+    db.run('UPDATE games SET shipped_seconds = MAX(shipped_seconds, ?), approved_seconds = approved_seconds + ? WHERE id = ?', ship.tracked_seconds, approvedSeconds, ship.game_id);
+    if (fromHours > 0) addEntry(ship.user_id, fromHours, 'ship', { ref: `ship:${ship.id}`, note: `${approvedHours} h on “${ship.title}”`, actor });
+    if (bonus > 0) addEntry(ship.user_id, bonus, 'bonus', { ref: `ship:${ship.id}`, note: `Bonus for “${ship.title}”`, actor });
+    db.run('INSERT INTO sync_queue (ship_id, next_at, created_at, updated_at) VALUES (?, ?, ?, ?)', ship.id, now, now, now);
+    logAction(actor, 'approve', `ship:${ship.id}`, `${approvedHours} h, ${total} hearts${bonus ? ` (${bonus} bonus)` : ''}`);
+  });
+  return json({ ship: shipView(reviewShipRow(ship.id), ctx.origin, { full: true }), hearts: total });
+}
+
+/** POST /api/review/ships/<id>/reject {feedback}: feedback is required, so the owner knows what to fix. */
+export async function rejectShip(ctx, id) {
+  const { user, actor } = requireRole(ctx, 'reviewer');
+  const body = await readJson(ctx.request);
+  const ship = reviewShipRow(id);
+  checkCanDecide(ship, user);
+  const feedback = cleanText('feedback', body.feedback, LIMITS.feedback, { label: 'feedback', required: true, words: false });
+  const res = db.run(`UPDATE ships SET status = 'rejected', reviewer_id = ?, reviewer_name = ?, reviewed_at = ?, feedback = ?, claimed_by = NULL, claimed_until = NULL
+    WHERE id = ? AND status = 'pending'`, user?.id ?? null, nameOf(user), Date.now(), feedback, ship.id);
+  if (!res.changes) throw new HttpError(409, 'This ship was already decided.', { code: 'decided' });
+  logAction(actor, 'reject', `ship:${ship.id}`, feedback.slice(0, 200));
+  return json({ ship: shipView(reviewShipRow(ship.id), ctx.origin, { full: true }) });
+}
+
+/** The account's ships, newest first (account page, editor). */
+export function shipsOf(userId, origin, limit = 100) {
+  return db.all('SELECT * FROM ships WHERE user_id = ? ORDER BY created_at DESC LIMIT ?', userId, limit).map((s) => shipView(s, origin));
+}
+
+/** Whether a signed-in user may see the review page (for the header). */
+export const canReview = (user) => hasRole(user, 'reviewer');
+

@@ -1,8 +1,103 @@
 # Cupid
 
-Cupid is LÖVE 12 for the web. Cupid compiles the real [LÖVE](https://love2d.org) 12 engine to WebAssembly. Cupid
-also has a player and a browser-based editor. Use the player to publish games. Use the editor to make games. To try
-the editor, go to <https://mostlime12195.github.io/cupid/>.
+Cupid is a Hack Club **You Ship, We Ship** for making games, and the tools to make them. You make a
+[LÖVE](https://love2d.org) 12 game in one browser tab: write the Lua, draw the sprites, make the sound effects and
+the music. You publish it, post devlogs, and **ship** it. A reviewer plays it, and every approved hour earns
+**hearts** (♥) to spend in the shop. [Hackatime](https://hackatime.hackclub.com) counts the hours.
+
+It's for a wide audience: coders, and also artists and musicians who'd rather draw a walk cycle or write a loop
+than write a physics engine. Time in the sprite, sound and music editors counts, too.
+
+Cupid has three parts:
+
+| Part | Where | What it is |
+| --- | --- | --- |
+| The editor | `web/editor/` | Cupid's browser editor for LÖVE 12, with a lite layer of asset tools (below), publishing, Hack Club sign-in and Hackatime |
+| The site | `platform/` | The YSWS: games, devlogs, ships and review, hearts, the shop, admin, and the sync to Hack Club's YSWS database. [platform/README.md](platform/README.md) |
+| The engine | `love/`, `deps/`, `web/player/` | The real LÖVE 12 engine compiled to WebAssembly, with a Lua JIT (the rest of this README) |
+
+## Trying it all on your computer
+
+You need the [Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html) (6.0.13), Python 3.10+ and
+Node 24+.
+
+```bash
+source /path/to/emsdk/emsdk_env.sh
+```
+
+```bash
+python3 build.py
+```
+
+```bash
+python3 serve.py
+```
+
+That's the editor on http://localhost:8765. In another terminal:
+
+```bash
+cd platform && sh scripts/copy-player.sh && node dev/run.mjs --seed
+```
+
+That's the site on http://localhost:8787, with pretend versions of Hack Club Auth, Hackatime and Airtable
+(`platform/dev/standins.mjs`), so signing in, connecting Hackatime, shipping, reviewing and buying all work
+without registering anything. Sign in as "Ada" to review and administer. The editor publishes there by default
+(Settings › Cupid site).
+
+Tests:
+
+```bash
+node web/editor/assets/assets.test.mjs
+```
+
+```bash
+node tools/platform-tests/test.mjs
+```
+
+## The editor's asset tools
+
+A lite layer for art and sound, in `web/editor/assets/`. Everything they save is a file LÖVE loads as it is, so
+games need no helper library.
+
+| Tool | Opens | Saves | In the game |
+| --- | --- | --- | --- |
+| Sprite editor | `.png` | the PNG. Animation frames are a horizontal strip; their count and speed sit in a `cupid` text chunk that LÖVE ignores | `love.graphics.newImage("sprites/hero.png")` and quads |
+| Sound effect editor | `.sfx` | the `.sfx` (its settings, JSON) and a `.wav` next to it | `love.audio.newSource("sfx/jump.wav", "static")` |
+| Music editor | `.song` | the `.song` (a step sequencer: up to 4 channels of synths, a drum kit or `.sfx` sounds, patterns and an arrangement) and a `.wav` next to it that loops without a gap | `love.audio.newSource("music/theme.wav", "stream")` |
+
+- The three color blocks at the top of the file panel make a new sprite, sound effect or song.
+- Each tool has **Copy Lua**, which copies the code to use the asset.
+- The sounds come from a JavaScript synthesizer that follows smitten's.
+- The **Heart Catcher** template uses all three.
+
+## Shipping
+
+1. **Publish** (top bar) puts the project on the site. It asks you to sign in with Hack Club, and can use a
+   screenshot of the running game as the thumbnail. Publishing again updates the same game.
+2. **Connect Hackatime** (Settings › Hackatime, or the status bar) gets your Hackatime key in one click. The editor
+   then logs heartbeats while you type, paint or compose, and the status bar shows today's total.
+3. On the game's page on the site, post **devlogs** and press **Ship**. A ship needs Hack Club verification,
+   at least `SHIP_MIN_HOURS` (1) of new tracked time, a thumbnail and a description.
+4. A reviewer plays the exact version you shipped and approves the hours. You get `HEARTS_PER_HOUR` (10) hearts
+   for each hour, plus any bonus. The editor's top bar shows your hearts and says when new ones arrive.
+
+[platform/README.md](platform/README.md) has the rules, the settings, the Hack Club Auth, Hackatime and Airtable
+setup, deploying, and the API.
+
+## The look
+
+`web/shared/tokens.css` holds the design tokens shared by the editor, the asset tools, the player and the site:
+
+- Flat, a little brutalist: hard edges, solid blocks of color, no gradients and no blurred shadows.
+- Areas are set apart by background color rather than borders. Borders show only in high-contrast mode
+  (Settings › Appearance in the editor, the footer on the site).
+- Motion is short and physical: things lift on hover, press down on click and pop when they change, and all of it
+  turns off with `prefers-reduced-motion`.
+
+# The engine
+
+Cupid compiles the real [LÖVE](https://love2d.org) 12 engine to WebAssembly. Cupid also has a player and a
+browser-based editor. Use the player to publish games. Use the editor to make games.
 
 Cupid is an independent project. Cupid has no affiliation with the LÖVE team.
 
@@ -21,7 +116,9 @@ files.
 | `deps/theora/` | libtheora 1.2.0 decoder, for `love.video` |
 | `web/native/` | Web entry point (`web_main.cpp`). It replaces the blocking `main()` of LÖVE. |
 | `web/player/` | The player page. You can use it standalone or embed it. |
-| `web/editor/` | The Cupid editor |
+| `web/editor/` | The Cupid editor (`assets/`: the sprite, sound effect and music tools) |
+| `web/shared/` | Design tokens shared by the editor, the player and the site |
+| `platform/` | The YSWS site (see [platform/README.md](platform/README.md)) |
 | `web/examples/` | Example projects for the editor |
 | `build.py` | Build script. It reads the source lists from `love/CMakeLists.txt`. |
 | `serve.py` | Local development server |

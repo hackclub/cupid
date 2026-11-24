@@ -151,6 +151,10 @@ export class Runner {
       case 'title':
         this.handlers.onTitle?.(msg.title);
         break;
+      case 'screenshot':
+        this.shots?.get(msg.id)?.(msg.png || null);
+        this.shots?.delete(msg.id);
+        break;
       case 'quit':
         clearTimeout(this.stopTimer);
         this.handlers.onQuit?.(msg.code);
@@ -160,6 +164,18 @@ export class Runner {
       default:
         break;
     }
+  }
+
+  /** A PNG Blob of what the game shows now (null when nothing runs). */
+  screenshot({ maxWidth = 640 } = {}) {
+    if (!this.frame || (this.state !== 'running' && this.state !== 'paused')) return Promise.resolve(null);
+    this.shots ??= new Map();
+    const id = Math.random().toString(36).slice(2);
+    return new Promise((resolve) => {
+      this.shots.set(id, resolve);
+      this.post({ type: 'screenshot', id, maxWidth });
+      setTimeout(() => { if (this.shots.delete(id)) resolve(null); }, 2000);
+    });
   }
 
   /** Ask the game to quit; force it after a moment if it doesn't. */

@@ -7,7 +7,7 @@ import { settings, applyTheme } from './settings.js';
 import { openSettings } from './settings-dialog.js';
 import { openPicker } from './palette.js';
 import * as store from './fs-store.js';
-import { kindOf, mimeOf, classifyBytes, languageLabel, iconFor, baseName, dirName, byteSize } from './file-types.js';
+import { kindOf, mimeOf, classifyBytes, languageLabel, iconFor, baseName, dirName, byteSize, assetKind } from './file-types.js';
 import { createEditor } from './code-editor.js';
 import { createLoveCompletions } from './completions.js';
 import { ConsolePanel, findLocation } from './console.js';
@@ -18,6 +18,10 @@ import { BLANK, loadExampleIndex, loadTemplateFiles } from './templates.js';
 import { buildLove, buildWebExport, unzipToProjectFiles, slugify } from './exporter.js';
 import { createShareLink, readShareHash } from './share.js';
 import { checkProject } from './compat.js';
+import { AssetHost } from './asset-host.js';
+import { account, onChange as onAccountChange, refreshAccount, signIn, signOut, accountRequest } from './account.js';
+import { publishDialog, published, fetchRemix, rememberRemix } from './publish.js';
+import { startHackatime, hackatimeKey, checkKey } from './hackatime.js';
 
 const $ = (sel) => document.querySelector(sel);
 const LS = {
@@ -46,6 +50,8 @@ let editor;
 let runner;
 let consolePanel;
 let tree;
+let assets; // the sprite, sound and music editors (asset-host.js)
+let tracker; // Hackatime (hackatime.js)
 
 // ---------------------------------------------------------------------------
 // Boot
@@ -92,7 +98,22 @@ async function init() {
     },
   });
 
+  assets = new AssetHost($('#tool-host'), {
+    read: (p) => state.entries.get(p)?.data,
+    exists: (p) => state.entries.get(p)?.kind === 'file',
+    list: () => [...state.entries.values()].filter((e) => e.kind === 'file').map((e) => e.path),
+    write: writeFromTool,
+    setDirty: (p, dirty) => {
+      if (dirty) state.dirty.add(p);
+      else state.dirty.delete(p);
+      renderTabs();
+      tree.render();
+    },
+  });
+  const toolsReady = assets.load().then(renderAssetButtons);
+
   wireUi();
+  wireYsws();
   loadApi();
   runner.prepare(runQuery()); // the engine loads while the editor does
 
@@ -106,10 +127,11 @@ async function init() {
   applyAllSettings();
   settings.onChange(onSettingChanged);
   $('#app').classList.remove('booting');
+  await toolsReady;
 
   let opened = false;
   try {
-    opened = await importShareHash();
+    opened = (await importRemixHash()) || (await importShareHash());
   } catch (e) {
     toast(`Could not open the shared project: ${e.message}`, { type: 'error', timeout: 6000 });
   }
@@ -124,7 +146,14 @@ async function init() {
       consolePanel.info('Welcome to Cupid! Press F5 to run, or open the project menu to try the examples.');
     }
   }
-  window.addEventListener('hashchange', () => importShareHash().catch((e) => toast(e.message, { type: 'error' })));
+  window.addEventListener('hashchange', () => importRemixHash().then((r) => r || importShareHash()).catch((e) => toast(e.message, { type: 'error' })));
+  tracker = startHackatime({
+    projectName: () => state.project?.name || 'Cupid',
+    root: $('#editor-pane'),
+    current: () => state.active,
+    onToday: (text) => setHackatimeStatus(text),
+  });
+  updateHackatimeStatus();
 }
 
 async function loadApi() {
@@ -152,6 +181,7 @@ async function openProject(id) {
   if (!project) return;
   runner.destroy();
   for (const path of state.tabs) editor.close(path);
+  assets.closeAll();
   Object.assign(state, { project, tabs: [], active: null, hasRun: false, lastError: false });
   onRunnerState('idle');
   state.saved.clear();
@@ -164,6 +194,7 @@ async function openProject(id) {
   document.title = `${project.name} · Cupid`;
   tree.setProject(id);
   await refreshEntries();
+  renderPublishButton();
 
   const tabs = (project.tabs || []).filter((p) => state.entries.get(p)?.kind === 'file');
   if (!tabs.length && state.entries.has('main.lua')) tabs.push('main.lua');
@@ -378,7 +409,13 @@ async function openFile(path, { line, focus = false, persist = true } = {}) {
   state.active = path;
   $('#editor-empty').hidden = true;
 
-  if (typeof entry.data === 'string') {
+  if (assets.toolFor(path)) {
+    editor.hide();
+    hidePreview();
+    if (!assets.show(path)) showPreview(entry);
+    $('#status-cursor').textContent = '';
+  } else if (typeof entry.data === 'string') {
+    assets.hide();
     hidePreview();
     if (!editor.has(path)) state.saved.set(path, entry.data);
     editor.open(path, entry.data);
@@ -387,6 +424,7 @@ async function openFile(path, { line, focus = false, persist = true } = {}) {
     if (line) editor.gotoLine(line);
     else if (focus) editor.focus();
   } else {
+    assets.hide();
     editor.hide();
     showPreview(entry);
     $('#status-cursor').textContent = '';
@@ -407,7 +445,7 @@ function renderTabs() {
     const tab = h('div', {
       class: `tab ${state.dirty.has(path) ? 'dirty' : ''} ${state.errors.has(path) ? 'has-error' : ''}`,
       role: 'tab', tabindex: selected ? '0' : '-1', 'aria-selected': String(selected), title: path,
-      dataset: { path },
+      dataset: { path, asset: assetKind(path) },
     },
     icon(iconFor(path, entry?.data), 14),
     h('span', { class: 'tab-name' }, name),
@@ -444,6 +482,7 @@ async function closeTab(path) {
   const i = state.tabs.indexOf(path);
   state.tabs.splice(i, 1);
   editor.close(path);
+  assets.close(path);
   state.saved.delete(path);
   state.dirty.delete(path);
   if (state.active === path) {
@@ -460,6 +499,7 @@ async function closeTab(path) {
 function showEmptyEditor() {
   state.active = null;
   editor?.hide();
+  assets?.hide();
   hidePreview();
   $('#editor-empty').hidden = false;
   $('#status-cursor').textContent = '';
@@ -485,6 +525,11 @@ function onEditorChange(path) {
 }
 
 async function saveFile(path) {
+  if (assets.has(path)) {
+    await assets.save(path);
+    tracker?.saved(path);
+    return true;
+  }
   if (!editor.has(path)) return false;
   editor.normalize(path, { trim: settings.get('trimWhitespaceOnSave'), finalNewline: settings.get('finalNewlineOnSave') });
   const text = editor.getText(path);
@@ -493,6 +538,7 @@ async function saveFile(path) {
   if (entry) entry.data = text;
   state.saved.set(path, text);
   state.dirty.delete(path);
+  tracker?.saved(path);
   return true;
 }
 
@@ -508,7 +554,18 @@ async function saveAll({ quiet = false } = {}) {
 }
 
 async function saveActive() {
-  if (!state.active || !isText(state.active)) return;
+  if (!state.active) return;
+  if (assets.has(state.active)) {
+    try {
+      await saveFile(state.active);
+      flashStatus(`Saved ${baseName(state.active)}`);
+      tree.render();
+    } catch (e) {
+      toast(`Couldn't save ${baseName(state.active)}: ${e.message}`, { type: 'error' });
+    }
+    return;
+  }
+  if (!isText(state.active)) return;
   await saveFile(state.active);
   renderTabs();
   tree.render();
@@ -520,6 +577,9 @@ let statusTimer = 0;
 function flashStatus(text) {
   const el = $('#status-left');
   el.textContent = text;
+  el.classList.remove('flash');
+  void el.offsetWidth;
+  el.classList.add('flash');
   clearTimeout(statusTimer);
   statusTimer = setTimeout(() => { el.textContent = ''; }, 2500);
 }
@@ -639,6 +699,7 @@ function remapPaths(moved) {
     }
     if (state.dirty.delete(from)) state.dirty.add(to);
     editor.rename(from, to);
+    assets.rename(from);
   }
 }
 
@@ -665,9 +726,12 @@ async function moveEntry(from, toDir) {
 
 async function doMove(from, to) {
   try {
+    // Asset tools keep their path: save what's moving first.
+    for (const p of [...state.dirty]) if (assets.has(p) && (p === from || p.startsWith(`${from}/`))) await saveFile(p);
     const moved = await store.renameEntry(state.project.id, from, to);
     remapPaths(moved);
     await refreshEntries();
+    if (state.active && assets.toolFor(state.active) && !assets.has(state.active)) await openFile(state.active, { persist: false });
     if (state.active) {
       tree.setActive(state.active);
       $('#status-lang').textContent = languageLabel(state.active, state.entries.get(state.active)?.data);
@@ -697,6 +761,7 @@ async function deleteEntry(path, kind) {
     state.errors.delete(p);
     state.saved.delete(p);
     editor.close(p);
+    assets.close(p);
   }
   state.tabs = state.tabs.filter((p) => !affected.includes(p));
   await store.deleteEntry(state.project.id, path);
@@ -1088,9 +1153,12 @@ function commandList() {
       { id: 'nextTab', label: 'Next tab', keys: [[alt, ']']], run: () => cycleTab(1) },
       { id: 'prevTab', label: 'Previous tab', keys: [[alt, '[']], run: () => cycleTab(-1) },
       { id: 'import', label: 'Import files', icon: 'upload', run: () => importTarget('files', '') },
+      ...(assets?.tools || []).filter((t) => t.newAsset).map((t) => ({ id: `new-${t.id}`, label: `New ${t.newAsset.label.toLowerCase()}`, icon: { sprite: 'palette', sfx: 'volume', music: 'music' }[t.id] || 'plus', run: () => newAsset(t) })),
     ]],
     ['Project', [
       { id: 'projects', label: 'Open project', keys: [[m, 'O']], icon: 'folderOpen', run: openProjectsDialog },
+      { id: 'publish', label: 'Publish to the Cupid site', icon: 'rocket', run: publish },
+      { id: 'site', label: 'Open the Cupid site', icon: 'globe', run: () => openSite('/') },
       { id: 'share', label: 'Copy share link', icon: 'link', run: share },
       { id: 'exportLove', label: 'Download .love', icon: 'package', run: exportLove },
       { id: 'exportWeb', label: 'Export for web (.zip)', icon: 'globe', run: exportWeb },
@@ -1144,6 +1212,7 @@ function showHelpMenu() {
     { label: 'Command palette', icon: 'command', shortcut: `${modKey} Shift P`, action: commandPalette },
     { label: 'Keyboard shortcuts', icon: 'keyboard', action: () => showSettings('shortcuts') },
     '-',
+    { label: 'How the Cupid YSWS works', icon: 'heart', action: () => openSite('/#how') },
     { label: 'LÖVE documentation', icon: 'book', action: () => window.open('https://love2d.org/wiki/Main_Page', '_blank', 'noopener') },
     { label: 'Lua compatibility notes', icon: 'info', action: () => window.open('https://github.com/Mostlime12195/cupid#lua-compatibility', '_blank', 'noopener') },
     { label: 'Cupid on GitHub', icon: 'globe', action: () => window.open('https://github.com/Mostlime12195/cupid', '_blank', 'noopener') },
@@ -1357,6 +1426,206 @@ function wireUi() {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Asset tools: new sprites, sounds and songs
+
+/** A tool wrote a file (its own, or a baked .wav next to it). */
+async function writeFromTool(path, data) {
+  if (!state.project) return;
+  const isNew = state.entries.get(path)?.kind !== 'file';
+  await store.writeFile(state.project.id, path, data);
+  if (isNew) await refreshEntries();
+  else {
+    state.entries.get(path).data = data;
+    tree.render();
+  }
+}
+
+function renderAssetButtons() {
+  const row = $('#asset-new');
+  const tools = assets.tools.filter((t) => t.newAsset);
+  row.hidden = !tools.length;
+  row.replaceChildren(...tools.map((t) => {
+    const b = h('button', { type: 'button', class: 'asset-new', dataset: { tool: t.id }, title: `New ${t.newAsset.label.toLowerCase()} (opens the ${t.label.toLowerCase()})` },
+      h('span', { class: 'icon', html: t.icon || '' }),
+      h('span', {}, `+ ${t.newAsset.label}`));
+    b.addEventListener('click', () => newAsset(t));
+    return b;
+  }));
+}
+
+async function newAsset(tool) {
+  if (!state.project) return;
+  const { folder, ext, label } = tool.newAsset;
+  const stem = label.toLowerCase().replace(/\s+/g, '-');
+  let n = 1;
+  let guess;
+  do { guess = `${stem}${n > 1 ? `-${n}` : ''}`; n++; } while (state.entries.has(`${folder}/${guess}${ext}`));
+  const withExt = (v) => (v.toLowerCase().endsWith(ext) ? v : `${v}${ext}`);
+  const name = await promptDialog({
+    title: `New ${label.toLowerCase()}`, label: `File name, in ${folder}/`, value: `${guess}${ext}`, okLabel: 'Create', selectBase: true,
+    validate: (v) => validatePath(store.normalizePath(`${folder}/${withExt(v)}`)),
+  });
+  if (!name) return;
+  const path = store.normalizePath(`${folder}/${withExt(name)}`);
+  try {
+    const files = await tool.newAsset.create(path.slice(0, -ext.length));
+    await store.writeFiles(state.project.id, files);
+  } catch (e) {
+    toast(`Couldn't create ${baseName(path)}: ${e.message}`, { type: 'error' });
+    return;
+  }
+  await refreshEntries();
+  tree.reveal(path);
+  await openFile(path, { focus: true });
+}
+
+// ---------------------------------------------------------------------------
+// The Cupid site: account, hearts, publishing, remixes, Hackatime
+
+const siteUrl = () => String(settings.get('platformUrl') || '').replace(/\/+$/, '');
+const openSite = (path) => window.open(`${siteUrl()}${path}`, '_blank', 'noopener');
+const HEARTS_KEY = 'cupid-editor.hearts';
+let ysws = null; // {hearts, verification, ships, ...} from /api/account/ysws
+let heartsBumpUntil = 0; // the hearts counter beats until then (new hearts)
+
+function renderPublishButton() {
+  const btn = $('#btn-publish');
+  const p = state.project && published(state.project.id);
+  btn.querySelector('.label').textContent = p ? 'Update' : 'Publish';
+  btn.title = p ? `Update ${p.url.replace(/^https?:\/\//, '')}` : 'Publish this game to the Cupid site, to share it and ship it';
+}
+
+async function publish() {
+  if (!state.project) return;
+  let files;
+  try {
+    files = await collectFiles();
+  } catch (e) {
+    toast(e.message, { type: 'error' });
+    return;
+  }
+  if (!files['main.lua']) {
+    toast('Add a main.lua at the top of the project before publishing: LÖVE needs it to start the game.', { type: 'error', timeout: 6000 });
+    return;
+  }
+  if (settings.get('compatCheck')) {
+    const errors = await reportCompat(files);
+    if (errors) toast(`${errors} part${errors === 1 ? '' : 's'} of this game won't work on the web. See the console.`, { type: 'error', timeout: 6000 });
+  }
+  const res = await publishDialog({ project: state.project, files, screenshot: () => runner.screenshot() });
+  renderPublishButton();
+  renderAccount();
+  if (res?.id) refreshYsws();
+}
+
+function renderAccount() {
+  const area = $('#account-area');
+  const user = account();
+  if (!user) {
+    const btn = h('button', { type: 'button', class: 'btn ghost', title: 'Sign in with Hack Club to publish and ship' }, icon('user', 14), h('span', { class: 'label' }, 'Sign in'));
+    btn.addEventListener('click', () => signIn().catch((e) => toast(e.message, { type: 'error' })));
+    area.replaceChildren(btn);
+    return;
+  }
+  const hearts = ysws?.hearts ?? user.hearts ?? 0;
+  const heartsEl = h('a', { class: `hearts ${Date.now() < heartsBumpUntil ? 'bump' : ''}`, href: `${siteUrl()}/account`, target: '_blank', rel: 'noopener', title: 'Your hearts: spend them in the shop' },
+    icon('heart', 14), h('span', { class: 'n' }, String(hearts)));
+  const btn = h('button', { type: 'button', class: 'account-btn', 'aria-haspopup': 'menu', title: `Signed in as @${user.username}` },
+    h('span', { class: 'avatar' }, (user.displayName || user.username || '?').slice(0, 1)),
+    h('span', { class: 'account-name' }, user.displayName || user.username));
+  btn.addEventListener('click', () => {
+    const p = state.project && published(state.project.id);
+    const pending = (ysws?.ships || []).filter((x) => x.status === 'pending').length;
+    showMenu(btn, [
+      { heading: `@${user.username}${user.verified === false ? ' · not verified yet' : ''}` },
+      p ? { label: 'This game\'s page (ship it here)', icon: 'rocket', action: () => window.open(p.url, '_blank', 'noopener') } : null,
+      { label: 'Your games and ships', icon: 'user', shortcut: pending ? `${pending} in review` : undefined, action: () => openSite('/account') },
+      { label: `Shop · ${hearts} ♥`, icon: 'heart', action: () => openSite('/shop') },
+      { label: 'Cupid site settings', icon: 'settings', action: () => showSettings('publish') },
+      '-',
+      { label: 'Sign out', icon: 'logOut', action: () => signOut() },
+    ].filter(Boolean));
+  });
+  area.replaceChildren(heartsEl, btn);
+}
+
+/** Asks the site for the hearts balance and ships; celebrates new hearts. */
+let yswsTimer = 0;
+async function refreshYsws() {
+  clearTimeout(yswsTimer);
+  yswsTimer = setTimeout(refreshYsws, 5 * 60_000);
+  if (!account()) { ysws = null; return; }
+  try {
+    ysws = await accountRequest('/api/account/ysws');
+  } catch {
+    return; // offline, or an older site: keep what we have
+  }
+  const key = `${HEARTS_KEY}:${siteUrl()}:${account()?.username}`;
+  const before = LS.get(key, null);
+  const now = Number(ysws.hearts) || 0;
+  LS.set(key, now);
+  renderAccount();
+  if (before !== null && now > Number(before)) {
+    heartsBumpUntil = Date.now() + 1500;
+    renderAccount();
+    toast(`+${now - before} ♥ A reviewer approved your game!`, { type: 'success', timeout: 6000 });
+  }
+}
+
+async function importRemixHash() {
+  const m = /[#&]remix=([\w-]+)/.exec(location.hash);
+  if (!m) return false;
+  history.replaceState(null, '', location.pathname + location.search);
+  const r = await fetchRemix(null, m[1]);
+  const project = await store.createProject(await uniqueProjectName(r.name), r.files);
+  rememberRemix(project.id, r.remixOf);
+  await openProject(project.id);
+  toast(`Remixing “${r.title}”. Make it yours!`, { type: 'success' });
+  return true;
+}
+
+function setHackatimeStatus(text, on = true) {
+  const el = $('#status-hackatime');
+  el.classList.toggle('on', on);
+  el.replaceChildren(icon('clock', 12), text);
+}
+
+async function updateHackatimeStatus() {
+  const el = $('#status-hackatime');
+  if (!hackatimeKey()) {
+    setHackatimeStatus('Hackatime off', false);
+    el.title = 'Hours count for Cupid only with Hackatime. Click to connect it.';
+    return;
+  }
+  el.title = 'Time tracked today by Hackatime';
+  setHackatimeStatus('Hackatime…');
+  const r = await checkKey();
+  if (r.ok) setHackatimeStatus(r.text);
+  else {
+    setHackatimeStatus('Hackatime: check key', false);
+    el.title = r.error;
+  }
+}
+
+function wireYsws() {
+  $('#btn-publish').addEventListener('click', publish);
+  $('#status-hackatime').addEventListener('click', () => showSettings('hackatime'));
+  onAccountChange(() => { renderAccount(); refreshYsws(); });
+  settings.onChange((key) => {
+    if (key === 'hackatimeKey') updateHackatimeStatus();
+    if (key === 'platformUrl') { renderPublishButton(); renderAccount(); refreshYsws(); }
+  });
+  let lastFocus = 0;
+  window.addEventListener('focus', () => {
+    if (Date.now() - lastFocus < 60_000) return;
+    lastFocus = Date.now();
+    if (account()) refreshAccount().then(() => refreshYsws());
+  });
+  renderAccount();
+  if (account()) refreshAccount().then(() => refreshYsws());
+}
+
 // For debugging and automated checks.
 window.studio = {
   state,
@@ -1364,7 +1633,8 @@ window.studio = {
   get editor() { return editor; },
   get runner() { return runner; },
   run, stop, openFile, openProject, saveAll, collectFiles, buildLove, buildWebExport, createShareLink, unzipToProjectFiles,
-  createFromTemplate, loadExampleIndex, importFiles,
+  createFromTemplate, loadExampleIndex, importFiles, publish, newAsset,
+  get assets() { return assets; },
 };
 
 init().catch((e) => {

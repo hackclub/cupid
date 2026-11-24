@@ -1,0 +1,317 @@
+/* Cupid design tokens: shared by the editor, the asset tools, the player and
+ * the YSWS site (platform/). One file, copied next to each of them by the
+ * build (build.py copies web/shared into dist/, platform/scripts/copy-player.sh
+ * copies it into platform/public/).
+ *
+ * The look: flat and a little brutalist. Hard edges (radius 0, 2px at most
+ * on small controls), solid blocks of color, no gradients, no blurred
+ * shadows. Contrast comes from background color, not from borders: a button
+ * is a colored block, a card is a lighter block on the page. Borders appear
+ * only in high-contrast mode ([data-contrast="high"]).
+ *
+ * Motion: quick and physical. Things lift on hover (a hard offset shadow in
+ * --shadow-color), press down on click, and pop when they change. Everything
+ * respects prefers-reduced-motion.
+ */
+
+:root {
+  --font-ui: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-display: "Inter Tight", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Shape */
+  --r-0: 0;
+  --r-1: 2px;          /* the only radius: small controls (inputs, chips) */
+  --line: 2px;         /* rule thickness when a line is needed */
+  --lift: 4px;         /* hard-shadow offset on hover */
+
+  /* Motion */
+  --ease-out: cubic-bezier(.2, .9, .3, 1.2);   /* a little overshoot: pops */
+  --ease-snap: cubic-bezier(.2, 0, 0, 1);
+  --t-fast: 90ms;
+  --t-med: 180ms;
+  --t-slow: 320ms;
+
+  /* Brand palette (same in both themes; the theme picks which to lean on). */
+  --pink: #ff3d8b;
+  --pink-ink: #5c0029;
+  --red: #ff4b3e;
+  --orange: #ff8a1f;
+  --yellow: #ffd43b;
+  --lime: #b4e33d;
+  --green: #22c27a;
+  --teal: #14b8a6;
+  --blue: #3b6cff;
+  --violet: #8b5cf6;
+  --ink: #111014;
+  --paper: #f5f1e8;
+}
+
+/* Light (default when the system is light) */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f1e8;          /* page */
+  --bg-2: #ebe5d6;        /* recessed areas, wells */
+  --surface: #ffffff;     /* cards, panels */
+  --surface-2: #faf7f0;   /* raised within a surface */
+  --surface-3: #efe9db;   /* hover on a surface */
+  --fg: #111014;
+  --fg-muted: #57534e;
+  --fg-subtle: #8a847a;
+  --accent: var(--pink);
+  --accent-fg: #ffffff;
+  --accent-2: var(--blue);
+  --accent-2-fg: #ffffff;
+  --ok: #128a52;
+  --ok-bg: #c9f2dc;
+  --warn: #8a5a00;
+  --warn-bg: #ffe9a8;
+  --bad: #c4231a;
+  --bad-bg: #ffd5d1;
+  --info-bg: #d6e1ff;
+  --shadow-color: #111014;
+  --focus: #3b6cff;
+  --selection: rgba(59, 108, 255, 0.22);
+  --backdrop: rgba(17, 16, 20, 0.5);
+  --hc-border: transparent;
+
+  /* Tinted blocks: a soft background and the ink to put on it. */
+  --tint-pink: #ffd6e6;    --tint-pink-fg: #8a0040;
+  --tint-yellow: #fff0b3;  --tint-yellow-fg: #6b4e00;
+  --tint-green: #c9f2dc;   --tint-green-fg: #0b5c36;
+  --tint-blue: #d6e1ff;    --tint-blue-fg: #1b3a99;
+  --tint-violet: #e6dcff;  --tint-violet-fg: #4a2a99;
+  --tint-orange: #ffe0c2;  --tint-orange-fg: #7a3a00;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #121114;
+    --bg-2: #0b0a0d;
+    --surface: #1c1a20;
+    --surface-2: #25222a;
+    --surface-3: #2f2b35;
+    --fg: #f5f1e8;
+    --fg-muted: #b3ada3;
+    --fg-subtle: #7d776e;
+    --accent: var(--pink);
+    --accent-fg: #ffffff;
+    --accent-2: #6b8fff;
+    --accent-2-fg: #0b0a0d;
+    --ok: #4be39a;
+    --ok-bg: #0f3b27;
+    --warn: #ffd43b;
+    --warn-bg: #3d3005;
+    --bad: #ff7a70;
+    --bad-bg: #45120f;
+    --info-bg: #182553;
+    --shadow-color: #000000;
+    --focus: #6b8fff;
+    --selection: rgba(107, 143, 255, 0.3);
+    --backdrop: rgba(0, 0, 0, 0.6);
+    --tint-pink: #4a1830;    --tint-pink-fg: #ffb3d1;
+    --tint-yellow: #3d3005;  --tint-yellow-fg: #ffe17a;
+    --tint-green: #0f3b27;   --tint-green-fg: #8ef0bf;
+    --tint-blue: #182553;    --tint-blue-fg: #aec2ff;
+    --tint-violet: #2b1d52;  --tint-violet-fg: #cdb8ff;
+    --tint-orange: #45250a;  --tint-orange-fg: #ffc48f;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121114;
+  --bg-2: #0b0a0d;
+  --surface: #1c1a20;
+  --surface-2: #25222a;
+  --surface-3: #2f2b35;
+  --fg: #f5f1e8;
+  --fg-muted: #b3ada3;
+  --fg-subtle: #7d776e;
+  --accent: var(--pink);
+  --accent-fg: #ffffff;
+  --accent-2: #6b8fff;
+  --accent-2-fg: #0b0a0d;
+  --ok: #4be39a;
+  --ok-bg: #0f3b27;
+  --warn: #ffd43b;
+  --warn-bg: #3d3005;
+  --bad: #ff7a70;
+  --bad-bg: #45120f;
+  --info-bg: #182553;
+  --shadow-color: #000000;
+  --focus: #6b8fff;
+  --selection: rgba(107, 143, 255, 0.3);
+  --backdrop: rgba(0, 0, 0, 0.6);
+  --tint-pink: #4a1830;    --tint-pink-fg: #ffb3d1;
+  --tint-yellow: #3d3005;  --tint-yellow-fg: #ffe17a;
+  --tint-green: #0f3b27;   --tint-green-fg: #8ef0bf;
+  --tint-blue: #182553;    --tint-blue-fg: #aec2ff;
+  --tint-violet: #2b1d52;  --tint-violet-fg: #cdb8ff;
+  --tint-orange: #45250a;  --tint-orange-fg: #ffc48f;
+}
+
+/* High contrast: opt-in (Settings, or the site's footer toggle). Pure
+ * black/white, every control gets a visible 2px edge, accents get darker so
+ * text on them passes AAA. */
+:root[data-contrast="high"] {
+  --hc-border: var(--fg);
+  --fg-muted: var(--fg);
+  --fg-subtle: var(--fg);
+}
+:root[data-contrast="high"][data-theme="light"] {
+  --bg: #ffffff; --bg-2: #ffffff; --surface: #ffffff; --surface-2: #ffffff; --surface-3: #f0f0f0;
+  --fg: #000000; --accent: #c0004f; --accent-2: #1a3fcc; --focus: #000000;
+}
+:root[data-contrast="high"][data-theme="dark"] {
+  --bg: #000000; --bg-2: #000000; --surface: #000000; --surface-2: #000000; --surface-3: #1a1a1a;
+  --fg: #ffffff; --accent: #ff7ab0; --accent-fg: #000000; --accent-2: #9db4ff; --focus: #ffffff;
+}
+/* No explicit theme: follow the system, light or dark. */
+@media (prefers-color-scheme: light) {
+  :root[data-contrast="high"]:not([data-theme]) {
+    --bg: #ffffff; --bg-2: #ffffff; --surface: #ffffff; --surface-2: #ffffff; --surface-3: #f0f0f0;
+    --fg: #000000; --accent: #c0004f; --accent-2: #1a3fcc; --focus: #000000;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-contrast="high"]:not([data-theme]) {
+    --bg: #000000; --bg-2: #000000; --surface: #000000; --surface-2: #000000; --surface-3: #1a1a1a;
+    --fg: #ffffff; --accent: #ff7ab0; --accent-fg: #000000; --accent-2: #9db4ff; --focus: #ffffff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 0ms;
+    --t-med: 0ms;
+    --t-slow: 0ms;
+    --lift: 0px;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Shared primitives. Pages and tools can use these classes directly; the
+ * editor and the site layer their own components on the same tokens.
+ */
+
+.c-btn {
+  --btn-bg: var(--surface-3);
+  --btn-fg: var(--fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 16px;
+  border: var(--line) solid var(--hc-border);
+  border-radius: var(--r-0);
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  font: 600 14px/1 var(--font-ui);
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  transition: transform var(--t-fast) var(--ease-snap), box-shadow var(--t-fast) var(--ease-snap), background-color var(--t-med);
+}
+.c-btn:hover { transform: translate(calc(var(--lift) * -0.5), calc(var(--lift) * -0.5)); box-shadow: var(--lift) var(--lift) 0 var(--shadow-color); }
+.c-btn:active { transform: translate(0, 0); box-shadow: 0 0 0 var(--shadow-color); transition-duration: 40ms; }
+.c-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.c-btn[disabled], .c-btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; }
+.c-btn.primary { --btn-bg: var(--accent); --btn-fg: var(--accent-fg); }
+.c-btn.blue { --btn-bg: var(--accent-2); --btn-fg: var(--accent-2-fg); }
+.c-btn.yellow { --btn-bg: var(--yellow); --btn-fg: var(--ink); }
+.c-btn.green { --btn-bg: var(--green); --btn-fg: var(--ink); }
+.c-btn.ink { --btn-bg: var(--fg); --btn-fg: var(--bg); }
+.c-btn.ghost { --btn-bg: transparent; }
+.c-btn.ghost:hover { --btn-bg: var(--surface-3); box-shadow: none; transform: none; }
+.c-btn.danger { --btn-bg: var(--bad-bg); --btn-fg: var(--bad); }
+.c-btn.small { min-height: 28px; padding: 0 10px; font-size: 12px; }
+.c-btn.big { min-height: 48px; padding: 0 22px; font-size: 16px; }
+
+.c-label {
+  font: 700 11px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+.c-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: var(--r-1);
+  border: var(--line) solid var(--hc-border);
+  font: 700 11px/1 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--surface-3);
+  color: var(--fg);
+}
+.c-chip.pink { background: var(--tint-pink); color: var(--tint-pink-fg); }
+.c-chip.yellow { background: var(--tint-yellow); color: var(--tint-yellow-fg); }
+.c-chip.green { background: var(--tint-green); color: var(--tint-green-fg); }
+.c-chip.blue { background: var(--tint-blue); color: var(--tint-blue-fg); }
+.c-chip.violet { background: var(--tint-violet); color: var(--tint-violet-fg); }
+.c-chip.orange { background: var(--tint-orange); color: var(--tint-orange-fg); }
+.c-chip.bad { background: var(--bad-bg); color: var(--bad); }
+
+.c-input {
+  min-height: 36px;
+  padding: 0 10px;
+  border: var(--line) solid var(--hc-border);
+  border-radius: var(--r-1);
+  background: var(--bg-2);
+  color: var(--fg);
+  font: 14px/1.3 var(--font-ui);
+  transition: background-color var(--t-med), box-shadow var(--t-fast);
+}
+.c-input:hover { background: var(--surface-3); }
+.c-input:focus { outline: none; background: var(--surface); box-shadow: inset 0 0 0 var(--line) var(--focus); }
+
+.c-card {
+  background: var(--surface);
+  border: var(--line) solid var(--hc-border);
+  border-radius: var(--r-0);
+  transition: transform var(--t-med) var(--ease-out), box-shadow var(--t-med) var(--ease-out);
+}
+a.c-card:hover, .c-card.lifts:hover {
+  transform: translate(calc(var(--lift) * -1), calc(var(--lift) * -1));
+  box-shadow: calc(var(--lift) * 2) calc(var(--lift) * 2) 0 var(--shadow-color);
+}
+
+/* A short pop used when something changes (a counter, a badge, a saved file). */
+@keyframes c-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+.c-pop { animation: c-pop var(--t-slow) var(--ease-out); }
+
+/* Things that arrive: slide up a little and appear. */
+@keyframes c-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.c-in { animation: c-in var(--t-med) var(--ease-snap) both; }
+
+/* A wiggle for "no" (a bad input, a refused action). */
+@keyframes c-nope {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+.c-nope { animation: c-nope 300ms var(--ease-snap); }
+
+::selection { background: var(--selection); }

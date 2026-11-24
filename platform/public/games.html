@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Games · Cupid</title>
+<meta name="description" content="Make a game in your browser, ship it, get stuff. Cupid is a Hack Club YSWS for teenagers.">
+<meta property="og:title" content="Games">
+<meta property="og:description" content="Make a game in your browser, ship it, get stuff. Cupid is a Hack Club YSWS for teenagers.">
+<meta name="cupid-editor-url" content="">
+<meta name="cupid-player-origin" content="">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/site.css">
+<script type="module" src="/gallery.js"></script>
+</head>
+<body>
+<!--#header-->
+<main id="main">
+<div class="wrap page">
+  <div class="section-title"><h1>Games</h1><a class="c-btn primary" data-editor-link href="/">Make one</a></div>
+  <div class="toolbar">
+    <form class="search" id="search" role="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input class="c-input" type="search" name="q" placeholder="Search games" aria-label="Search games">
+    </form>
+    <div class="tabs" role="group" aria-label="Sort">
+      <button type="button" data-sort="new" aria-pressed="true">New</button>
+      <button type="button" data-sort="popular" aria-pressed="false">Popular</button>
+      <button type="button" data-sort="shipped" aria-pressed="false">Shipped</button>
+    </div>
+  </div>
+  <div class="grid stagger" id="games" aria-live="polite"></div>
+  <div class="row center mt-24"><button class="c-btn" id="more" type="button" hidden>Load more</button></div>
+</div>
+</main>
+<!--#footer-->
+</body>
+</html>
