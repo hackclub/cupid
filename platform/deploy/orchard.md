@@ -89,6 +89,8 @@ Remove the protection when the Hack Club app is ready and the program opens.
 | The site | `cupid-site`, at https://cupid.hackclub.com (the DNS record is `cupid` in `hackclub/dns`). Its volume `cupid-data` (5 Gi) is mounted at `/data` |
 | The editor | `cupid-editor`, at https://13754ab6e1-aeb8af.k.hackclub.dev for now |
 | Protection | Orchard sign-in on every address. On the site, `/api` and `/player` stay public |
+| Health checks | The site: `/api/config` on port 8787. The editor: `/healthz` on port 8080. Set the port by hand: when it is empty, Orchard checks port 80, and the pods never become ready |
+| Resources | The site asks for 0.5 CPU and 512 MiB (it holds uploads of up to 25 MB in memory). The editor asks for 0.25 CPU and 256 MiB |
 
 Some settings are left out on purpose:
 
