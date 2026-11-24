@@ -29,7 +29,10 @@ COPY --from=engine /src/dist dist
 RUN sh platform/scripts/copy-player.sh /app/dist \
  && node platform/scripts/precompress.mjs platform/public/player \
  && rm -rf platform/data-dev platform/dev/data-dev \
- && mkdir -p /data && chown node:node /data
-USER node
+ && mkdir -p /data && chown node:node /data \
+ && command -v setpriv
 EXPOSE 8787
+# The entrypoint gives the data volume to the "node" user and then runs the
+# command as "node", not as root (platform/deploy/entrypoint.sh).
+ENTRYPOINT ["/app/platform/deploy/entrypoint.sh"]
 CMD ["node", "platform/src/server.js"]
