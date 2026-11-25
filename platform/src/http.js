@@ -114,7 +114,7 @@ function siteCsp(config) {
     "font-src 'self'",
     "connect-src 'self'",
     `frame-src ${frames}`,
-    "media-src 'self'",  // the landing page's sound samples
+    "media-src 'none'",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

@@ -50,21 +50,75 @@ export function githubUser(url) {
   }
 }
 
-/** The audit trail for a game, newest first, up to and including ship (bonfire's format). */
-export async function justificationFor(gameId, uptoShipId) {
-  const approved = await db.all("SELECT * FROM ships WHERE game_id = $1 AND status = 'approved' AND id <= $2 ORDER BY reviewed_at ASC, id ASC", gameId, uptoShipId);
+function parse(text) {
+  try {
+    return JSON.parse(text || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
+/** An ISO day (2026-07-20) the American way (7/20/2026), as the YSWS record has dates. */
+const usDay = (day) => {
+  const [y, m, d] = String(day || '').split('-').map(Number);
+  return y && m && d ? `${m}/${d}/${y}` : '?';
+};
+
+/** Why the approved hours are below what was tracked or allowed, or "None". */
+function deflationOf(s) {
+  const tracked = s.new_seconds;
+  const capped = s.capped_seconds ?? tracked;
+  const approved = s.approved_seconds;
+  const t = airtableHours(tracked);
+  const c = airtableHours(capped);
+  const a = airtableHours(approved);
+  if (a > c) return `Approved ${a} hours, more than the ${c} hours that the caps allow: ${s.justification || 'no reason given.'}`;
+  if (a >= t) return 'None: the approved hours are the hours that Hackatime tracked.';
+  const parts = [`Deflated to ${a} hours from ${t} hours tracked.`];
+  if (c < t) parts.push(`The caps allow ${c} hours (art and sound at most 30% of the total, AI coding counted at a third).`);
+  if (s.justification) parts.push(`Reviewer: ${s.justification}`);
+  return parts.join(' ');
+}
+
+/**
+ * The evidence for a game's record ("Optional - Override Hours Spent
+ * Justification"), newest ship first, up to and including uptoShipId. Only
+ * reviewers and the YSWS database see it, never the maker. For each
+ * approved ship: the hours and who approved them (bonfire's format), the
+ * Hackatime projects with their dates, the maker's Hackatime user ID, the
+ * time by category and the caps, the specific technical features, the
+ * deflation justification, for a re-ship what it updates, and any
+ * additional justification with the game's page and number of devlogs.
+ */
+export async function justificationFor(gameId, uptoShipId, origin = '') {
+  const approved = await db.all(`SELECT s.*, (SELECT COUNT(*) FROM devlogs d WHERE d.game_id = s.game_id AND d.created_at <= s.created_at) AS devlog_count
+    FROM ships s WHERE s.game_id = $1 AND s.status = 'approved' AND s.id <= $2 ORDER BY s.reviewed_at ASC, s.id ASC`, gameId, uptoShipId);
   let total = 0;
-  const entries = approved.map((s) => {
+  const entries = approved.map((s, i) => {
+    const before = total;
     total += s.approved_seconds;
     const h = airtableHours(s.approved_seconds);
-    const projects = Object.entries(JSON.parse(s.breakdown || '{}')).map(([n, sec]) => `${n} (${airtableHours(sec)} h)`).join(', ');
+    const ranges = parse(s.ranges);
+    const projects = Object.keys(ranges).length
+      ? Object.entries(ranges).map(([n, r]) => `${n} ${usDay(r.from)}-${usDay(r.to)}`).join(', ')
+      : Object.keys(parse(s.breakdown)).join(', ') || 'none linked';
+    const c = parse(s.categories);
     const lines = [
       approved.length === 1
         ? `${h} hours approved on ${stamp(s.reviewed_at)} by ${s.reviewer_name}.`
         : `${h} new hours approved on ${stamp(s.reviewed_at)} by ${s.reviewer_name}, for a total of ${airtableHours(total)} hours.`,
-      `Hackatime tracked ${airtableHours(s.new_seconds)} h of new time for this ship${projects ? ` (projects, all time: ${projects})` : ''}.`,
+      `Hackatime projects: ${projects}.`,
+      `Hackatime user ID: ${s.hackatime_user || 'unknown'}.`,
+      'coding' in c
+        ? `Hackatime tracked ${airtableHours(s.new_seconds)} hours of new time for this ship: ${airtableHours(c.coding)} coding, ${airtableHours(c.designing)} designing (art and sound), ${airtableHours(c.ai)} AI coding. With art at most 30% of the total and AI coding counted at a third, the caps allow ${airtableHours(s.capped_seconds ?? s.new_seconds)} hours.`
+        : `Hackatime tracked ${airtableHours(s.new_seconds)} hours of new time for this ship.`,
+      `Specific technical features: ${s.features || 'not recorded.'}`,
+      `Deflation justification: ${deflationOf(s)}`,
     ];
-    if (s.justification || approved.length === 1) lines.push(`Reviewer justification: ${s.justification || s.feedback || 'None provided.'}`);
+    if (i > 0) {
+      lines.push(`This updates a project that was submitted to this program before, with ${airtableHours(before)} hours approved then. What the update consists of, from the maker: ${s.note || 'no note.'}`);
+    }
+    lines.push(`Additional justification: ${s.additional || 'none.'} Game page: ${origin}/play/${gameId}. Devlogs: ${s.devlog_count}.`);
     return lines.join('\n');
   }).reverse();
   const head = approved.length > 1 ? `${airtableHours(total)}h total tracked via Hackatime. ${approved.length} updates submitted.\n---\n` : '';
@@ -76,12 +130,13 @@ export async function recordFields(config, { ship, game, identity, create }) {
   const unified = config.airtable?.fields === 'unified';
   const hoursField = unified ? 'Override Hours Spent' : 'Optional - Override Hours Spent';
   const justField = unified ? 'Override Hours Spent Justification' : 'Optional - Override Hours Spent Justification';
-  const { text, totalSeconds } = await justificationFor(game.id, ship.id);
+  const { text, totalSeconds } = await justificationFor(game.id, ship.id, config.publicOrigin);
   const fields = { [hoursField]: airtableHours(totalSeconds), [justField]: text };
   if (!create) return fields;
 
   const origin = config.publicOrigin;
-  const codeUrl = game.github_url || `${origin}/play/${game.id}/source`;
+  // The public repository (required to ship). The site's source page isn't a Code URL.
+  const codeUrl = ship.repo_url || game.github_url || null;
   const a = identity?.address || {};
   const survey = JSON.parse(ship.survey || '{}');
   Object.assign(fields, {
@@ -91,7 +146,7 @@ export async function recordFields(config, { ship, game, identity, create }) {
     'First Name': identity?.firstName,
     'Last Name': identity?.lastName,
     Email: identity?.email,
-    'GitHub Username': githubUser(codeUrl),
+    'GitHub Username': codeUrl ? githubUser(codeUrl) : null,
     Birthday: identity?.birthday,
     'Address (Line 1)': a.line1,
     'Address (Line 2)': a.line2,

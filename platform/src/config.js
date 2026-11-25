@@ -63,6 +63,13 @@ export function loadConfig(env = null) {
     databaseUrl: env.DATABASE_URL || (production ? null : 'pglite:data/pg'),
 
     programName: env.PROGRAM_NAME || 'Cupid',
+    // The Hack Club HQ member who runs the program. Hack Club's YSWS website
+    // rules ask for their name on the landing page, where people see it
+    // without scrolling.
+    sponsor: env.SPONSOR_NAME?.trim() ? {
+      name: env.SPONSOR_NAME.trim().slice(0, 80),
+      url: /^https:\/\/[^\s"<>]+$/.test(env.SPONSOR_URL || '') ? env.SPONSOR_URL : null,
+    } : null,
     editorUrl: env.EDITOR_URL || 'http://localhost:8765/',
     // Editors that may publish for a signed-in person (CORS, and where the
     // sign-in popup may send its code).
@@ -123,6 +130,14 @@ export function loadConfig(env = null) {
       url: (env.HACKATIME_URL || 'https://hackatime.hackclub.com').replace(/\/+$/, ''),
       scope: 'profile read',
     } : null,
+
+    // GitHub's API, to check that a game's repository is public, has a
+    // README, and how many commits it has (src/github.js). GITHUB_TOKEN is
+    // optional: it raises GitHub's limit from 60 requests an hour.
+    github: {
+      apiUrl: (env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, ''),
+      token: env.GITHUB_TOKEN || '',
+    },
 
     // The program's Airtable (src/airtable.js): approved ships go to its
     // "YSWS Project Submission" table, which feeds the unified YSWS database.

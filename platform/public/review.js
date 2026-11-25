@@ -1,11 +1,12 @@
 // Review: the ship queue (oldest first) and one ship at a time: the game as
-// shipped, running; its hours; its devlogs; and approving (hours, bonus,
+// shipped, running; its code and hours (by category, with the caps); its
+// devlogs; and approving (hours, bonus, the evidence for the YSWS database,
 // feedback) or sending it back with feedback. Opening a ship claims it for
 // a while, so two reviewers don't do the same one.
 
 import {
   $, h, icon, api, send, account, toast, burst, busy, counter, hoursText, timeAgo, statusChip, chip, playerOrigin,
-  showError, signInUrl, lightbox,
+  showError, signInUrl, lightbox, copyButton,
 } from './site.js';
 
 const queueEl = $('#queue');
@@ -14,7 +15,9 @@ const detail = $('#detail');
 let queue = null;
 let currentId = null;
 
-const TRUST = { blue: ['Trusted', 'blue'], green: ['Trusted', 'green'], yellow: ['Watch', 'yellow'], red: ['Flagged', 'bad'] };
+const TRUST = { blue: ['Blue', 'blue'], green: ['Green', 'green'], yellow: ['Yellow: look closely', 'yellow'], red: ['Banned by Hackatime', 'bad'] };
+const TELESCREEN = 'https://telescreen.hackclub.com/';
+const day = (t) => (t ? new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '');
 
 function slug(title) {
   return (title || 'game').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 60) || 'game';
@@ -24,7 +27,7 @@ function queueItem(s, decided = false) {
   const b = h('button', { type: 'button', class: 'queue-item', 'aria-current': String(s.id === currentId) },
     s.thumbnail ? h('img', { src: s.thumbnail, alt: '' }) : h('span', { class: 'ph' }),
     h('span', {}, h('div', { class: 't' }, s.gameTitle),
-      h('div', { class: 'm' }, decided ? `${s.status} · ${s.reviewer || ''} · ${timeAgo(s.reviewedAt)}` : `${hoursText(s.hours)} · ${s.owner.displayName} · ${timeAgo(s.createdAt)}${s.claimedBy && !s.claimedByYou ? ` · opened by ${s.claimedBy}` : ''}`)));
+      h('div', { class: 'm' }, decided ? `${s.flag === 'hackatime-banned' ? 'out of the queue (Hackatime ban)' : s.status} · ${s.reviewer || ''} · ${timeAgo(s.reviewedAt)}` : `${hoursText(s.hours)} · ${s.owner.displayName} · ${timeAgo(s.createdAt)}${s.claimedBy && !s.claimedByYou ? ` · opened by ${s.claimedBy}` : ''}`)));
   b.addEventListener('click', () => open(s.id));
   return b;
 }
@@ -66,39 +69,57 @@ function stage(data) {
 
 function decisionForm(data) {
   const { ship } = data;
+  const suggested = ship.suggestedHours;
   const form = h('form', { class: 'panel decide', novalidate: true });
-  const hours = h('input', { class: 'c-input', name: 'hours', type: 'number', min: '0', max: '1000', step: '0.1', value: String(ship.hours), inputmode: 'decimal' });
+  const hours = h('input', { class: 'c-input', name: 'hours', type: 'number', min: '0', max: '1000', step: '0.1', value: String(suggested), inputmode: 'decimal' });
   const bonus = h('input', { class: 'c-input', name: 'bonus', type: 'number', min: '0', max: String(data.maxBonusHearts), step: '1', value: '0', inputmode: 'numeric' });
-  const justification = h('textarea', { class: 'c-input area wide', name: 'justification', maxlength: '2000', placeholder: 'Why did you change the hours? Say what you saw and what you didn’t count.' });
-  const justField = h('div', { class: 'field', hidden: true }, h('label', {}, 'Justification (needed when you change the hours)'), justification, h('span', { class: 'error', 'data-error-for': 'justification' }));
+  const justification = h('textarea', { class: 'c-input area wide', name: 'justification', maxlength: '2000' });
+  const justLabel = h('label', {});
+  const justHint = h('span', { class: 'hint' });
+  const justField = h('div', { class: 'field', hidden: true }, justLabel, justHint, justification, h('span', { class: 'error', 'data-error-for': 'justification' }));
+  const features = h('textarea', { class: 'c-input area wide', name: 'features', maxlength: '1000', required: true, placeholder: 'Realtime multiplayer, procedurally generated levels, save files…' });
+  const additional = h('textarea', { class: 'c-input area wide', name: 'additional', maxlength: '2000' });
   const feedback = h('textarea', { class: 'c-input area wide', name: 'feedback', maxlength: '2000', placeholder: 'What did you like? What should they try next? Feedback is required if the ship needs changes.' });
   const total = h('b', { class: 'big-hours' }, '');
   const update = () => {
     const hrs = Number(hours.value) || 0;
     const t = Math.round(hrs * data.heartsPerHour) + (Number(bonus.value) || 0);
     total.textContent = `+${t} ♥`;
-    justField.hidden = Math.abs(hrs - ship.hours) <= 0.05;
+    const less = hrs < suggested - 0.05;
+    const more = hrs > suggested + 0.05;
+    justField.hidden = !less && !more;
+    justLabel.textContent = more ? 'Why more than the rules allow' : 'Deflation justification';
+    justHint.textContent = more
+      ? `The rules allow ${hoursText(suggested)} for this ship (AI coding counts a third, and art at most 30%). Say why it deserves more.`
+      : `Why you approved fewer than ${hoursText(suggested)}: what you saw, and what you didn’t count. When in doubt, approve fewer hours.`;
   };
   hours.addEventListener('input', update);
   bonus.addEventListener('input', update);
   update();
-  const approve = h('button', { type: 'submit', class: 'c-btn green big', value: 'approve' }, icon('check', 18), 'Approve');
+  const approve = h('button', { type: 'submit', class: 'c-btn green big cta', value: 'approve' }, icon('check', 18), 'Approve');
   const reject = h('button', { type: 'button', class: 'c-btn danger big' }, icon('x', 18), 'Needs changes');
   form.append(
     h('h3', {}, 'Your decision'),
     h('div', { class: 'row' },
-      h('div', { class: 'field' }, h('label', {}, 'Hours'), hours, h('span', { class: 'error', 'data-error-for': 'hours' })),
+      h('div', { class: 'field' }, h('label', {}, 'Hours ', h('span', { class: 'subtle' }, `(the rules allow ${hoursText(suggested)})`)), hours, h('span', { class: 'error', 'data-error-for': 'hours' })),
       h('div', { class: 'field' }, h('label', {}, 'Bonus ♥'), bonus, h('span', { class: 'error', 'data-error-for': 'bonus' })),
       h('div', { class: 'grow' }), total),
     justField,
+    h('div', { class: 'field' }, h('label', {}, 'Specific technical features'),
+      h('span', { class: 'hint' }, 'For the YSWS database; the maker doesn’t see it. What took real work, for example realtime multiplayer, procedurally generated levels or save files, not “a fun game”.'),
+      features, h('span', { class: 'error', 'data-error-for': 'features' })),
+    h('div', { class: 'field' }, h('label', {}, 'Additional justification ', h('span', { class: 'subtle' }, '(optional, for the YSWS database)')),
+      additional, h('span', { class: 'error', 'data-error-for': 'additional' })),
     h('div', { class: 'field' }, h('label', {}, 'Feedback for the maker'), feedback, counter(feedback, 2000), h('span', { class: 'error', 'data-error-for': 'feedback' })),
+    h('p', { class: 'fine' }, 'Before you approve, check that this project isn’t in the Unified YSWS database’s list of unique URLs already, and look at the maker’s time in ',
+      h('a', { href: TELESCREEN, rel: 'noopener', target: '_blank' }, 'Telescreen'), '.'),
     h('p', { class: 'error', 'data-error-for': 'form' }),
     h('div', { class: 'decide-actions' }, approve, reject));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
       const r = await busy(approve, () => send(`/api/review/ships/${ship.id}/approve`, {
-        hours: hours.value, bonus: bonus.value, justification: justification.value, feedback: feedback.value,
+        hours: hours.value, bonus: bonus.value, justification: justification.value, features: features.value, additional: additional.value, feedback: feedback.value,
       }));
       burst(approve, 24);
       toast(`Approved. ${data.owner?.displayName || 'The maker'} gets ${r.hearts} ♥.`, 'good');
@@ -121,14 +142,45 @@ function decisionForm(data) {
 
 function hoursPanel(data) {
   const { ship } = data;
-  const rows = Object.entries(ship.breakdown || {}).map(([name, hrs]) => h('tr', {}, h('td', { class: 'mono' }, name), h('td', {}, hoursText(hrs)), h('td', {}, data.hours?.breakdown?.[name] != null ? hoursText(data.hours.breakdown[name]) : '–')));
+  const c = ship.categories || {};
+  const per = ship.categoryBreakdown || {};
+  const live = data.hours;
+  const rows = Object.entries(ship.breakdown || {}).map(([name, hrs]) => h('tr', {},
+    h('td', { class: 'mono' }, name),
+    h('td', {}, per[name] ? hoursText(per[name].coding || 0) : '–'),
+    h('td', {}, per[name] ? hoursText(per[name].designing || 0) : '–'),
+    h('td', {}, per[name] ? hoursText(per[name].ai || 0) : '–'),
+    h('td', {}, h('b', {}, hoursText(hrs))),
+    h('td', {}, live?.breakdown?.[name] != null ? hoursText(live.breakdown[name]) : '–')));
+  const since = ship.since ? `Counted from ${day(ship.since)}, when the last approved ship was shipped, to ${day(ship.createdAt)}.` : `All the time tracked until ${day(ship.createdAt)}.`;
+  const split = 'coding' in c ? h('p', { class: 'mt-8' }, `${hoursText(c.coding || 0)} coding, ${hoursText(c.designing || 0)} art and sound (at most 30%), ${hoursText(c.ai || 0)} AI coding (counts a third). `,
+    h('b', {}, `The caps allow ${hoursText(ship.suggestedHours)}.`)) : null;
   return h('section', { class: 'panel tint-blue' },
     h('div', { class: 'row between' },
       h('div', {}, h('div', { class: 'c-label inherit' }, 'New time in this ship'), h('div', { class: 'big-hours' }, hoursText(ship.hours))),
-      h('div', {}, h('div', { class: 'c-label inherit' }, 'Total tracked when shipped'), h('div', {}, hoursText(ship.trackedHours))),
+      h('div', {}, h('div', { class: 'c-label inherit' }, 'Tracked for the game in all'), h('div', {}, hoursText(ship.trackedHours))),
       h('div', {}, h('div', { class: 'c-label inherit' }, 'Approved in earlier ships'), h('div', {}, hoursText(data.game?.approvedHoursTotal || 0)))),
-    rows.length ? h('div', { class: 'table-wrap mt-16' }, h('table', { class: 'data' }, h('thead', {}, h('tr', {}, h('th', {}, 'Hackatime project'), h('th', {}, 'When shipped (all time)'), h('th', {}, 'Now'))), h('tbody', {}, rows))) : null,
+    split,
+    h('p', { class: 'fine mt-8' }, since),
+    rows.length ? h('div', { class: 'table-wrap mt-16' }, h('table', { class: 'data' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Hackatime project'), h('th', {}, 'Coding'), h('th', {}, 'Art and sound'), h('th', {}, 'AI coding'), h('th', {}, 'In all'), h('th', {}, 'In all, now'))),
+      h('tbody', {}, rows))) : null,
+    live ? h('p', { class: 'fine mt-8' }, `Now: ${hoursText(live.sinceLastApproved)} since the last approved ship (${hoursText(live.categories?.coding || 0)} coding, ${hoursText(live.categories?.designing || 0)} art and sound, ${hoursText(live.categories?.ai || 0)} AI coding).`) : null,
     data.hoursError ? h('p', { class: 'fine mt-8' }, `Couldn’t get the current hours from Hackatime: ${data.hoursError}`) : null);
+}
+
+/** The code link with its number of commits, for the details list. */
+function codeRow(data) {
+  const { code, ship } = data;
+  if (!code) return h('span', { class: 'muted' }, 'No repository (shipped before they were required)');
+  const notes = [];
+  if (!code.checked) notes.push(chip(code.host === 'GitHub' ? 'not checked' : `on ${code.host}`, 'yellow'));
+  else {
+    if (code.exists === false) notes.push(chip('GitHub can’t find it', 'bad'));
+    if (code.readme === false) notes.push(chip('no README', 'bad'));
+    if (code.commits != null) notes.push(chip(`${code.commits} commit${code.commits === 1 ? '' : 's'}${code.fewCommits ? ` for ${hoursText(ship.hours)}` : ''}`, code.fewCommits ? 'orange' : 'green'));
+  }
+  return h('span', { class: 'row' }, h('a', { href: code.url, rel: 'noopener', target: '_blank' }, code.url.replace(/^https:\/\//, '')), ...notes);
 }
 
 async function open(id) {
@@ -152,17 +204,19 @@ async function open(id) {
   const trust = TRUST[owner?.hackatimeTrust];
   const parts = [
     h('div', { class: 'row between' },
-      h('div', {}, h('div', { class: 'row mb-8' }, statusChip(ship.status), chip(`v${ship.gameVersion}`, 'blue'), data.claim && !data.claim.byYou ? chip(`Opened by ${data.claim.by}`, 'orange') : null),
+      h('div', {}, h('div', { class: 'row mb-8' }, statusChip(ship.status), chip(`v${ship.gameVersion}`, 'blue'), data.claim && !data.claim.byYou ? chip(`Opened by ${data.claim.by}`, 'orange') : null,
+        ship.flag === 'hackatime-banned' ? chip('Out of the queue: Hackatime ban', 'bad') : null),
         h('h2', {}, game ? h('a', { href: `/play/${game.id}` }, ship.gameTitle) : ship.gameTitle)),
       h('div', { class: 'row' },
         game ? h('a', { class: 'c-btn small', href: `/play/${game.id}/source` }, icon('code', 14), 'Source') : null,
-        h('a', { class: 'c-btn small', href: ship.fileUrl, download: '' }, icon('download', 14), 'Shipped .love'),
-        game?.githubUrl ? h('a', { class: 'c-btn small', href: game.githubUrl, rel: 'noopener' }, 'Repository') : null)),
+        h('a', { class: 'c-btn small', href: ship.fileUrl, download: '' }, icon('download', 14), 'Shipped .love'))),
     stage(data),
     h('div', { class: 'panel' }, h('dl', { class: 'kv' },
       h('dt', {}, 'Maker'), h('dd', {}, owner ? h('a', { href: `/u/${owner.username}` }, `${owner.displayName} (@${owner.username})`) : '–'),
       h('dt', {}, 'Hack Club'), h('dd', {}, owner ? chip(owner.verification, owner.eligible ? 'green' : 'bad') : '–'),
-      h('dt', {}, 'Hackatime'), h('dd', {}, trust ? chip(trust[0], trust[1]) : h('span', { class: 'muted' }, owner?.hackatimeTrust || 'unknown')),
+      h('dt', {}, 'Code'), h('dd', {}, codeRow(data)),
+      h('dt', {}, 'Hackatime'), h('dd', {}, h('span', { class: 'row' }, trust ? chip(trust[0], trust[1]) : h('span', { class: 'muted' }, owner?.hackatimeTrust || 'unknown'),
+        owner?.hackatimeId ? h('span', { class: 'mono' }, `ID ${owner.hackatimeId}`) : null, owner?.hackatimeId ? copyButton(owner.hackatimeId, 'Copy the ID') : null)),
       h('dt', {}, 'Slack'), h('dd', {}, owner?.slackId || '–'),
       h('dt', {}, 'Shipped'), h('dd', {}, timeAgo(ship.createdAt)),
       h('dt', {}, 'Description'), h('dd', { class: 'prose' }, game?.description || '–'))),
@@ -176,7 +230,9 @@ async function open(id) {
   else {
     parts.push(h('div', { class: 'panel' }, h('h3', {}, ship.status === 'approved' ? `Approved by ${ship.reviewer} for ${hoursText(ship.approvedHours)} (+${ship.hearts} ♥)` : `Sent back by ${ship.reviewer}`),
       ship.feedback ? h('p', { class: 'prose mt-8' }, ship.feedback) : null,
+      ship.features ? h('p', { class: 'fine mt-8' }, `Specific technical features: ${ship.features}`) : null,
       ship.justification ? h('p', { class: 'fine mt-8' }, `Justification: ${ship.justification}`) : null,
+      ship.additional ? h('p', { class: 'fine mt-8' }, `Additional justification: ${ship.additional}`) : null,
       data.sync ? h('p', { class: 'fine mt-8' }, `Sync to the YSWS database: ${data.sync.status}${data.sync.error ? ` (${data.sync.error})` : ''}`) : null));
   }
   parts.push(h('div', { class: 'panel' }, h('h3', {}, `Devlogs (${data.devlogs.length})`),

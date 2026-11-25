@@ -191,6 +191,8 @@ export async function accountView(u) {
     verified: u.verification_status === 'verified',
     verification: verificationOf(u),
     yswsEligible: u.ysws_eligible === true,
+    // Hackatime banned the account: no shipping or ordering here.
+    hackatimeBanned: u.hackatime_trust === 'red',
     role: u.role,
     hearts: await balanceOf(u.id),
     createdAt: u.created_at,

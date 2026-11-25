@@ -14,6 +14,7 @@ import { balanceOf, addEntry, spend } from './ledger.js';
 import { fetchIdentity } from './hackclub.js';
 import { sealJson, unsealJson } from './seal.js';
 import { save, serveFile, storeWith, sweepSoon } from './storage.js';
+import { bannedError, trustLevel } from './hackatime.js';
 import { logAction } from './log.js';
 import { LIMITS, cleanImageUrl, cleanLine, cleanText, inspectImage } from './validate.js';
 
@@ -27,6 +28,7 @@ function itemView(row, origin) {
     description: row.description,
     image: row.image_ext ? `${origin}/api/shop/items/${row.id}/image.${row.image_ext}?v=${row.updated_at}` : row.image_url || null,
     price: row.price,
+    sku: row.sku || null,
     stock: row.stock,
     maxPerUser: row.max_per_user,
     regions: row.regions,
@@ -41,6 +43,8 @@ export function orderView(row) {
     id: row.id,
     itemId: row.item_id,
     itemName: row.item_name,
+    sku: row.sku || null,
+    quantity: row.quantity ?? 1,
     price: row.price,
     status: row.status,
     note: row.admin_note || null,
@@ -57,7 +61,10 @@ export async function listShop(ctx) {
   if (user) {
     const mine = Object.fromEntries((await db.all("SELECT item_id, COUNT(*) AS n FROM orders WHERE user_id = $1 AND status <> 'rejected' GROUP BY item_id", user.id))
       .map((r) => [r.item_id, r.n]));
-    out.me = { hearts: await balanceOf(user.id), eligible: isEligible(ctx.config, user), verification: verificationOf(user), ordered: mine };
+    out.me = {
+      hearts: await balanceOf(user.id), eligible: isEligible(ctx.config, user), verification: verificationOf(user), ordered: mine,
+      hackatimeBanned: user.hackatime_trust === 'red',
+    };
   }
   return json(out);
 }
@@ -83,6 +90,8 @@ export async function orderItem(ctx, id) {
   const hearts = await balanceOf(user.id);
   if (hearts < item.price) throw new HttpError(409, `That costs ${item.price} ♥, but you only have ${hearts} ♥.`, { code: 'not-enough-hearts', balance: hearts });
   if (item.stock !== null && item.stock <= 0) throw new HttpError(409, 'That one is sold out.', { code: 'sold-out' });
+  // Hackatime's word on the account, asked now when it's connected.
+  if (await trustLevel(config, user) === 'red') throw bannedError();
 
   const identity = await fetchIdentity(config, user);
   const fresh = await db.get('SELECT * FROM users WHERE id = $1', user.id);
@@ -113,8 +122,8 @@ export async function orderItem(ctx, id) {
       const n = (await db.get("SELECT COUNT(*) AS n FROM orders WHERE user_id = $1 AND item_id = $2 AND status <> 'rejected'", user.id, it.id)).n;
       if (n >= it.max_per_user) throw new HttpError(409, `You can get at most ${it.max_per_user} of these.`, { code: 'limit' });
     }
-    const row = await db.get(`INSERT INTO orders (user_id, item_id, item_name, price, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $5) RETURNING *`,
-      user.id, it.id, it.name, it.price, now);
+    const row = await db.get(`INSERT INTO orders (user_id, item_id, item_name, sku, price, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING *`,
+      user.id, it.id, it.name, it.sku, it.price, now);
     await db.run('UPDATE orders SET address = $1 WHERE id = $2', sealJson(config, 'order-address', row.id, address), row.id);
     await spend(user.id, it.price, 'order', { ref: `order:${row.id}`, note: it.name });
     if (it.stock !== null && !await db.get('UPDATE shop_items SET stock = stock - 1 WHERE id = $1 AND stock > 0 RETURNING stock', it.id)) {
@@ -148,6 +157,7 @@ function cleanItem(body, partial) {
   };
   optInt('stock', 'stock', 'Stock');
   optInt('maxPerUser', 'max_per_user', 'The limit per person');
+  if (!partial || has('sku')) out.sku = cleanLine('sku', body.sku ?? '', 64, { required: false, label: 'SKU', words: false }) || null;
   if (!partial || has('regions')) out.regions = cleanLine('regions', body.regions ?? '', 200, { required: false, label: 'note about where it ships', words: false });
   if (!partial || has('imageUrl')) out.image_url = cleanImageUrl(body.imageUrl);
   if (!partial || has('color')) out.color = COLORS.includes(body.color) ? body.color : 'pink';
@@ -161,16 +171,26 @@ export async function adminShop(ctx) {
   requireRole(ctx, 'admin');
   const counts = Object.fromEntries((await db.all("SELECT item_id, COUNT(*) AS n FROM orders WHERE status <> 'rejected' GROUP BY item_id")).map((r) => [r.item_id, r.n]));
   const items = (await db.all('SELECT * FROM shop_items ORDER BY active DESC, sort ASC, id ASC')).map((r) => ({ ...itemView(r, ctx.origin), ordered: counts[r.id] || 0 }));
-  return json({ items, colors: COLORS });
+  return json({ items, colors: COLORS, pricing: pricingOf(ctx.config) });
+}
+
+/**
+ * How to price items: programs spend about $5 on prizes for each approved
+ * hour, so with HEARTS_PER_HOUR hearts an hour, a dollar of cost (shipping
+ * included) is worth HEARTS_PER_HOUR / 5 hearts.
+ */
+export function pricingOf(config) {
+  const dollarsPerHour = 5;
+  return { dollarsPerHour, heartsPerHour: config.ysws.heartsPerHour, heartsPerDollar: Math.round((config.ysws.heartsPerHour / dollarsPerHour) * 100) / 100 };
 }
 
 export async function adminCreateItem(ctx) {
   const { actor } = requireRole(ctx, 'admin');
   const f = cleanItem(await readJson(ctx.request), false);
   const now = Date.now();
-  const row = await db.get(`INSERT INTO shop_items (name, description, image_url, price, stock, max_per_user, regions, color, active, sort, created_at, updated_at)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11) RETURNING *`,
-  f.name, f.description, f.image_url, f.price, f.stock, f.max_per_user, f.regions, f.color, f.active, f.sort, now);
+  const row = await db.get(`INSERT INTO shop_items (name, description, image_url, price, stock, max_per_user, regions, color, active, sort, sku, created_at, updated_at)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12) RETURNING *`,
+  f.name, f.description, f.image_url, f.price, f.stock, f.max_per_user, f.regions, f.color, f.active, f.sort, f.sku, now);
   await logAction(actor, 'shop-create', `item:${row.id}`, `${f.name} (${f.price})`);
   return json({ item: itemView(row, ctx.origin) }, 201);
 }
@@ -240,6 +260,40 @@ export async function adminOrders(ctx) {
   return json({
     orders: rows.map((r) => ({ ...orderView(r), user: { username: r.username, displayName: r.display_name }, handledBy: r.handled_by })),
     counts: { pending: counts.pending || 0, fulfilled: counts.fulfilled || 0, rejected: counts.rejected || 0 },
+  });
+}
+
+// A spreadsheet cell: quoted when it has to be, and text that starts like a
+// formula (=, +, -, @) gets a leading ' so a spreadsheet shows it as text.
+function csvCell(value) {
+  let text = value == null ? '' : String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+const CSV_COLUMNS = ['Order ID', 'Name', 'Email', 'Address Line 1', 'Address Line 2', 'City', 'State/Province', 'Postal Code', 'Country', 'Item', 'SKU', 'Quantity'];
+
+/**
+ * GET /api/admin/orders.csv: the pending orders with their addresses, for
+ * Theseus (Hack Club's fulfillment), oldest first. Admins only; each export
+ * goes in the log.
+ */
+export async function adminOrdersCsv(ctx) {
+  const { actor } = requireRole(ctx, 'admin');
+  const rows = await db.all("SELECT * FROM orders WHERE status = 'pending' ORDER BY created_at ASC, id ASC");
+  const lines = [CSV_COLUMNS.map(csvCell).join(',')];
+  for (const o of rows) {
+    const a = unsealJson(ctx.config, 'order-address', o.id, o.address) || {};
+    lines.push([o.id, a.name, a.email, a.line1, a.line2, a.city, a.state, a.postalCode, a.country, o.item_name, o.sku || '', o.quantity ?? 1].map(csvCell).join(','));
+  }
+  await logAction(actor, 'export-orders', 'orders', `${rows.length} pending order${rows.length === 1 ? '' : 's'}, as CSV`);
+  const day = new Date().toISOString().slice(0, 10);
+  return new Response(`${lines.join('\r\n')}\r\n`, {
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="cupid-orders-${day}.csv"`,
+      'Cache-Control': 'no-store',
+    },
   });
 }
 

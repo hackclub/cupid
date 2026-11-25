@@ -22,6 +22,8 @@ async function overview() {
     [s.shipsPending, 'ships waiting', '/review'], [s.shipsApproved, 'ships approved'], [hoursText(s.hoursApproved), 'approved'],
     [s.heartsOut, 'hearts given'], [s.heartsSpent, 'hearts spent'], [s.ordersPending, 'orders to send', '#orders'],
     [s.reportsOpen, 'reported games', '#reports'], [`${s.syncWaiting}/${s.syncFailed}`, 'sync waiting / failed', '#sync'],
+    [s.nps?.score == null ? '–' : `${s.nps.score > 0 ? '+' : ''}${s.nps.score}`, `NPS (9–10 minus 0–6), from ${s.nps?.answers || 0} answer${s.nps?.answers === 1 ? '' : 's'}`],
+    [s.shipsFlagged || 0, 'ships taken out of the queue (Hackatime bans)'],
   ];
   return [
     s.airtable ? null : h('div', { class: 'notice warn mb-24' }, 'Sending ships to the YSWS database is turned off. To turn it on, set AIRTABLE_TOKEN and AIRTABLE_BASE_ID (see README.md). Until then, approved ships wait in the queue.'),
@@ -83,7 +85,8 @@ async function people() {
         h('td', {}, sel),
         h('td', {}, chip(u.verification, u.verification === 'verified' ? 'green' : u.verification === 'ineligible' ? 'bad' : 'yellow')),
         h('td', { class: 'mono' }, `${u.hearts} ♥`),
-        h('td', {}, u.status === 'banned' ? chip('Banned', 'bad') : chip('Active', 'green')),
+        h('td', {}, u.status === 'banned' ? chip('Banned', 'bad') : chip('Active', 'green'),
+          u.hackatimeTrust === 'red' ? chip('Hackatime ban', 'bad') : u.hackatimeTrust === 'yellow' ? chip('Hackatime: yellow', 'yellow') : null),
         h('td', {}, h('div', { class: 'row' }, hearts, ban)));
     })));
   };
@@ -94,12 +97,14 @@ async function people() {
   return [h('div', { class: 'toolbar' }, h('div', { class: 'search' }, search), role), out];
 }
 
-function itemForm(item, colors) {
+function itemForm(item, colors, pricing) {
   const f = (name, label, attrs = {}) => h('div', { class: 'field' }, h('label', {}, label), h(attrs.textarea ? 'textarea' : 'input', { class: `c-input wide${attrs.textarea ? ' area' : ''}`, name, 'aria-label': label, ...attrs, textarea: null }), h('span', { class: 'error', 'data-error-for': name }));
   const nodes = [
     f('name', 'Name', { value: item?.name || '', maxlength: '80' }),
     f('description', 'Description', { textarea: true, maxlength: '1000' }),
+    pricing ? h('p', { class: 'fine' }, `Programs spend about $${pricing.dollarsPerHour} on prizes for each approved hour, and an hour here is worth ${pricing.heartsPerHour} ♥. So price an item at about ${pricing.heartsPerDollar} ♥ for each dollar that it costs, with shipping.`) : null,
     h('div', { class: 'row' }, f('price', 'Price ♥', { type: 'number', min: '1', value: item?.price ?? '' }), f('stock', 'Stock (leave empty for unlimited)', { type: 'number', min: '0', value: item?.stock ?? '' }), f('maxPerUser', 'Limit per person (leave empty for no limit)', { type: 'number', min: '0', value: item?.maxPerUser ?? '' })),
+    f('sku', 'SKU (for the warehouse)', { value: item?.sku || '', maxlength: '64' }),
     f('regions', 'Where it can be shipped (a note)', { value: item?.regions || '', maxlength: '200' }),
     f('imageUrl', 'Picture link (https), or upload one below', { value: item?.image && !item.image.startsWith(location.origin) ? item.image : '', type: 'url' }),
     h('div', { class: 'field' }, h('label', {}, 'Upload a picture'), h('input', { type: 'file', name: 'picture', 'aria-label': 'Upload a picture', accept: 'image/png,image/jpeg,image/gif,image/webp' })),
@@ -111,21 +116,22 @@ function itemForm(item, colors) {
   ];
   const desc = nodes[1].querySelector('textarea');
   desc.value = item?.description || '';
-  return nodes;
+  return nodes.filter(Boolean);
 }
 
 async function shop() {
-  const { items, colors } = await api('/api/admin/shop');
+  const { items, colors, pricing } = await api('/api/admin/shop');
   const edit = async (item) => {
     const ok = await dialog({
       title: item ? `Edit ${item.name}` : 'New item',
-      body: itemForm(item, colors),
+      body: itemForm(item, colors, pricing),
       actions: [{ label: 'Cancel', value: null }, { label: item ? 'Save' : 'Add it', value: true, primary: true, submit: true }],
       onSubmit: async (form) => {
         const payload = {
           name: form.name.value, description: form.description.value, price: Number(form.price.value),
           stock: form.stock.value === '' ? null : Number(form.stock.value), maxPerUser: form.maxPerUser.value === '' ? null : Number(form.maxPerUser.value),
           regions: form.regions.value, imageUrl: form.imageUrl.value || null, color: form.color.value, sort: Number(form.sort.value) || 0, active: form.active.checked,
+          sku: form.sku.value,
         };
         const r = item ? await send(`/api/admin/shop/items/${item.id}`, payload, 'PATCH') : await send('/api/admin/shop/items', payload);
         const file = form.picture.files[0];
@@ -147,7 +153,7 @@ async function shop() {
         if (r) toast(r.deleted ? 'Removed.' : 'It has orders, so it was taken off sale instead.');
         render();
       });
-      return h('tr', {}, h('td', {}, h('b', {}, it.name), h('div', { class: 'fine' }, it.regions || '')), h('td', { class: 'mono' }, `${it.price} ♥`),
+      return h('tr', {}, h('td', {}, h('b', {}, it.name), h('div', { class: 'fine' }, [it.sku ? `SKU ${it.sku}` : '', it.regions || ''].filter(Boolean).join(' · '))), h('td', { class: 'mono' }, `${it.price} ♥`),
         h('td', {}, it.stock ?? '∞'), h('td', {}, String(it.ordered)), h('td', {}, it.active ? chip('On sale', 'green') : chip('Off sale', '')), h('td', {}, h('div', { class: 'row' }, e, del)));
     })) : h('div', { class: 'empty' }, h('h3', {}, 'No items yet'), h('p', { class: 'muted' }, 'Add the first thing that people can get.'))];
 }
@@ -183,11 +189,13 @@ async function orders() {
     b.addEventListener('click', () => { orderStatus = s; render(); });
     return b;
   }));
-  return [h('div', { class: 'toolbar' }, tabs),
+  // Theseus (Hack Club's fulfillment) takes the pending orders as a CSV file, with the addresses (the export goes in the log).
+  const csv = h('a', { class: 'c-btn small', href: '/api/admin/orders.csv', download: '' }, icon('download', 14), `Download the pending orders for Theseus (CSV)`);
+  return [h('div', { class: 'toolbar' }, tabs, h('div', { class: 'grow' }), counts.pending ? csv : null),
     list.length ? table(['#', 'Item', 'Who', '♥', 'When', 'State', ''], list.map((o) => {
       const open = h('button', { type: 'button', class: 'c-btn small' }, 'Open');
       open.addEventListener('click', () => orderDialog(o.id));
-      return h('tr', {}, h('td', { class: 'mono' }, String(o.id)), h('td', {}, h('b', {}, o.itemName)), h('td', {}, h('a', { href: `/u/${o.user.username}` }, o.user.displayName)),
+      return h('tr', {}, h('td', { class: 'mono' }, String(o.id)), h('td', {}, h('b', {}, o.itemName), o.sku ? h('div', { class: 'fine mono' }, o.sku) : null), h('td', {}, h('a', { href: `/u/${o.user.username}` }, o.user.displayName)),
         h('td', { class: 'mono' }, String(o.price)), h('td', {}, timeAgo(o.createdAt)), h('td', {}, statusChip(o.status)), h('td', {}, open));
     })) : h('div', { class: 'empty' }, h('h3', {}, 'No orders here'))];
 }

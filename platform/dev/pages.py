@@ -48,83 +48,46 @@ HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.
 
 page('index.html', 'Cupid · Make a game, get real things for it', '''
 <section class="home-hero" aria-labelledby="hero-title">
-  <div class="wrap hero-grid">
-    <div class="hero-text">
-      <h1 id="hero-title">Make a game in your browser, and get real things for it.</h1>
-      <p class="lead">Cupid puts a code editor, a sprite editor, a sound effect maker and a music sequencer in one tab. When you ship a game, a reviewer plays it, and each hour that they approve is worth <b data-rate>10</b>&nbsp;hearts. You spend the hearts in the shop.</p>
-      <div class="hero-actions">
-        <a class="c-btn big primary cta" data-editor-link href="/">Open the editor</a>
-        <a class="text-link" id="hero-signin" href="/signin">or sign in with Hack Club</a>
-      </div>
-      <p class="fine hero-who">For teenagers from 13 to 18. Hack Club checks your age once, for all of its programs.</p>
+  <div class="wrap">
+    <!--#sponsor-->
+    <h1 id="hero-title">Make a game in your browser, and get real things for it.</h1>
+    <p class="lead">Write the code, draw the sprites and make the music, all in one tab. Each hour of work that a reviewer approves is worth <b data-rate>10</b>&nbsp;hearts, which you spend in the shop.</p>
+    <div class="hero-actions">
+      <a class="c-btn big primary cta" data-editor-link href="/">Open the editor</a>
+      <a class="text-link" id="hero-signin" href="/signin">or sign in with Hack Club</a>
     </div>
-
-    <div class="stickers" aria-label="Three things that were made in Cupid">
-      <button type="button" class="sticker sprite" id="sticker-sprite" aria-label="Play the walk cycle of the sprite">
-        <span class="sticker-art"><span class="walker" aria-hidden="true"></span></span>
-        <span class="sticker-name">hero.png</span>
-        <span class="sticker-what">A sprite, 16 by 20 pixels, with 4 frames</span>
-      </button>
-      <button type="button" class="sticker sound" id="sticker-sound" aria-label="Play the jump sound">
-        <span class="sticker-art"><canvas width="240" height="80" aria-hidden="true"></canvas></span>
-        <span class="sticker-name">jump.sfx</span>
-        <span class="sticker-what">A sound effect from the Jump preset</span>
-      </button>
-      <button type="button" class="sticker song" id="sticker-song" aria-label="Play the song">
-        <span class="sticker-art"><canvas width="240" height="80" aria-hidden="true"></canvas></span>
-        <span class="sticker-name">theme.song</span>
-        <span class="sticker-what">A song with 4 channels, at 132 beats a minute</span>
-      </button>
-      <p class="sticker-note">Press one. All three come from Heart Catcher, the starter game.</p>
-    </div>
+    <p class="fine hero-who">For teenagers from 13 to 18.</p>
   </div>
 </section>
 
 <section class="home-how" aria-labelledby="how">
-  <div class="wrap how-grid">
-    <div>
-      <h2 id="how">How it works</h2>
-      <p class="muted">You don't need to install anything, and you don't need to know how to code yet.</p>
-    </div>
+  <div class="wrap">
+    <h2 id="how">How it works</h2>
     <ol class="how-list">
-      <li><span class="n" aria-hidden="true">1</span><div><h3>Make a game</h3><p>Start from an example or from an empty project. You write the game in Lua with LÖVE 12, and you draw and compose in the same tab.</p></div></li>
-      <li><span class="n" aria-hidden="true">2</span><div><h3>Connect Hackatime</h3><p>Hackatime counts the time that you spend in the editor. Time in the art and music tools counts too.</p></div></li>
-      <li><span class="n" aria-hidden="true">3</span><div><h3>Publish and post devlogs</h3><p>A devlog is a screenshot and a few lines about what changed. Devlogs help the reviewer understand your hours. <a href="/devlogs">Read some devlogs</a></p></div></li>
-      <li><span class="n" aria-hidden="true">4</span><div><h3>Ship it</h3><p>A reviewer plays the version that you shipped. If they approve it, you get <b data-rate>10</b> hearts for each hour. You can ship the same game again after you add more. <a href="/shop">See the shop</a></p></div></li>
+      <li>Make a game in the editor. You can start from <a data-template-link="starter" data-editor-link href="/">Heart Catcher</a>, a small example.</li>
+      <li>Track your time with Hackatime, and keep your code in a public repository.</li>
+      <li>Ship it. A reviewer plays it, and each approved hour earns <b data-rate>10</b>&nbsp;hearts.</li>
     </ol>
   </div>
 </section>
 
 <section class="home-games" aria-labelledby="fresh">
   <div class="wrap">
-    <div class="section-title"><h2 id="fresh">Games that people made here</h2><a class="text-link" href="/games">See all the games</a></div>
-    <div class="grid stagger" id="fresh-games"></div>
+    <div class="section-title"><h2 id="fresh">Recent games</h2><a class="text-link" href="/games">See all</a></div>
+    <div class="grid" id="fresh-games"></div>
   </div>
 </section>
 
 <section class="home-faq" id="faq" aria-labelledby="faq-title">
-  <div class="wrap faq-grid">
-    <div><h2 id="faq-title">Questions</h2></div>
+  <div class="wrap">
+    <h2 id="faq-title">Questions</h2>
     <div class="faq">
-      <details><summary>Who can join?</summary><div class="answer"><p>Teenagers from 13 to 18, anywhere in the world. You verify who you are once, through Hack Club, and the same check works for every Hack Club program.</p></div></details>
-      <details><summary>Which time counts as hours?</summary><div class="answer"><p>The time that Hackatime tracks while you work on your game in the Cupid editor. That includes writing code, and it includes drawing sprites and making sounds unless you turn that off in the settings of the editor. Time when you are idle or playing your own game doesn't count.</p><p>If you also work in a desktop editor, track that time with Hackatime too, and add the name of that project on the page of your game.</p></div></details>
-      <details><summary>Do I need to know how to code?</summary><div class="answer"><p>No. You can start from an example and change it until it's yours. The editor explains errors in plain words, and LÖVE is a friendly way to learn. Art and music are part of making a game, too.</p></div></details>
-      <details><summary>What is a devlog?</summary><div class="answer"><p>A devlog is a short update on the page of your game: a screenshot and a few lines about what you did. Devlogs show your progress, and they help the reviewer understand the hours that you tracked. A good habit is one devlog for every couple of hours of work.</p></div></details>
-      <details><summary>How does review work?</summary><div class="answer"><p>When you ship, a reviewer plays the version that you shipped, reads your devlogs and checks your hours. If the reviewer approves the ship, the hearts go into your account. If the game needs changes, you get feedback, and you can fix it and ship again. Later you can ship the same game again for the new hours.</p></div></details>
-      <details><summary>What is in the shop?</summary><div class="answer"><p>Things that help you make more games, like hardware, art supplies and stickers. Have a look in the <a href="/shop">shop</a>. Orders go to the address that you gave Hack Club.</p></div></details>
-      <details><summary>Why do I need to verify with Hack Club?</summary><div class="answer"><p>These programs are for teenagers, so Hack Club checks your age once. Hack Club keeps your details. This site gets your address from Hack Club only when there is something to send to you.</p></div></details>
+      <details><summary>Who can join?</summary><div class="answer"><p>Teenagers from 13 to 18, anywhere in the world. You verify your age once through Hack Club, and the same check works for every Hack Club program. You don't need to know how to code yet.</p></div></details>
+      <details><summary>Which time counts?</summary><div class="answer"><p>The time that Hackatime tracks while you work on your game. Art and music count for up to 30% of the hours of a ship. AI coding tools count for at most a third of the time that they track. Time when you are idle doesn't count.</p></div></details>
+      <details><summary>Where does my code go?</summary><div class="answer"><p>In a public repository, for example on GitHub. It needs a README that says what the game is and how to play it, and commits that show how the game grew, so commit as you go.</p></div></details>
+      <details><summary>What can't I ship?</summary><div class="answer"><p>Schoolwork, work that Hack Club paid you for, block-based games such as Scratch projects, and work that you already shipped to another program. For a project from a hackathon that Hack Club didn't run, only the time after the hackathon counts.</p></div></details>
+      <details><summary>What is in the shop?</summary><div class="answer"><p>Things that help you make more games, like hardware, art supplies and stickers. Have a look in the <a href="/shop">shop</a>.</p></div></details>
     </div>
-  </div>
-</section>
-
-<section class="home-start">
-  <div class="wrap start-grid">
-    <img class="start-heart" src="/home/heart.png" width="16" height="16" alt="">
-    <div>
-      <h2>Start with Heart Catcher</h2>
-      <p>The starter game has one sprite, two sound effects and a song. Change any of them, press F5, and play the result.</p>
-    </div>
-    <a class="c-btn big primary cta" id="start-link" data-editor-link href="/">Open Heart Catcher</a>
   </div>
 </section>
 ''', 'home.js')

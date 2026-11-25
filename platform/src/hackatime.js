@@ -18,6 +18,16 @@
 // Hackatime user id and the access token, encrypted (seal.js). The token is
 // never logged and never sent to browsers; the API key is fetched from
 // Hackatime each time the editor asks and isn't kept.
+//
+// Game hours come from GET /api/v1/users/my/stats with the game's projects
+// (filter_by_project) and a date range: data.total_seconds is Hackatime's
+// own total for them, so time tracked in two projects at once counts once
+// (the site never adds projects up). The split into coding, designing (art
+// and sound) and AI coding comes from the same endpoint, one category at a
+// time (filter_by_category with total_seconds=true): its features don't
+// include categories. Each answer's trust_factor.trust_level is kept on the
+// account: red means Hackatime banned it (no shipping or ordering here, and
+// its waiting ships leave the queue); reviewers see a warning for yellow.
 
 import { createHash, randomBytes } from 'node:crypto';
 import { HttpError, cookie, json, readCookie, redirect } from './http.js';
@@ -25,6 +35,7 @@ import { background, db, rateLimit } from './db.js';
 import { auth, requireSameOrigin, requireUser } from './auth.js';
 import { safeNext } from './hackclub.js';
 import { seal, unseal } from './seal.js';
+import { logAction } from './log.js';
 
 const FLOW_COOKIE = 'cupid_hackatime_flow';
 const FLOW_PATH = '/auth/hackatime';
@@ -34,6 +45,9 @@ const TIMEOUT = 10_000;
 const turnedOff = () => new HttpError(404, 'Hackatime is turned off on this site.', { code: 'hackatime-off' });
 const notConnected = () => new HttpError(404, "Your account isn't connected to Hackatime.", { code: 'not-connected' });
 const unreachable = () => new HttpError(502, "We couldn't reach Hackatime just now. Please try again in a minute.", { code: 'hackatime-down' });
+export const bannedError = () => new HttpError(403, 'Hackatime has banned this account, so it can’t ship games or order from the shop here.', { code: 'hackatime-banned' });
+export const BANNED_NOTE = 'Hackatime has banned this account, so this ship was taken out of the review queue.';
+const TRUST_LEVELS = ['blue', 'green', 'yellow', 'red'];
 
 export const encryptToken = (config, userId, token) => seal(config, 'hackatime-token', userId, token);
 export const decryptToken = (config, userId, stored) => unseal(config, 'hackatime-token', userId, stored);
@@ -73,8 +87,53 @@ async function getApi(config, path, token) {
   return { status: res.status, data };
 }
 
-// Hackatime says the token no longer works (revoked there, or expired).
-const revokedStatus = (status) => status === 401 || status === 403;
+// Hackatime refused the token: 401 or 403 from /authenticated/, 404 ("User
+// not found") from /users/my/.
+const refusedStatus = (status) => status === 401 || status === 403 || status === 404;
+
+/**
+ * Keeps the trust level Hackatime gave an account. When it's red (Hackatime
+ * banned the account), the account's waiting ships leave the review queue,
+ * with a note for the maker and a flag for admins.
+ */
+export async function noteTrust(userId, level) {
+  if (!TRUST_LEVELS.includes(level)) return;
+  const now = Date.now();
+  await db.tx(async () => {
+    await db.run('UPDATE users SET hackatime_trust = $1, hackatime_trust_at = $2 WHERE id = $3', level, now, userId);
+    if (level !== 'red') return;
+    const pulled = await db.all(`UPDATE ships SET status = 'rejected', flag = 'hackatime-banned', feedback = $1, reviewer_name = 'Hackatime',
+        reviewed_at = $2, claimed_by = NULL, claimed_until = NULL
+      WHERE user_id = $3 AND status = 'pending' RETURNING id`, BANNED_NOTE, now, userId);
+    for (const ship of pulled) await logAction('Hackatime', 'hackatime-ban', `ship:${ship.id}`, 'Taken out of the queue: Hackatime banned the account');
+  });
+}
+
+/**
+ * After Hackatime refused a user's token: either Hackatime banned the
+ * account (it answers 401 with {"error": "Unauthorized"} to banned accounts),
+ * which is noted, or the token stopped working, and the link is cleared.
+ * Always throws.
+ */
+async function refused(config, user, token, r) {
+  let answer = r;
+  if (r.status === 404) {
+    // /users/my/ says "User not found" for any refused token: /authenticated/me tells which.
+    answer = await getApi(config, '/api/v1/authenticated/me', token).catch(() => null);
+    if (!answer) throw unreachable();
+    if (answer.status === 200) {
+      await noteTrust(user.id, answer.data?.trust_factor?.trust_level);
+      console.error(`Hackatime: the stats of user ${user.id} answered 404`);
+      throw unreachable();
+    }
+  }
+  if (answer.status === 401 && answer.data?.error === 'Unauthorized') {
+    await noteTrust(user.id, 'red');
+    throw bannedError();
+  }
+  await clearLink(user.id);
+  throw notConnected();
+}
 
 /** Revokes a token at Hackatime. Best effort: failures are only logged. */
 async function revokeAt(config, token) {
@@ -96,7 +155,7 @@ async function revokeAt(config, token) {
 async function clearLink(userId) {
   await db.tx(async () => {
     await db.run('UPDATE users SET hackatime_id = NULL, hackatime_token = NULL, hackatime_connected_at = NULL, updated_at = $1 WHERE id = $2', Date.now(), userId);
-    await db.run('UPDATE games SET hackatime_seconds = NULL, hackatime_breakdown = NULL, hackatime_checked_at = NULL WHERE owner_id = $1', userId);
+    await db.run('UPDATE games SET hackatime_seconds = NULL, hackatime_new_seconds = NULL, hackatime_breakdown = NULL, hackatime_checked_at = NULL WHERE owner_id = $1', userId);
   });
 }
 
@@ -126,35 +185,97 @@ function projectsPath(config, names) {
   return `/api/v1/authenticated/projects?${p}`;
 }
 
+/** Hackatime's time format: ISO 8601 in UTC. */
+const iso = (t) => new Date(t).toISOString();
+const seconds = (v) => Math.max(0, Math.round(Number(v) || 0));
+export const CATEGORIES = { coding: 'coding', designing: 'designing', ai: 'ai coding' };
+
+/** Runs async jobs, a few at a time (Hackatime is one server for everyone). */
+async function few(jobs, n = 4) {
+  const out = new Array(jobs.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, async () => {
+    while (next < jobs.length) {
+      const i = next++;
+      out[i] = await jobs[i]();
+    }
+  }));
+  return out;
+}
+
 /**
- * Seconds per project name for a user: {name: seconds}. Throws an HttpError
- * (not connected, or Hackatime down). Matches names exactly, then ignoring case.
+ * The time a user tracked in some projects, from Hackatime's stats:
+ * {seconds, projects: {name: seconds}, trust, allTime} and, as asked,
+ * categories {coding, designing, ai}, perProject {name: {coding,
+ * designing, ai}}, ranges {name: {first, last}} (ISO dates of the first and
+ * last heartbeat). since and until are times in ms (since: null for all the
+ * time). Throws an HttpError (not connected, banned, Hackatime down).
  */
-export async function projectSeconds(config, user, names) {
+export async function projectStats(config, user, names, { since = null, until = Date.now(), categories = false, perProject = false, ranges = false } = {}) {
   if (!config.hackatime) throw turnedOff();
   const token = await storedToken(config, user);
   if (!token) throw notConnected();
-  let r;
-  try {
-    r = await getApi(config, projectsPath(config, names), token);
-  } catch (e) {
-    console.error('Hackatime: reading projects failed:', e.name === 'TimeoutError' ? 'timed out' : e.message);
-    throw unreachable();
-  }
-  if (revokedStatus(r.status)) {
-    await clearLink(user.id);
-    throw notConnected();
-  }
-  if (r.status !== 200 || !Array.isArray(r.data?.projects)) {
-    console.error(`Hackatime: projects answered ${r.status}`);
-    throw unreachable();
-  }
-  const out = {};
+  const ask = async (path) => {
+    let r;
+    try {
+      r = await getApi(config, path, token);
+    } catch (e) {
+      console.error('Hackatime: reading stats failed:', e.name === 'TimeoutError' ? 'timed out' : e.message);
+      throw unreachable();
+    }
+    if (refusedStatus(r.status)) await refused(config, user, token, r);
+    if (r.status !== 200 || !r.data || typeof r.data !== 'object') {
+      console.error(`Hackatime: stats answered ${r.status}`);
+      throw unreachable();
+    }
+    return r.data;
+  };
+  const range = { ...(since ? { start_date: iso(since) } : {}), end_date: iso(until) };
+  const statsPath = (params) => `/api/v1/users/my/stats?${new URLSearchParams(params)}`;
+  const total = async (projects, category, withRange = true) => seconds((await ask(statsPath({
+    total_seconds: 'true', filter_by_project: projects.join(','), ...(category ? { filter_by_category: category } : {}), ...(withRange ? range : { end_date: iso(until) }),
+  })))?.total_seconds);
+
+  const main = await ask(statsPath({ features: 'projects', filter_by_project: names.join(','), ...range }));
+  const trust = main.trust_factor?.trust_level ?? null;
+  if (trust) await noteTrust(user.id, trust);
+  if (trust === 'red') throw bannedError();
+  const out = { seconds: seconds(main.data?.total_seconds), projects: {}, trust, since, until };
+  const listed = Array.isArray(main.data?.projects) ? main.data.projects : [];
   for (const name of names) {
-    const p = r.data.projects.find((x) => x?.name === name)
-      ?? r.data.projects.find((x) => String(x?.name || '').toLowerCase() === name.toLowerCase());
-    out[name] = Math.max(0, Math.round(Number(p?.total_seconds) || 0));
+    const p = listed.find((x) => x?.name === name) ?? listed.find((x) => String(x?.name || '').toLowerCase() === name.toLowerCase());
+    out.projects[name] = seconds(p?.total_seconds);
   }
+  const jobs = [];
+  jobs.push(async () => { out.allTime = since ? await total(names, null, false) : out.seconds; });
+  if (categories) {
+    out.categories = {};
+    for (const [key, category] of Object.entries(CATEGORIES)) jobs.push(async () => { out.categories[key] = await total(names, category); });
+  }
+  if (perProject) {
+    out.perProject = Object.fromEntries(names.map((n) => [n, {}]));
+    for (const name of names) {
+      for (const [key, category] of Object.entries(CATEGORIES)) {
+        jobs.push(async () => { out.perProject[name][key] = out.projects[name] ? await total([name], category) : 0; });
+      }
+    }
+  }
+  if (ranges) {
+    jobs.push(async () => {
+      out.ranges = {};
+      try {
+        const details = await ask(`/api/v1/users/my/projects/details?${new URLSearchParams({ projects: names.join(',') })}`);
+        for (const p of Array.isArray(details.projects) ? details.projects : []) {
+          const name = names.find((n) => n === p?.name) ?? names.find((n) => n.toLowerCase() === String(p?.name || '').toLowerCase());
+          if (name) out.ranges[name] = { first: p.first_heartbeat || null, last: p.last_heartbeat || null };
+        }
+      } catch (e) {
+        if (e.extra?.code === 'hackatime-banned' || e.extra?.code === 'not-connected') throw e;
+        // The dates are for the YSWS record; the ship goes ahead without them.
+      }
+    });
+  }
+  await few(jobs);
   return out;
 }
 
@@ -225,6 +346,7 @@ export async function callback(ctx) {
 
   let accessToken;
   let hackatimeId;
+  let trust = null;
   try {
     const tokens = await postForm(`${ht.url}/oauth/token`, {
       grant_type: 'authorization_code',
@@ -237,9 +359,15 @@ export async function callback(ctx) {
     accessToken = tokens.access_token;
     if (typeof accessToken !== 'string' || !accessToken) throw new Error('the token endpoint gave no access token');
     const me = await getApi(config, '/api/v1/authenticated/me', accessToken);
+    if (me.status === 401 && me.data?.error === 'Unauthorized') {
+      revokeAt(config, accessToken);
+      await noteTrust(user.id, 'red');
+      return failed(ctx, next, 'Hackatime has banned this Hackatime account, so it can’t be connected here.');
+    }
     const id = me.data?.id;
     if (me.status !== 200 || (typeof id !== 'number' && typeof id !== 'string') || id === '') throw new Error(`/me answered ${me.status}`);
     hackatimeId = String(id).slice(0, 100);
+    trust = me.data?.trust_factor?.trust_level ?? null;
   } catch (e) {
     console.error('Hackatime: connecting failed:', e.name === 'TimeoutError' ? 'timed out' : e.message);
     if (accessToken) revokeAt(config, accessToken);
@@ -257,9 +385,10 @@ export async function callback(ctx) {
     await db.run('UPDATE users SET hackatime_id = $1, hackatime_token = $2, hackatime_connected_at = $3, updated_at = $3 WHERE id = $4',
       hackatimeId, encryptToken(config, user.id, accessToken), now, user.id);
     // Hours from another Hackatime account don't carry over.
-    await db.run('UPDATE games SET hackatime_seconds = NULL, hackatime_breakdown = NULL, hackatime_checked_at = NULL WHERE owner_id = $1', user.id);
+    await db.run('UPDATE games SET hackatime_seconds = NULL, hackatime_new_seconds = NULL, hackatime_breakdown = NULL, hackatime_checked_at = NULL WHERE owner_id = $1', user.id);
     return moved;
   });
+  if (trust) await noteTrust(user.id, trust);
   for (const row of previous) {
     const token = row.token ? decryptToken(config, row.id, row.token) : null;
     if (token) revokeAt(config, token);
@@ -303,10 +432,7 @@ export async function getKey(ctx) {
     console.error('Hackatime: fetching an API key failed:', e.name === 'TimeoutError' ? 'timed out' : e.message);
     throw unreachable();
   }
-  if (revokedStatus(r.status)) {
-    await clearLink(user.id);
-    throw notConnected();
-  }
+  if (refusedStatus(r.status)) await refused(config, user, token, r);
   const key = r.data?.token;
   if (r.status !== 200 || typeof key !== 'string' || !key) {
     console.error(`Hackatime: fetching an API key answered ${r.status}`);
@@ -329,10 +455,7 @@ export async function listProjects(ctx) {
   } catch {
     throw unreachable();
   }
-  if (revokedStatus(r.status)) {
-    await clearLink(user.id);
-    throw notConnected();
-  }
+  if (refusedStatus(r.status)) await refused(config, user, token, r);
   if (r.status !== 200 || !Array.isArray(r.data?.projects)) throw unreachable();
   const linked = new Map();
   for (const g of await db.all('SELECT id, title, hackatime_projects FROM games WHERE owner_id = $1', user.id)) {
@@ -346,17 +469,29 @@ export async function listProjects(ctx) {
   return json({ projects });
 }
 
-/** Hackatime's trust level for a user ('blue', 'red', …), for reviewers; null when unknown. */
+/**
+ * Hackatime's trust level for a user ('blue', 'green', 'yellow', 'red'),
+ * asked now when Hackatime answers (and kept), else the one kept; null
+ * when unknown. Hackatime shows other apps blue for a level it keeps to
+ * itself.
+ */
 export async function trustLevel(config, user) {
-  if (!config.hackatime) return null;
+  const kept = user.hackatime_trust || null;
+  if (!config.hackatime) return kept;
   const token = await storedToken(config, user);
-  if (!token) return null;
+  if (!token) return kept;
   try {
     const r = await getApi(config, '/api/v1/authenticated/me', token);
+    if (r.status === 401 && r.data?.error === 'Unauthorized') {
+      await noteTrust(user.id, 'red');
+      return 'red';
+    }
     const level = r.data?.trust_factor?.trust_level;
-    return typeof level === 'string' ? level.slice(0, 20) : null;
+    if (r.status !== 200 || !TRUST_LEVELS.includes(level)) return kept;
+    if (level !== kept) await noteTrust(user.id, level);
+    return level;
   } catch {
-    return null;
+    return kept;
   }
 }
 
@@ -370,27 +505,43 @@ const refreshing = new Set();
 const lastFailure = new Map();
 
 function gameOwnerRow(gameId) {
-  return db.get(`SELECT g.id, g.hackatime_projects, g.hackatime_checked_at, u.id AS user_id, u.hackatime_id, u.hackatime_token
+  return db.get(`SELECT g.id, g.hackatime_projects, g.hackatime_checked_at, u.id AS user_id, u.hackatime_id, u.hackatime_token, u.hackatime_trust
     FROM games g JOIN users u ON u.id = g.owner_id WHERE g.id = $1`, gameId);
 }
 
 /**
- * Fresh hours for a game, now: {seconds, breakdown: {name: seconds}}, also
- * cached on the game. Throws an HttpError (no projects, not connected, down).
+ * Where a game's new time starts: the moment its last approved ship was
+ * shipped (that ship counted the time before it), or HOURS_SINCE; null for
+ * all the time.
  */
-export async function fetchGameHours(config, gameId) {
+export async function countFrom(config, gameId) {
+  const last = (await db.get("SELECT MAX(created_at) AS t FROM ships WHERE game_id = $1 AND status = 'approved'", gameId))?.t || 0;
+  const since = config.ysws.hoursSince ? Date.parse(`${config.ysws.hoursSince}T00:00:00Z`) : 0;
+  return Math.max(last, since) || null;
+}
+
+/**
+ * Fresh hours for a game, now: projectStats() for its projects since its
+ * last approved ship (see there for opts), also cached on the game
+ * (hackatime_seconds: all the time; hackatime_new_seconds and
+ * hackatime_breakdown: since the last approved ship). Throws an HttpError
+ * (no projects, not connected, banned, down).
+ */
+export async function fetchGameHours(config, gameId, opts = {}) {
   const row = await gameOwnerRow(gameId);
   if (!row) throw new HttpError(404, "This game doesn't exist.");
   const names = projectsOf(row);
   if (!names.length) {
     throw new HttpError(409, 'This game has no Hackatime project linked yet. Publish it from the editor with Hackatime turned on, or link a project on the game’s page.', { code: 'no-projects' });
   }
-  const breakdown = await projectSeconds(config, { id: row.user_id, hackatime_id: row.hackatime_id, hackatime_token: row.hackatime_token }, names);
-  const seconds = Object.values(breakdown).reduce((a, b) => a + b, 0);
-  await db.run(`UPDATE games SET hackatime_seconds = $1, hackatime_breakdown = $2, hackatime_checked_at = $3
-                WHERE id = $4 AND hackatime_projects = $5 AND owner_id = $6`, seconds, JSON.stringify(breakdown), Date.now(), gameId, row.hackatime_projects, row.user_id);
+  const since = await countFrom(config, gameId);
+  const owner = { id: row.user_id, hackatime_id: row.hackatime_id, hackatime_token: row.hackatime_token, hackatime_trust: row.hackatime_trust };
+  const stats = await projectStats(config, owner, names, { ...opts, since });
+  await db.run(`UPDATE games SET hackatime_seconds = $1, hackatime_new_seconds = $2, hackatime_breakdown = $3, hackatime_checked_at = $4
+                WHERE id = $5 AND hackatime_projects = $6 AND owner_id = $7`,
+  stats.allTime, stats.seconds, JSON.stringify(stats.projects), Date.now(), gameId, row.hackatime_projects, row.user_id);
   lastFailure.delete(gameId);
-  return { seconds, breakdown };
+  return stats;
 }
 
 /**

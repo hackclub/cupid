@@ -71,6 +71,10 @@ function verificationPanel() {
 
 function hackatimePanel() {
   if (!config.accounts.hackatime) return panel('Hackatime', h('p', { class: 'muted' }, 'Hackatime isn’t set up on this site yet.'));
+  if (user.hackatimeBanned) {
+    return panel('Hackatime', h('div', { class: 'status-line' }, chip('Banned by Hackatime', 'bad')),
+      h('p', { class: 'mt-16' }, 'Hackatime has banned your account, so you can’t ship games or order from the shop here. If you think that’s a mistake, ask in #hackatime-help on the Hack Club Slack.'));
+  }
   if (!user.hackatime) {
     return panel('Hackatime', h('div', { class: 'status-line' }, chip('Not connected', 'orange')),
       h('p', { class: 'mt-16' }, 'Hackatime counts the time that you spend on your games. You only need to connect it once. After that, the editor logs your hours automatically, and they count toward your ships.'),

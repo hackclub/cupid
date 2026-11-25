@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { fakeAirtable, fakeHackatime, fakeHackclub } from '../../platform/dev/standins.mjs';
+import { fakeAirtable, fakeGitHub, fakeHackatime, fakeHackclub } from '../../platform/dev/standins.mjs';
 import { coverPng, png, zip } from '../../platform/dev/fixtures.mjs';
 import { loadConfig } from '../../platform/src/config.js';
 import { openSite } from '../../platform/src/server.js';
@@ -41,6 +41,7 @@ const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 // What the site logs goes here (it runs in this process); the checks print with say().
 const serverLog = [];
+let partTwoLog = 0;
 const say = (line = '') => process.stdout.write(`${line}\n`);
 for (const k of ['log', 'info', 'warn', 'error']) console[k] = (...args) => serverLog.push(args.map((a) => (a instanceof Error ? a.stack : String(a))).join(' '));
 
@@ -101,6 +102,7 @@ const hc = fakeHackclub(HC);
 const ht = fakeHackatime(HT);
 const at = fakeAirtable(AT);
 const r2 = fakeR2(R2);
+const gh = fakeGitHub();
 
 /** A new, empty database: PGlite in memory, or a new database on TEST_DATABASE_URL's server. */
 async function freshDatabase() {
@@ -133,6 +135,7 @@ async function startSite(extra = {}) {
     HACKCLUB_CLIENT_ID: HC.clientId, HACKCLUB_CLIENT_SECRET: HC.clientSecret, HACKCLUB_AUTH_URL: hc.url,
     HACKATIME_CLIENT_ID: HT.clientId, HACKATIME_CLIENT_SECRET: HT.clientSecret, HACKATIME_URL: ht.url,
     AIRTABLE_TOKEN: AT.token, AIRTABLE_BASE_ID: AT.baseId, AIRTABLE_URL: at.url, AIRTABLE_RETRY_BASE_MS: '100',
+    GITHUB_API_URL: gh.url,
     PUBLISH_LIMIT_PER_HOUR: '6', SHIP_MIN_HOURS: '1', HEARTS_PER_HOUR: '10', MAX_BONUS_HEARTS: '50',
     ...extra,
   });
@@ -240,6 +243,16 @@ async function publish(p, meta = {}, game, thumbnail) {
   return call('POST', '/api/games', { token: p.token, body: form({ title: 'A game', description: 'Jump around.', ...meta }, game, thumbnail) });
 }
 
+// What a reviewer writes about a game for the YSWS record (required to approve).
+const FEATURES = 'Save files, a level editor and gamepad support.';
+
+/** Links a public GitHub repository (the stand-in's) to a game, which shipping needs. */
+async function giveRepo(p, gameId, url = `https://github.com/${p.username}/game-${gameId}`) {
+  const r = await call('PATCH', `/api/games/${gameId}`, { session: p.session, body: { githubUrl: url } });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  return url;
+}
+
 // ---------------------------------------------------------------------------
 
 async function main() {
@@ -247,21 +260,28 @@ async function main() {
   await ht.start();
   await at.start();
   await r2.start();
+  await gh.start();
   try {
     say(`Part 1: files in PostgreSQL (${process.env.TEST_DATABASE_URL ? 'PostgreSQL at TEST_DATABASE_URL' : 'PGlite'})`);
     await startSite();
     await tests();
     await raceTests();
+    await ruleTests();
     await fileChecks('PostgreSQL');
     await stopSite();
 
-    say('\nPart 2: files in R2 (the stand-in), on a new database');
-    await startSite({ R2_ACCOUNT_ID: R2.accountId, R2_ACCESS_KEY_ID: R2.accessKeyId, R2_SECRET_ACCESS_KEY: R2.secretAccessKey, R2_BUCKET: R2.bucket, R2_ENDPOINT: r2.url });
+    say('\nPart 2: files in R2 (the stand-in), on a new database, with a sponsor');
+    partTwoLog = serverLog.length;
+    await startSite({
+      R2_ACCOUNT_ID: R2.accountId, R2_ACCESS_KEY_ID: R2.accessKeyId, R2_SECRET_ACCESS_KEY: R2.secretAccessKey, R2_BUCKET: R2.bucket, R2_ENDPOINT: r2.url,
+      SPONSOR_NAME: 'Orpheus <HQ>', SPONSOR_URL: 'https://hackclub.com/team/',
+    });
+    await sponsorChecks();
     await r2Checks();
     await fileChecks('R2');
   } finally {
     await stopSite().catch(() => {});
-    for (const s of [hc, ht, at, r2]) s.server?.close();
+    for (const s of [hc, ht, at, r2, gh]) s.server?.close();
   }
   if (failed && process.env.SHOW_SERVER_LOG) say(serverLog.join('\n'));
   say(`\n${passed} passed, ${failed} failed`);
@@ -687,7 +707,7 @@ async function tests() {
     assert.equal(r.data.field, 'bonus');
   });
   await test('approving credits hearts: hours × rate, plus the bonus', async () => {
-    const r = await call('POST', `/api/review/ships/${ship.id}/approve`, { session: rev.session, body: { hours: 3, justification: 'Not counting the desktop project.', bonus: 5, feedback: 'Fun!' } });
+    const r = await call('POST', `/api/review/ships/${ship.id}/approve`, { session: rev.session, body: { hours: 3, justification: 'Not counting the desktop project.', bonus: 5, feedback: 'Fun!', features: FEATURES } });
     assert.equal(r.status, 200, JSON.stringify(r.data));
     assert.equal(r.data.hearts, 35);
     const l = await call('GET', '/api/account/ledger', { session: ada.session });
@@ -737,6 +757,7 @@ async function tests() {
     await call('POST', `/api/admin/users/${own.username}/role`, { token: ADMIN, body: { role: 'reviewer' } });
     await connectHackatime(own);
     const g = await publish(own, { title: 'Reviewer game', hackatimeProject: 'revgame' });
+    await giveRepo(own, g.data.id);
     ht.user(own.hackatimeId).projects.revgame = 2 * 3600;
     const s = await call('POST', `/api/games/${g.data.id}/ships`, { session: own.session, body: {} });
     assert.equal(s.status, 201, JSON.stringify(s.data));
@@ -767,7 +788,7 @@ async function tests() {
   });
   await test('a second approval updates the same record: total hours, two entries', async () => {
     at.failNext = 1;
-    const r = await call('POST', `/api/review/ships/${ship.id}/approve`, { session: rev2.session, body: { feedback: 'Fixed, nice.' } });
+    const r = await call('POST', `/api/review/ships/${ship.id}/approve`, { session: rev2.session, body: { feedback: 'Fixed, nice.', features: FEATURES } });
     assert.equal(r.status, 200, JSON.stringify(r.data));
     const rec = await eventually(() => {
       const x = [...at.records.values()][0];
@@ -882,6 +903,7 @@ async function tests() {
     const p = await person('ban-t');
     await connectHackatime(p);
     const g = await publish(p, { title: 'Banned game', hackatimeProject: 'bannedp' });
+    await giveRepo(p, g.data.id);
     ht.user(p.hackatimeId).projects.bannedp = 4 * 3600;
     const s = await call('POST', `/api/games/${g.data.id}/ships`, { session: p.session, body: {} });
     assert.equal(s.status, 201);
@@ -998,6 +1020,7 @@ async function raceTests() {
     const project = `race-${racer.username}`;
     const g = await publish(racer, { title: 'Race game', hackatimeProject: project });
     assert.equal(g.status, 201, JSON.stringify(g.data));
+    await giveRepo(racer, g.data.id);
     ht.user(racer.hackatimeId).projects[project] = 3 * 3600;
     const rs = await Promise.all([1, 2].map(() => call('POST', `/api/games/${g.data.id}/ships`, { session: racer.session, body: {} })));
     assert.deepEqual(statuses(rs), [201, 409], JSON.stringify(rs.map((r) => r.data)));
@@ -1018,12 +1041,12 @@ async function raceTests() {
     assert.deepEqual(statuses(rs), [200, 409], JSON.stringify(rs.map((r) => r.data)));
     const holder = reviewers[rs.findIndex((r) => r.status === 200)];
     const other = reviewers.find((r) => r !== holder);
-    const r = await call('POST', `/api/review/ships/${raceShip.id}/approve`, { session: other.session, body: {} });
+    const r = await call('POST', `/api/review/ships/${raceShip.id}/approve`, { session: other.session, body: { features: FEATURES } });
     assert.equal(r.data.code, 'claimed');
     assert.equal((await call('POST', `/api/review/ships/${raceShip.id}/release`, { session: holder.session })).status, 200);
   });
   await test('two reviewers approving one ship at once: approved once, hearts and the YSWS job once', async () => {
-    const rs = await Promise.all(reviewers.map((r) => call('POST', `/api/review/ships/${raceShip.id}/approve`, { session: r.session, body: {} })));
+    const rs = await Promise.all(reviewers.map((r) => call('POST', `/api/review/ships/${raceShip.id}/approve`, { session: r.session, body: { features: FEATURES } })));
     assert.deepEqual(statuses(rs), [200, 409], JSON.stringify(rs.map((r) => r.data)));
     assert.equal(rs.find((r) => r.status === 409).data.code, 'decided');
     assert.equal((await db.get("SELECT COUNT(*) AS n FROM ledger WHERE ref = $1 AND reason = 'ship'", `ship:${raceShip.id}`)).n, 1);
@@ -1044,10 +1067,11 @@ async function raceTests() {
       for (let i = 0; i < 3; i++) {
         const project = `sync-${racer.username}-${i}`;
         const g = await publish(racer, { title: `Sync race ${i}`, hackatimeProject: project });
+        await giveRepo(racer, g.data.id);
         ht.user(racer.hackatimeId).projects[project] = 2 * 3600;
         const s = await call('POST', `/api/games/${g.data.id}/ships`, { session: racer.session, body: {} });
         assert.equal(s.status, 201, JSON.stringify(s.data));
-        assert.equal((await call('POST', `/api/review/ships/${s.data.ship.id}/approve`, { token: ADMIN, body: {} })).status, 200);
+        assert.equal((await call('POST', `/api/review/ships/${s.data.ship.id}/approve`, { token: ADMIN, body: { features: FEATURES } })).status, 200);
         games.push(g.data.id);
       }
       const posts = () => at.requests.filter((q) => q.method === 'POST').length;
@@ -1119,6 +1143,7 @@ async function fileChecks(label) {
   });
   let shipped;
   await test('a ship keeps the .love as it was shipped, after the game is updated', async () => {
+    await giveRepo(maker, g.id);
     ht.user(maker.hackatimeId).projects[project] = 2 * 3600;
     const s = await call('POST', `/api/games/${g.id}/ships`, { session: maker.session, body: {} });
     assert.equal(s.status, 201, JSON.stringify(s.data));
@@ -1234,6 +1259,334 @@ async function r2Checks() {
     assert.equal((await db.get('SELECT COUNT(*) AS n FROM games')).n, gamesBefore);
     await eventually(() => r2.objects.size === objectsBefore, 'the uploaded .love to be deleted');
     assert.equal(r2.refused.length, 0);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Hack Club's YSWS rules: the website, Hackatime's stats and trust levels,
+// the caps on art and AI time, the record's evidence, code repositories,
+// the shop's SKUs and CSV export, and the NPS question.
+
+const HOUR = 3600;
+
+/** Someone verified, with Hackatime connected and a game with a repository; time is added with ht.user(...).add(). */
+async function maker(prefix, { repo = true } = {}) {
+  const p = await person(uniqueName(prefix));
+  await connectHackatime(p);
+  const project = `${prefix}-${p.username}`;
+  const g = await publish(p, { title: `${prefix} game`, hackatimeProject: project });
+  assert.equal(g.status, 201, JSON.stringify(g.data));
+  if (repo) await giveRepo(p, g.data.id);
+  return { p, game: g.data.game, id: g.data.id, project, ht: ht.user(p.hackatimeId) };
+}
+
+const ship = (m, body = {}) => call('POST', `/api/games/${m.id}/ships`, { session: m.p.session, body });
+
+async function ruleTests() {
+  section('Website rules');
+  await test('every page links to Hack Club, the terms and privacy policy, the fulfillment bounty and security', async () => {
+    for (const path of ['/', '/games', '/shop', '/play/0000000000']) {
+      const html = (await call('GET', path)).text();
+      for (const href of ['https://hackclub.com/', 'https://hackclub.com/privacy-and-terms', 'https://forms.hackclub.com/bounty', 'https://security.hackclub.com/']) {
+        assert.ok(html.includes(`href="${href}"`), `${path} has no link to ${href}`);
+      }
+      assert.match(html, /Terms &amp; Privacy Policy/);
+    }
+  });
+  await test('without SPONSOR_NAME, the landing page names no one and the log warns before launch', async () => {
+    const html = (await call('GET', '/')).text();
+    assert.ok(!html.includes('hero-sponsor') && !html.includes('<!--#sponsor-->'));
+    assert.ok(serverLog.some((l) => l.includes('SPONSOR_NAME is not set')), 'no warning in the log');
+    assert.equal((await call('GET', '/api/config')).data.sponsor, null);
+  });
+
+  section('Hackatime: hours, categories and trust');
+  let caps;
+  await test('a ship’s hours are Hackatime’s total for the game’s projects, never their sum', async () => {
+    const m = await maker('overlap');
+    const desktop = `${m.project}-desktop`;
+    assert.equal((await call('PATCH', `/api/games/${m.id}`, { session: m.p.session, body: { hackatimeProjects: [m.project, desktop] } })).status, 200);
+    // An hour tracked in both projects at the same moment counts once in the total.
+    m.ht.add(m.project, HOUR, { shared: 'both' });
+    m.ht.add(desktop, HOUR, { shared: 'both' });
+    m.ht.add(m.project, HOUR);
+    m.ht.add(desktop, HOUR);
+    const r = await ship(m);
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal(r.data.ship.hours, 3);
+    const q = ht.statsQueries.filter((x) => x.features === 'projects').at(-1);
+    assert.equal(q.filter_by_project, `${m.project},${desktop}`);
+    assert.ok(q.end_date && !q.start_date, JSON.stringify(q));
+    const row = await db.get('SELECT breakdown FROM ships WHERE id = $1', r.data.ship.id);
+    assert.deepEqual(JSON.parse(row.breakdown), { [m.project]: 2 * HOUR, [desktop]: 2 * HOUR });
+  });
+  await test('the reviewer sees coding, art and AI time, per project, and the hours that the caps allow', async () => {
+    caps = await maker('caps');
+    caps.ht.add(caps.project, 6 * HOUR);
+    caps.ht.add(caps.project, 4 * HOUR, { category: 'designing' });
+    caps.ht.add(caps.project, 3 * HOUR, { category: 'ai coding' });
+    const r = await ship(caps, { nps: 10 });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    caps.ship = r.data.ship;
+    assert.equal(caps.ship.hours, 13);
+    assert.ok(ht.statsQueries.some((x) => x.total_seconds === 'true' && x.filter_by_category === 'ai coding'));
+    const v = await call('GET', `/api/review/ships/${caps.ship.id}`, { token: ADMIN });
+    assert.equal(v.status, 200, JSON.stringify(v.data));
+    assert.deepEqual(v.data.ship.categories, { coding: 6, designing: 4, ai: 3 });
+    assert.deepEqual(v.data.ship.categoryBreakdown, { [caps.project]: { coding: 6, designing: 4, ai: 3 } });
+    // AI coding counts a third (13 - 3 + 1 = 11 h), then art is cut to 30%: (11 - 4) / 0.7 = 10 h.
+    assert.equal(v.data.ship.suggestedHours, 10);
+    assert.equal(v.data.hours.suggested, 10);
+    assert.equal(v.data.owner.hackatimeId, caps.p.hackatimeId);
+    assert.ok(v.data.ship.ranges[caps.project].to);
+  });
+  await test('approving more than the caps allow takes a reason; less takes one too; the features are required', async () => {
+    let r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { hours: 11, features: FEATURES } });
+    assert.equal(r.status, 422);
+    assert.equal(r.data.field, 'justification');
+    assert.match(r.data.error, /more than the 10 h/);
+    r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { hours: 9, features: FEATURES } });
+    assert.equal(r.data.field, 'justification');
+    r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: {} });
+    assert.equal(r.data.field, 'features');
+    r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { features: 'fun game' } });
+    assert.equal(r.data.field, 'features');
+    r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { features: 'Procedurally generated levels and save files.', additional: 'Played all five levels.' } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.ship.approvedHours, 10);
+    assert.equal(r.data.hearts, 100);
+  });
+  await test('the YSWS record carries the evidence: projects and dates, Hackatime ID, features, deflation, the rest', async () => {
+    const rec = await eventually(async () => {
+      const g = await db.get('SELECT airtable_record_id FROM games WHERE id = $1', caps.id);
+      return g?.airtable_record_id && at.records.get(g.airtable_record_id);
+    }, 'the record');
+    const f = rec.fields;
+    const text = f['Optional - Override Hours Spent Justification'];
+    const [y, mo, d] = new Date().toISOString().slice(0, 10).split('-').map(Number);
+    assert.equal(f['Code URL'], `https://github.com/${caps.p.username}/game-${caps.id}`);
+    assert.equal(f['Optional - Override Hours Spent'], 10);
+    assert.ok(text.includes(`Hackatime projects: ${caps.project} ${mo}/${d}/${y}-${mo}/${d}/${y}.`), text);
+    assert.ok(text.includes(`Hackatime user ID: ${caps.p.hackatimeId}.`), text);
+    assert.match(text, /6 coding, 4 designing \(art and sound\), 3 AI coding/);
+    assert.match(text, /Specific technical features: Procedurally generated levels and save files\./);
+    assert.match(text, /Deflation justification: Deflated to 10 hours from 13 hours tracked\. The caps allow 10 hours/);
+    assert.ok(text.includes(`Additional justification: Played all five levels. Game page: ${BASE}/play/${caps.id}. Devlogs: 0.`), text);
+    assert.ok(!text.includes('This updates a project'));
+  });
+  await test('a re-ship counts only the time since the last approved ship, and its record says what it updates', async () => {
+    caps.ht.add(caps.project, 2 * HOUR);
+    const r = await ship(caps, { note: 'Added a boss fight.' });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal(r.data.ship.hours, 2);
+    const q = ht.statsQueries.filter((x) => x.features === 'projects').at(-1);
+    assert.ok(q.start_date, 'no start date for a re-ship');
+    const a = await call('POST', `/api/review/ships/${r.data.ship.id}/approve`, { token: ADMIN, body: { features: 'A boss fight with three phases.' } });
+    assert.equal(a.status, 200, JSON.stringify(a.data));
+    const rec = await eventually(async () => {
+      const g = await db.get('SELECT airtable_record_id FROM games WHERE id = $1', caps.id);
+      const x = at.records.get(g.airtable_record_id);
+      return x?.fields['Optional - Override Hours Spent'] === 12 ? x : null;
+    }, 'the record to update');
+    const text = rec.fields['Optional - Override Hours Spent Justification'];
+    assert.match(text, /^12h total tracked via Hackatime\. 2 updates submitted\./);
+    assert.match(text, /This updates a project that was submitted to this program before, with 10 hours approved then\. What the update consists of, from the maker: Added a boss fight\./);
+    assert.match(text, /Deflation justification: None: the approved hours are the hours that Hackatime tracked\./);
+  });
+  let banned;
+  await test('red: a ban that Hackatime reports takes the waiting ship out of the queue, with a note and a flag', async () => {
+    banned = await maker('banned');
+    banned.ht.add(banned.project, 2 * HOUR);
+    const r = await ship(banned);
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    banned.ht.trust = 'red';
+    const v = await call('GET', `/api/review/ships/${r.data.ship.id}`, { token: ADMIN });
+    assert.equal(v.data.owner.hackatimeTrust, 'red');
+    const row = await db.get('SELECT status, flag, feedback FROM ships WHERE id = $1', r.data.ship.id);
+    assert.equal(row.status, 'rejected');
+    assert.equal(row.flag, 'hackatime-banned');
+    assert.match(row.feedback, /Hackatime has banned this account/);
+    const q = await call('GET', '/api/review/queue', { token: ADMIN });
+    assert.ok(!q.data.waiting.some((s) => s.id === r.data.ship.id));
+    assert.ok(q.data.decided.some((s) => s.id === r.data.ship.id && s.flag === 'hackatime-banned'));
+    const me = await call('GET', '/api/account', { session: banned.p.session });
+    assert.equal(me.data.user.hackatimeBanned, true);
+    assert.equal(me.data.user.hackatime, true, 'a ban must not look like a disconnected Hackatime');
+    const log = await call('GET', '/api/admin/log', { token: ADMIN });
+    assert.ok(log.data.log.some((x) => x.action === 'hackatime-ban' && x.target === `ship:${r.data.ship.id}`));
+    assert.ok((await call('GET', '/api/admin/stats', { token: ADMIN })).data.shipsFlagged >= 1);
+  });
+  await test('red: no shipping and no ordering, with a plain message', async () => {
+    banned.ht.add(banned.project, 2 * HOUR);
+    const r = await ship(banned);
+    assert.equal(r.status, 403);
+    assert.equal(r.data.code, 'hackatime-banned');
+    assert.match(r.data.error, /Hackatime has banned this account/);
+    await call('POST', `/api/admin/users/${banned.p.username}/hearts`, { token: ADMIN, body: { delta: 50, note: 'Testing' } });
+    const it = (await call('POST', '/api/admin/shop/items', { token: ADMIN, body: { name: 'Banned test item', price: 5 } })).data.item;
+    const o = await call('POST', `/api/shop/items/${it.id}/order`, { session: banned.p.session });
+    assert.equal(o.status, 403);
+    assert.equal(o.data.code, 'hackatime-banned');
+    assert.equal((await call('GET', '/api/shop', { session: banned.p.session })).data.me.hackatimeBanned, true);
+  });
+  await test('red at ship time: the stats say so, and the ship is refused', async () => {
+    const m = await maker('redship');
+    m.ht.add(m.project, 2 * HOUR);
+    m.ht.trust = 'red';
+    const r = await ship(m);
+    assert.equal(r.status, 403);
+    assert.equal(r.data.code, 'hackatime-banned');
+    assert.equal((await db.get('SELECT hackatime_trust FROM users WHERE username = $1', m.p.username)).hackatime_trust, 'red');
+  });
+  await test('yellow: reviewers see it, and the ship goes ahead', async () => {
+    const m = await maker('yellow');
+    m.ht.add(m.project, 2 * HOUR);
+    m.ht.trust = 'yellow';
+    const r = await ship(m, { nps: 3 });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    const v = await call('GET', `/api/review/ships/${r.data.ship.id}`, { token: ADMIN });
+    assert.equal(v.data.owner.hackatimeTrust, 'yellow');
+    assert.equal(v.data.ship.status, 'pending');
+  });
+  await test('a token that Hackatime no longer takes (not a ban) still disconnects Hackatime', async () => {
+    const m = await maker('revoked');
+    m.ht.add(m.project, 2 * HOUR);
+    for (const [token, id] of ht.tokens) if (id === m.p.hackatimeId) ht.tokens.delete(token);
+    const r = await ship(m);
+    assert.equal(r.data.code, 'not-connected', JSON.stringify(r.data));
+    const me = await call('GET', '/api/account', { session: m.p.session });
+    assert.equal(me.data.user.hackatime, false);
+    assert.equal(me.data.user.hackatimeBanned, false);
+  });
+
+  section('Code repositories');
+  await test('a game’s repository must be on GitHub, GitLab, Codeberg or Bitbucket; links to its pages are trimmed', async () => {
+    const p = await person(uniqueName('repo'));
+    const g = await publish(p, { title: 'Repo rules' });
+    const patch = (githubUrl) => call('PATCH', `/api/games/${g.data.id}`, { session: p.session, body: { githubUrl } });
+    assert.equal((await patch('https://example.com/me/game')).status, 422);
+    assert.equal((await patch('https://github.com/me')).status, 422);
+    assert.equal((await patch('https://github.com/me/game.git/tree/main/src')).data.game.githubUrl, 'https://github.com/me/game');
+    assert.equal((await patch('https://gitlab.com/group/sub/game/-/tree/main')).data.game.githubUrl, 'https://gitlab.com/group/sub/game');
+  });
+  await test('no repository, a private or missing one, or one without a README: no ship', async () => {
+    const m = await maker('norepo', { repo: false });
+    m.ht.add(m.project, 2 * HOUR);
+    let r = await ship(m);
+    assert.equal(r.data.code, 'no-repo', JSON.stringify(r.data));
+    const url = await giveRepo(m.p, m.id);
+    const key = url.replace('https://github.com/', '').toLowerCase();
+    gh.repos.set(key, { private: true, readme: true, commits: 9 });
+    r = await ship(m);
+    assert.equal(r.data.code, 'repo-missing');
+    assert.match(r.data.error, /public/);
+    // A new link (results are kept for a while).
+    const url2 = await giveRepo(m.p, m.id, `https://github.com/${m.p.username}/no-readme`);
+    gh.repos.set(url2.replace('https://github.com/', '').toLowerCase(), { private: false, readme: false, commits: 9 });
+    r = await ship(m);
+    assert.equal(r.data.code, 'no-readme');
+    assert.ok(gh.requests.length && gh.requests.every((q) => q.agent), 'GitHub needs a User-Agent');
+  });
+  await test('the reviewer sees the Code URL with its commits, flagged when they are few for the hours', async () => {
+    const m = await maker('commits', { repo: false });
+    const url = await giveRepo(m.p, m.id, `https://github.com/${m.p.username}/two-commits`);
+    gh.repos.set(url.replace('https://github.com/', '').toLowerCase(), { private: false, readme: true, commits: 2 });
+    m.ht.add(m.project, 3 * HOUR);
+    const r = await ship(m);
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    const v = await call('GET', `/api/review/ships/${r.data.ship.id}`, { token: ADMIN });
+    assert.equal(v.data.code.url, url);
+    assert.equal(v.data.code.commits, 2);
+    assert.equal(v.data.code.fewCommits, true);
+    assert.equal(v.data.code.readme, true);
+  });
+  await test('when GitHub doesn’t answer, the ship goes ahead and the reviewer sees that it wasn’t checked', async () => {
+    const m = await maker('ghdown', { repo: false });
+    await giveRepo(m.p, m.id, `https://github.com/${m.p.username}/while-down`);
+    m.ht.add(m.project, 2 * HOUR);
+    gh.down = true;
+    try {
+      const r = await ship(m, { nps: 9 });
+      assert.equal(r.status, 201, JSON.stringify(r.data));
+      const v = await call('GET', `/api/review/ships/${r.data.ship.id}`, { token: ADMIN });
+      assert.equal(v.data.code.checked, false);
+      assert.equal(v.data.code.commits, null);
+    } finally {
+      gh.down = false;
+    }
+  });
+  await test('another host is taken as it is, for the reviewer to open', async () => {
+    const m = await maker('codeberg', { repo: false });
+    await giveRepo(m.p, m.id, `https://codeberg.org/${m.p.username}/game`);
+    m.ht.add(m.project, 2 * HOUR);
+    const r = await ship(m);
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    const v = await call('GET', `/api/review/ships/${r.data.ship.id}`, { token: ADMIN });
+    assert.equal(v.data.code.host, 'codeberg.org');
+    assert.equal(v.data.code.checked, false);
+  });
+
+  section('The shop: SKUs, the CSV for Theseus, pricing');
+  await test('items have a SKU, and orders keep it', async () => {
+    const it = (await call('POST', '/api/admin/shop/items', { token: ADMIN, body: { name: 'Sticker sheet', price: 4, sku: 'CUPID-STK-01' } })).data.item;
+    assert.equal(it.sku, 'CUPID-STK-01');
+    const p = await signUp(uniqueName('csv'), { overrides: { addresses: [{ first_name: 'Csv', last_name: 'Tester', line_1: '=HYPERLINK("x")', line_2: 'Flat "B", 2nd floor', city: 'Shelburne', state: 'VT', postal_code: '05482', country: 'US', primary: true }] } });
+    await call('POST', `/api/admin/users/${p.username}/hearts`, { token: ADMIN, body: { delta: 10, note: 'Testing' } });
+    const o = await call('POST', `/api/shop/items/${it.id}/order`, { session: p.session });
+    assert.equal(o.status, 201, JSON.stringify(o.data));
+    assert.equal(o.data.order.sku, 'CUPID-STK-01');
+    assert.equal(o.data.order.quantity, 1);
+  });
+  await test('admins download the pending orders as CSV, with addresses, and the export goes in the log', async () => {
+    const r = await call('GET', '/api/admin/orders.csv', { token: ADMIN });
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('content-type'), /^text\/csv/);
+    assert.match(r.headers.get('content-disposition'), /attachment; filename="cupid-orders-\d{4}-\d{2}-\d{2}\.csv"/);
+    const lines = r.text().trim().split('\r\n');
+    assert.equal(lines[0], 'Order ID,Name,Email,Address Line 1,Address Line 2,City,State/Province,Postal Code,Country,Item,SKU,Quantity');
+    const row = lines.find((l) => l.includes('CUPID-STK-01'));
+    assert.ok(row, r.text());
+    assert.ok(row.includes(`"'=HYPERLINK(""x"")"`), row);
+    assert.ok(row.includes('"Flat ""B"", 2nd floor",Shelburne,VT,05482,US,Sticker sheet,CUPID-STK-01,1'), row);
+    assert.ok(row.includes('Csv Tester'));
+    const log = await call('GET', '/api/admin/log', { token: ADMIN });
+    assert.ok(log.data.log.some((x) => x.action === 'export-orders'));
+    const rev = await signUp(uniqueName('csvrev'));
+    await call('POST', `/api/admin/users/${rev.username}/role`, { token: ADMIN, body: { role: 'reviewer' } });
+    assert.equal((await call('GET', '/api/admin/orders.csv', { session: rev.session })).status, 403);
+    assert.equal((await call('GET', '/api/admin/orders.csv')).status, 401);
+  });
+  await test('the admin shop gives pricing guidance from HEARTS_PER_HOUR', async () => {
+    const r = await call('GET', '/api/admin/shop', { token: ADMIN });
+    assert.deepEqual(r.data.pricing, { dollarsPerHour: 5, heartsPerHour: 10, heartsPerDollar: 2 });
+  });
+
+  section('NPS');
+  await test('the ship form’s 0 to 10 question is checked, kept, and summed up for admins', async () => {
+    const m = await maker('nps');
+    m.ht.add(m.project, 2 * HOUR);
+    assert.equal((await ship(m, { nps: 11 })).data.field, 'nps');
+    assert.equal((await ship(m, { nps: 'lots' })).data.field, 'nps');
+    const r = await ship(m, { nps: 6 });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal((await db.get('SELECT nps FROM ships WHERE id = $1', r.data.ship.id)).nps, 6);
+    const n = await db.get('SELECT COUNT(*) AS a, COUNT(*) FILTER (WHERE nps >= 9) AS p, COUNT(*) FILTER (WHERE nps <= 6) AS d FROM ships WHERE nps IS NOT NULL');
+    assert.equal(n.a, 4); // 10, 3 and 9 above, and this 6
+    const s = (await call('GET', '/api/admin/stats', { token: ADMIN })).data;
+    assert.deepEqual(s.nps, { score: 0, answers: 4, promoters: 2, detractors: 2 });
+  });
+}
+
+/** With SPONSOR_NAME and SPONSOR_URL (part 2): the landing page names them above the title. */
+async function sponsorChecks() {
+  section('The sponsor');
+  await test('the landing page says who runs the program, above the title, linked and escaped', async () => {
+    const html = (await call('GET', '/')).text();
+    const line = '<p class="hero-sponsor">Run by <a href="https://hackclub.com/team/" rel="noopener">Orpheus &lt;HQ&gt;</a> at <a href="https://hackclub.com/" rel="noopener">Hack Club</a></p>';
+    assert.ok(html.includes(line), html.slice(html.indexOf('hero-text'), html.indexOf('hero-text') + 400));
+    assert.ok(html.indexOf('hero-sponsor') < html.indexOf('id="hero-title"'));
+    assert.deepEqual((await call('GET', '/api/config')).data.sponsor, { name: 'Orpheus <HQ>', url: 'https://hackclub.com/team/' });
+    assert.ok(!serverLog.slice(partTwoLog).some((l) => l.includes('SPONSOR_NAME is not set')));
   });
 }
 

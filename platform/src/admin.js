@@ -46,7 +46,11 @@ export async function adminStats(ctx) {
     (SELECT COUNT(*) FROM sync_queue WHERE status = 'waiting') AS sync_waiting,
     (SELECT COUNT(*) FROM sync_queue WHERE status = 'failed') AS sync_failed,
     (SELECT COUNT(*) FROM files) AS files,
-    (SELECT COALESCE(SUM(size), 0) FROM files) AS file_bytes`);
+    (SELECT COALESCE(SUM(size), 0) FROM files) AS file_bytes,
+    (SELECT COUNT(*) FROM ships WHERE flag IS NOT NULL) AS ships_flagged,
+    (SELECT COUNT(*) FROM ships WHERE nps IS NOT NULL) AS nps_answers,
+    (SELECT COUNT(*) FROM ships WHERE nps >= 9) AS nps_promoters,
+    (SELECT COUNT(*) FROM ships WHERE nps <= 6) AS nps_detractors`);
   return json({
     users: n.users,
     verified: n.verified,
@@ -63,6 +67,15 @@ export async function adminStats(ctx) {
     syncFailed: n.sync_failed,
     airtable: Boolean(ctx.config.airtable),
     files: { count: n.files, bytes: n.file_bytes, storage: storageBackend() },
+    shipsFlagged: n.ships_flagged,
+    // "How likely are you to recommend Cupid to a friend?" from the ship form:
+    // the share of 9s and 10s minus the share of 0 to 6, in percent.
+    nps: {
+      score: n.nps_answers ? Math.round(((n.nps_promoters - n.nps_detractors) / n.nps_answers) * 100) : null,
+      answers: n.nps_answers,
+      promoters: n.nps_promoters,
+      detractors: n.nps_detractors,
+    },
   });
 }
 
@@ -138,6 +151,7 @@ function userRow(u) {
     verification: verificationOf(u),
     slackId: u.slack_id,
     hackatime: Boolean(u.hackatime_id),
+    hackatimeTrust: u.hackatime_trust || null,
     hearts: u.hearts,
     createdAt: u.created_at,
   };
@@ -171,12 +185,12 @@ export async function adminUser(ctx, username) {
   const full = await db.get(`${WITH_HEARTS} WHERE u.id = $1`, user.id);
   const games = await db.all(`SELECT g.*, $1::text AS owner_username, $2::text AS owner_name, $3::text AS owner_status FROM games g
     WHERE owner_id = $4 ORDER BY created_at DESC`, user.username, user.display_name, user.status, user.id);
-  const ships = await db.all('SELECT id, game_id, title, status, new_seconds, approved_seconds, hearts, created_at FROM ships WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50', user.id);
+  const ships = await db.all('SELECT id, game_id, title, status, new_seconds, approved_seconds, hearts, flag, created_at FROM ships WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50', user.id);
   return json({
     user: { ...userRow(full), sessions: (await db.get('SELECT COUNT(*) AS n FROM sessions WHERE user_id = $1', user.id)).n },
     games: games.map((g) => ({ ...publicGame(g, ctx.origin), status: g.status, hiddenBy: g.hidden_by })),
     ships: ships
-      .map((s) => ({ id: s.id, gameId: s.game_id, gameTitle: s.title, status: s.status, hours: Math.round((s.new_seconds / 3600) * 10) / 10, approvedHours: s.approved_seconds != null ? Math.round((s.approved_seconds / 3600) * 10) / 10 : null, hearts: s.hearts, createdAt: s.created_at })),
+      .map((s) => ({ id: s.id, gameId: s.game_id, gameTitle: s.title, status: s.status, hours: Math.round((s.new_seconds / 3600) * 10) / 10, approvedHours: s.approved_seconds != null ? Math.round((s.approved_seconds / 3600) * 10) / 10 : null, hearts: s.hearts, flag: s.flag || null, createdAt: s.created_at })),
   });
 }
 

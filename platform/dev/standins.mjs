@@ -1,9 +1,10 @@
 // Stand-ins for the services the site talks to, for tests and for trying
 // the site on your own computer (dev/run.mjs): Hack Club Auth (OAuth, OIDC
 // userinfo and /api/v1/me, as https://auth.hackclub.com/docs describes
-// them), Hackatime (OAuth and the /api/v1/authenticated endpoints the site
-// uses, from its OpenAPI) and Airtable (records in a table, refusing
-// fields the YSWS template doesn't have, as Airtable does).
+// them), Hackatime (OAuth, the /api/v1/authenticated endpoints and the
+// stats the site uses, from its OpenAPI), GitHub (what the site reads about
+// a repository) and Airtable (records in a table, refusing fields the YSWS
+// template doesn't have, as Airtable does).
 //
 // Nothing here is used by the site itself in production.
 
@@ -173,10 +174,30 @@ ${Object.entries(DEV_PEOPLE).map(([k, v]) => `<a class="p" href="${link(k)}">${v
 // ---------------------------------------------------------------------------
 // Hackatime
 
+const TRUST_VALUES = { blue: 0, red: 1, green: 2, yellow: 0 };
+
 /**
- * Hackatime. users: Hackatime user id -> {apiKey, projects: {name: seconds}}.
+ * Hackatime. users: Hackatime user id -> a user, with:
+ *   entries   time as Hackatime would have it from heartbeats:
+ *             {project, seconds, category, at, shared}. Entries with the same
+ *             shared key were tracked at the same moment in two projects, so
+ *             a total over both counts them once (as Hackatime does).
+ *   add(project, seconds, {category, at, shared})  adds time
+ *   projects  {name: seconds}: reading gives a project's coding time in
+ *             all; setting it adds (or takes away) coding time now
+ *   trust     'blue' | 'green' | 'yellow' | 'red' (red: banned)
  * fake.next is the user id the next OAuth signs in as. In dev (autoHours),
  * a project nobody set gets a few hours, so shipping works out of the box.
+ *
+ * The site reads GET /api/v1/users/my/stats (features=projects,
+ * filter_by_project, filter_by_category with total_seconds=true,
+ * start_date, end_date) and /api/v1/users/my/projects/details, as
+ * Hackatime's OpenAPI spec describes them; Hackatime's own stats don't
+ * break time down by category. A banned account gets 401
+ * {"error": "Unauthorized"} from /api/v1/authenticated/; a token that
+ * doesn't work gets an empty 401 there, and 404 "User not found" from
+ * /users/my/. (Real Hackatime shows other apps blue for yellow; the
+ * stand-in sends what it's given.)
  */
 export function fakeHackatime({ clientId, clientSecret, interactive = false, autoHours = false } = {}) {
   let nextId = 1000;
@@ -187,20 +208,56 @@ export function fakeHackatime({ clientId, clientSecret, interactive = false, aut
     tokens: new Map(), // access -> user id
     revoked: [],
     projectCalls: 0,
+    statsQueries: [],
     failing: false,
     url: null,
     server: null,
     user(id) {
-      if (!this.users.has(id)) this.users.set(id, { id, apiKey: `ht_${randomBytes(8).toString('hex')}`, projects: {}, trust: 'blue' });
+      if (!this.users.has(id)) {
+        const u = { id, apiKey: `ht_${randomBytes(8).toString('hex')}`, trust: 'blue', entries: [] };
+        u.add = (project, seconds, { category = 'coding', at = Date.now(), shared = null } = {}) => {
+          u.entries.push({ project, seconds: Math.round(seconds), category, at, shared });
+        };
+        const coding = (name) => u.entries.filter((e) => e.project === name && e.category === 'coding').reduce((n, e) => n + e.seconds, 0);
+        u.projects = new Proxy({}, {
+          get: (_, name) => (typeof name === 'string' ? coding(name) : undefined),
+          set: (_, name, value) => {
+            u.add(name, Number(value) - coding(name));
+            return true;
+          },
+          has: (_, name) => u.entries.some((e) => e.project === name),
+          ownKeys: () => [...new Set(u.entries.map((e) => e.project))],
+          getOwnPropertyDescriptor: (_, name) => (u.entries.some((e) => e.project === name) ? { enumerable: true, configurable: true, value: coding(name) } : undefined),
+        });
+        this.users.set(id, u);
+      }
       return this.users.get(id);
     },
-    seconds(u, name) {
-      if (!(name in u.projects) && autoHours) {
-        let hash = 0;
-        for (const c of name) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
-        u.projects[name] = Math.round((1.5 + (hash % 50) / 10) * 3600);
+    /** Makes sure a project has time in dev (autoHours): a few hours, some of them art. */
+    touch(u, name) {
+      if (!autoHours || u.entries.some((e) => e.project === name)) return;
+      let hash = 0;
+      for (const c of name) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
+      const total = Math.round((1.5 + (hash % 50) / 10) * 3600);
+      const at = Date.now() - 3 * 86400_000;
+      u.add(name, total * 0.85, { at });
+      u.add(name, total * 0.15, { category: 'designing', at });
+    },
+    /** Time in a window: {total, projects: {name: seconds}, first, last}, with shared moments counted once in the total. */
+    time(u, { projects = null, category = null, start = -Infinity, end = Infinity } = {}) {
+      const per = {};
+      const seen = new Set();
+      let total = 0;
+      for (const e of u.entries) {
+        // end counts to the millisecond: time added just before a request is in it.
+        if ((projects && !projects.includes(e.project)) || (category && e.category !== category) || e.at < start || e.at > end) continue;
+        per[e.project] = (per[e.project] || 0) + e.seconds;
+        if (e.shared && seen.has(e.shared)) continue;
+        if (e.shared) seen.add(e.shared);
+        total += e.seconds;
       }
-      return u.projects[name] ?? 0;
+      for (const k of Object.keys(per)) per[k] = Math.max(0, per[k]);
+      return { total: Math.max(0, total), projects: per };
     },
     async start(port = 0) {
       this.server = createServer(async (req, res) => {
@@ -211,10 +268,10 @@ export function fakeHackatime({ clientId, clientSecret, interactive = false, aut
             const p = Object.fromEntries(url.searchParams);
             if (p.client_id !== clientId || p.response_type !== 'code' || p.code_challenge_method !== 'S256') return send(400, { error: 'invalid_request' });
             if (interactive && !p.ok) {
-              return page(res, `<span class="tag">STAND-IN</span><h1>Connect Hackatime</h1><p>A pretend Hackatime for trying Cupid locally. Projects get a few hours each by themselves; add more at <code>/dev/add?user=&lt;id&gt;&amp;project=&lt;name&gt;&amp;hours=2</code>.</p><a class="p" href="/oauth/authorize?${new URLSearchParams({ ...p, ok: '1' })}">Allow</a>`);
+              return page(res, `<span class="tag">STAND-IN</span><h1>Connect Hackatime</h1><p>A pretend Hackatime for trying Cupid locally. Projects get a few hours each by themselves; add more at <code>/dev/add?user=&lt;id&gt;&amp;project=&lt;name&gt;&amp;hours=2&amp;category=coding</code> (or designing, or ai coding).</p><a class="p" href="/oauth/authorize?${new URLSearchParams({ ...p, ok: '1' })}">Allow</a>`);
             }
             const code = randomBytes(12).toString('hex');
-            this.codes.set(code, { user: this.next ?? `u${nextId++}`, challenge: p.code_challenge, redirect: p.redirect_uri });
+            this.codes.set(code, { user: this.next ?? `${nextId++}`, challenge: p.code_challenge, redirect: p.redirect_uri });
             return send(302, null, { Location: `${p.redirect_uri}?code=${code}&state=${encodeURIComponent(p.state)}` });
           }
           if (url.pathname === '/oauth/token' && req.method === 'POST') {
@@ -240,31 +297,133 @@ export function fakeHackatime({ clientId, clientSecret, interactive = false, aut
           if (url.pathname === '/dev/add') {
             const u = this.user(url.searchParams.get('user'));
             const name = url.searchParams.get('project');
-            u.projects[name] = this.seconds(u, name) + Math.round(Number(url.searchParams.get('hours') || 1) * 3600);
-            return send(200, { user: u.id, project: name, seconds: u.projects[name] });
+            this.touch(u, name);
+            u.add(name, Number(url.searchParams.get('hours') || 1) * 3600, { category: url.searchParams.get('category') || 'coding' });
+            return send(200, { user: u.id, project: name, seconds: this.time(u, { projects: [name] }).total });
           }
           if (this.failing) return send(500, { error: 'Internal Server Error' });
           const id = this.tokens.get(String(req.headers.authorization || '').replace(/^Bearer /, ''));
-          if (url.pathname.startsWith('/api/v1/authenticated/') && !id) return send(401, { error: 'Unauthorized' });
-          const u = this.user(id);
+          const u = id ? this.user(id) : null;
+          if (url.pathname.startsWith('/api/v1/authenticated/')) {
+            if (!u) {
+              res.writeHead(401);
+              return res.end();
+            }
+            if (u.trust === 'red') return send(401, { error: 'Unauthorized' });
+          }
+          if (url.pathname.startsWith('/api/v1/users/my/') && !u) return send(404, { error: 'User not found' });
+          const wanted = (url.searchParams.get('filter_by_project') || url.searchParams.get('projects') || '').split(',').filter(Boolean);
+          for (const name of wanted) this.touch(u, name);
           if (url.pathname === '/api/v1/authenticated/me') {
-            return send(200, { id: u.id, emails: ['someone@example.test'], slack_id: 'U0SECRET', github_username: 'someone', trust_factor: { trust_level: u.trust, trust_value: 0 } });
+            return send(200, { id: Number(u.id) || u.id, emails: ['someone@example.test'], slack_id: 'U0SECRET', github_username: 'someone', trust_factor: { trust_level: u.trust, trust_value: TRUST_VALUES[u.trust] ?? 0 } });
           }
           if (url.pathname === '/api/v1/authenticated/api_keys') return send(200, { token: u.apiKey });
           if (url.pathname === '/api/v1/authenticated/projects') {
             this.projectCalls++;
             this.lastProjectsQuery = Object.fromEntries(url.searchParams);
-            const wanted = (url.searchParams.get('projects') || '').split(',').filter(Boolean);
-            for (const name of wanted) this.seconds(u, name);
-            const projects = Object.keys(u.projects)
+            const all = this.time(u).projects;
+            const projects = Object.keys(all)
               .filter((name) => !wanted.length || wanted.includes(name))
-              .map((name) => ({ name, total_seconds: u.projects[name], most_recent_heartbeat: new Date().toISOString(), languages: ['Lua'], archived: false }));
+              .map((name) => ({ name, total_seconds: all[name], most_recent_heartbeat: new Date().toISOString(), languages: ['Lua'], archived: false }));
+            return send(200, { projects });
+          }
+          if (url.pathname === '/api/v1/users/my/stats') {
+            const q = Object.fromEntries(url.searchParams);
+            this.statsQueries.push(q);
+            const when = (name, fallback) => {
+              if (!q[name]) return fallback;
+              const t = Date.parse(q[name]);
+              return Number.isNaN(t) ? null : t;
+            };
+            const start = when('start_date', -Infinity);
+            const end = when('end_date', Infinity);
+            if (start === null || end === null) return send(422, { error: 'Invalid date' });
+            const projects = wanted.length ? wanted : null;
+            if (q.total_seconds === 'true') {
+              return send(200, { total_seconds: this.time(u, { projects, category: q.filter_by_category || null, start, end }).total });
+            }
+            // The summary ignores filter_by_category, as Hackatime's does.
+            const t = this.time(u, { projects, start, end });
+            const data = { total_seconds: t.total, daily_average: 0, streak: 1 };
+            if ((q.features || 'languages').split(',').includes('projects')) {
+              data.projects = Object.entries(t.projects).filter(([, s]) => s > 0)
+                .map(([name, s]) => ({ name, total_seconds: s, percent: t.total ? Math.round((s / t.total) * 10000) / 100 : 0 }))
+                .sort((a, b) => b.total_seconds - a.total_seconds);
+              if (projects) data.unique_total_seconds = t.total;
+            }
+            return send(200, { data, trust_factor: { trust_level: u.trust, trust_value: TRUST_VALUES[u.trust] ?? 0 } });
+          }
+          if (url.pathname === '/api/v1/users/my/projects/details') {
+            const names = wanted.length ? wanted : [...new Set(u.entries.map((e) => e.project))];
+            const projects = names.map((name) => {
+              const mine = u.entries.filter((e) => e.project === name);
+              const times = mine.map((e) => e.at);
+              return {
+                name, total_seconds: this.time(u, { projects: [name] }).total, languages: ['Lua'], repo_url: null, total_heartbeats: mine.length,
+                first_heartbeat: times.length ? new Date(Math.min(...times)).toISOString() : null,
+                last_heartbeat: times.length ? new Date(Math.max(...times)).toISOString() : null,
+                most_recent_heartbeat: times.length ? new Date(Math.max(...times)).toISOString() : null, archived: false,
+              };
+            }).filter((p) => p.total_heartbeats);
             return send(200, { projects });
           }
           return send(404, { error: 'not found' });
         } catch (e) {
           return send(500, { error: e.message });
         }
+      });
+      this.url = await listen(this.server, port);
+      return this;
+    },
+  };
+  return fake;
+}
+
+// ---------------------------------------------------------------------------
+// GitHub
+
+/**
+ * GitHub's REST API, the parts the site reads about a repository: the
+ * repository (404 when it's missing or private, without a token), its
+ * README, and its commits (one a page, so the Link header's last page is
+ * the count; 409 for an empty repository). repos maps "owner/name" (lower
+ * case) to {private, readme, commits}; any other repository is public, with
+ * a README and defaultCommits commits, unless strict is set.
+ */
+export function fakeGitHub({ defaultCommits = 12 } = {}) {
+  const fake = {
+    repos: new Map(),
+    requests: [],
+    strict: false,
+    down: false,
+    url: null,
+    server: null,
+    repo(full) {
+      const key = full.toLowerCase();
+      if (this.repos.has(key)) return this.repos.get(key);
+      return this.strict ? null : { private: false, readme: true, commits: defaultCommits };
+    },
+    async start(port = 0) {
+      this.server = createServer((req, res) => {
+        const url = new URL(req.url, 'http://x');
+        const send = sender(res);
+        this.requests.push({ path: url.pathname, auth: req.headers.authorization || null, agent: req.headers['user-agent'] || null });
+        if (!req.headers['user-agent']) return send(403, { message: 'Request forbidden by administrative rules. Please make sure your request has a User-Agent header.' });
+        if (this.down) return send(503, { message: 'Service unavailable' });
+        const m = /^\/repos\/([^/]+)\/([^/]+)(\/readme|\/commits)?$/.exec(url.pathname);
+        if (!m) return send(404, { message: 'Not Found' });
+        const full = `${decodeURIComponent(m[1])}/${decodeURIComponent(m[2])}`;
+        const repo = this.repo(full);
+        if (!repo || repo.private) return send(404, { message: 'Not Found' });
+        if (!m[3]) return send(200, { full_name: full, private: false, html_url: `https://github.com/${full}`, default_branch: 'main' });
+        if (m[3] === '/readme') return repo.readme ? send(200, { name: 'README.md', path: 'README.md' }) : send(404, { message: 'Not Found' });
+        if (!repo.commits) return send(409, { message: 'Git Repository is empty.' });
+        const headers = {};
+        if (repo.commits > 1) {
+          const base = `${this.url}${url.pathname}?per_page=1`;
+          headers.Link = `<${base}&page=2>; rel="next", <${base}&page=${repo.commits}>; rel="last"`;
+        }
+        return send(200, [{ sha: randomBytes(20).toString('hex') }], headers);
       });
       this.url = await listen(this.server, port);
       return this;

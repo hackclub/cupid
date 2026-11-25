@@ -202,6 +202,14 @@ export function cleanLine(field, value, max, { required = true, label = field, w
 }
 
 /** A GitHub (or other https) repository link, or null for none. */
+// Where a game's code can be: the YSWS database takes public repositories on these.
+const REPO_HOSTS = ['github.com', 'gitlab.com', 'codeberg.org', 'bitbucket.org'];
+
+/**
+ * A link to a public code repository on GitHub, GitLab, Codeberg or
+ * Bitbucket (https://github.com/you/your-game), or null for none. A link to
+ * a folder or file in it becomes the link to the repository.
+ */
 export function cleanRepoUrl(value) {
   if (value == null || value === '') return null;
   if (typeof value !== 'string') throw invalid('githubUrl', 'The repository link must be text.');
@@ -214,8 +222,17 @@ export function cleanRepoUrl(value) {
   if (url.protocol !== 'https:' || url.username || url.password || url.href.length > 300) {
     throw invalid('githubUrl', 'Use an https:// link to the repository, like https://github.com/you/your-game.');
   }
-  url.hash = '';
-  return url.href.replace(/\/+$/, '');
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  if (!REPO_HOSTS.includes(host)) {
+    throw invalid('githubUrl', 'Put the code on GitHub, GitLab, Codeberg or Bitbucket, and use the link to the repository.');
+  }
+  let parts = url.pathname.split('/').filter(Boolean);
+  // GitLab keeps a repository's pages after "/-/"; the others after the owner and name.
+  const dash = parts.indexOf('-');
+  parts = host === 'gitlab.com' ? (dash >= 0 ? parts.slice(0, dash) : parts) : parts.slice(0, 2);
+  if (parts.length < 2) throw invalid('githubUrl', 'Use the link to the repository itself, like https://github.com/you/your-game.');
+  parts[parts.length - 1] = parts[parts.length - 1].replace(/\.git$/i, '');
+  return `https://${host}/${parts.join('/')}`;
 }
 
 /** An https link to an image (shop items), or null. */

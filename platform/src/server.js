@@ -44,7 +44,7 @@ import { listGameDevlogs, listDevlogs, postDevlog, deleteDevlog, getDevlogImage 
 import { shipGame, listGameShips, getShipFile, reviewQueue, reviewShip, claimShip, releaseShip, approveShip, rejectShip } from './ships.js';
 import {
   listShop, getItemImage, orderItem, adminShop, adminCreateItem, adminUpdateItem, adminItemImage, adminDeleteItem,
-  adminOrders, adminOrder, adminFulfilOrder, adminRejectOrder,
+  adminOrders, adminOrdersCsv, adminOrder, adminFulfilOrder, adminRejectOrder,
 } from './shop.js';
 import {
   signOut, me, updateAccount, deleteAccount, listSessions, revokeSession, revokeOtherSessions, myGames, claimGames,
@@ -147,6 +147,7 @@ const API = [
   ['PUT', new RegExp(`^/api/admin/shop/items/${NUM}/image$`), adminItemImage],
   ['DELETE', new RegExp(`^/api/admin/shop/items/${NUM}$`), adminDeleteItem],
   ['GET', /^\/api\/admin\/orders$/, adminOrders],
+  ['GET', /^\/api\/admin\/orders\.csv$/, adminOrdersCsv],
   ['GET', new RegExp(`^/api/admin/orders/${NUM}$`), adminOrder],
   ['POST', new RegExp(`^/api/admin/orders/${NUM}/fulfil$`), adminFulfilOrder],
   ['POST', new RegExp(`^/api/admin/orders/${NUM}/reject$`), adminRejectOrder],
@@ -254,6 +255,19 @@ async function partial(ctx, name) {
 }
 
 /**
+ * "Run by <name> at Hack Club" for the landing page (SPONSOR_NAME and
+ * SPONSOR_URL): Hack Club's YSWS website rules ask for the HQ member who
+ * runs the program, where people see it without scrolling. Nothing when
+ * it isn't set.
+ */
+function sponsorLine(config) {
+  const s = config.sponsor;
+  if (!s) return '';
+  const name = s.url ? `<a href="${escapeAttr(s.url)}" rel="noopener">${escapeText(s.name)}</a>` : `<b>${escapeText(s.name)}</b>`;
+  return `<p class="hero-sponsor">Run by ${name} at <a href="https://hackclub.com/" rel="noopener">Hack Club</a></p>`;
+}
+
+/**
  * One of the site's pages, with the shared header and footer
  * (public/partials/), the editor's URL and the program's name filled in,
  * and on a game's page its title and description, for link previews.
@@ -268,7 +282,8 @@ async function page(ctx, name, { status = 200, meta = null } = {}) {
     .replace('<!--#header-->', () => header)
     .replace('<!--#footer-->', () => footer)
     .replace(/<meta name="cupid-editor-url" content="[^"]*">/, () => `<meta name="cupid-editor-url" content="${escapeAttr(ctx.config.editorUrl)}">`)
-    .replace(/<meta name="cupid-player-origin" content="[^"]*">/, () => `<meta name="cupid-player-origin" content="${escapeAttr(ctx.config.playerOrigin || '')}">`);
+    .replace(/<meta name="cupid-player-origin" content="[^"]*">/, () => `<meta name="cupid-player-origin" content="${escapeAttr(ctx.config.playerOrigin || '')}">`)
+    .replace('<!--#sponsor-->', () => sponsorLine(ctx.config));
   if (meta) {
     html = html
       .replace(/<title>[^<]*<\/title>/, () => `<title>${escapeText(meta.title)} · ${escapeText(ctx.config.programName)}</title>`)
@@ -495,6 +510,9 @@ export async function openSite(config) {
   await openDb(config.databaseUrl);
   await ensureSecret(config);
   await initStorage(config);
+  if (!config.sponsor) {
+    console.log('Warning: SPONSOR_NAME is not set. Hack Club\'s YSWS website rules ask for the name of the HQ member who runs the program on the landing page: set it before launch.');
+  }
   startSyncWorker(config);
   startStorageWorker(config);
   const server = createServer(createApp(config));

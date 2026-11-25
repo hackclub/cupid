@@ -23,7 +23,7 @@ moderation, limits and security headers.
 | `/` | What Cupid is, the deal, how it works, who can join, new games, and common questions |
 | `/games` | The gallery: new, popular and shipped games, and search |
 | `/play/<id>` | A game, with Play, Remix, Source and Report buttons, and its devlogs and ships. Its owner also sees **Ship it**, a form for posting devlogs, and the game's settings |
-| `/play/<id>/source` | The game's files, which anyone can read (this page is the YSWS "Code URL" when the game has no repository) |
+| `/play/<id>/source` | The game's files, which anyone can read (the YSWS "Code URL" is the game's repository, not this page) |
 | `/u/<username>` | Someone's games and numbers |
 | `/devlogs` | Everyone's devlogs |
 | `/shop` | Things that people can get with hearts |
@@ -66,41 +66,77 @@ To try running the player on its own host (described below), add
 | `REVIEW_CLAIM_MINUTES` | 20 | How many minutes a ship stays reserved for a reviewer after they open it |
 | `HOURS_SINCE` | none | If set, only time from this day on counts (Hackatime's `start`) |
 | `REQUIRE_YSWS_ELIGIBLE` | on | People must be verified with Hack Club and eligible for YSWS to ship and order |
+| `SPONSOR_NAME`, `SPONSOR_URL` | none | The Hack Club HQ member who runs the program, and an optional link. Hack Club's YSWS website rules ask for this name on the landing page, so set it before launch; the log warns while it's empty |
+| `GITHUB_TOKEN` | none | Optional. GitHub allows 60 requests an hour without it, from one address, for checking repositories |
 
 - **Who can ship and order:** people who are signed in, verified with Hack
   Club, and eligible for YSWS (`verification_status` is `verified` and
   `ysws_eligible` is true). When someone ships, the site first fetches their
   status from Hack Club again, so someone who was just verified doesn't have
-  to wait until they next sign in.
+  to wait until they next sign in. Nobody whom Hackatime has banned can ship
+  or order.
 - **A ship** is a copy of the game as it is at that moment. It's kept as a
   file so that reviewers play exactly the version that was shipped. To ship,
   the game must be public and have a thumbnail and a description. The owner
   must have Hackatime connected, and the game must have at least one linked
   Hackatime project and at least `SHIP_MIN_HOURS` of new time. No other ship
   of the game can be waiting for review.
-- **New time** is the time that Hackatime tracked for the game's projects,
-  minus the total at the game's last approved ship (`games.shipped_seconds`).
-  A rejected ship doesn't change that starting point. An approved ship moves
-  it to the total at the time of that ship, whatever hours the reviewer
-  approved, so time that a reviewer didn't count can't be shipped again.
+- **The code** must be in a public repository on GitHub, GitLab, Codeberg or
+  Bitbucket, with a README and a history of commits; the YSWS database
+  needs one. The owner adds the link in the game's settings. For GitHub, the
+  site checks that the repository is public and has a README before a ship
+  goes through, and shows reviewers its number of commits. The source page
+  on this site is still there, but it isn't the code link.
+- **New time** is the time that Hackatime tracked for the game's projects
+  since the game's last approved ship was shipped (or since `HOURS_SINCE`).
+  A rejected ship doesn't change that starting point. The site asks
+  Hackatime for the total of the projects together (`data.total_seconds` of
+  `/api/v1/users/my/stats`), and never adds projects up itself, since time
+  tracked in two projects at once would count twice.
+- **The caps:** time that Hackatime files as AI coding counts at most a
+  third, and art and sound time (Hackatime's "designing", which the editor
+  sends for its sprite, sound and music tools) is at most 30% of the
+  approved hours. Reviewers start from the hours with the caps applied.
+- **What can't be shipped:** work for school, work that Hack Club paid for, a
+  project made at a hackathon that Hack Club didn't run (only the time after
+  it ended counts), code built with blocks such as Scratch, and work already
+  shipped to another program.
 - **Projects:** when the editor publishes a game, it sends the name of its
   Hackatime project (the `project` that its heartbeats use), and the game
   counts that project's time. The owner can link more projects, for example
   for time tracked in a desktop editor. Each project counts for only one game.
-- **Review:** reviewers see the game running, its devlogs, the time for each
-  project (both when it was shipped and now), the maker's verification
-  status, the trust level that Hackatime gives the maker, and earlier ships.
-  To **approve** a ship, a reviewer enters the hours, an optional bonus and
-  feedback. The hours start at the tracked new time, and any other number
-  needs a justification. To mark a ship as **Needs changes**, the reviewer
-  must write feedback. Nobody can review their own ship.
+- **Review:** reviewers see the game running, its code link with its
+  number of commits, its devlogs, the time for each project and for coding,
+  art and sound, and AI coding (when it was shipped and now), the maker's
+  verification status, the trust level that Hackatime gives the maker, the
+  maker's Hackatime ID with a link to Telescreen, earlier ships, and a
+  reminder to check the Unified YSWS database for the same project. To
+  **approve** a ship, a reviewer enters the hours, an optional bonus, the
+  game's specific technical features, an optional additional justification
+  (the last three go to the YSWS database only), and feedback for the maker.
+  The hours start at what the caps allow; fewer hours need a deflation
+  justification, and more hours need a reason. To mark a ship as **Needs
+  changes**, the reviewer must write feedback. Nobody can review their own
+  ship.
+- **Hackatime's trust level** is kept on the account each time Hackatime
+  answers. When Hackatime bans an account, its waiting ships leave the queue
+  with a note for the maker and a flag for admins, and it can't ship or
+  order; the account page and the shop say so.
 - **Hearts** are kept in a ledger. Every change is a row (`ship`, `bonus`,
   `order`, `refund` or `adjust`), and a person's balance is the sum of their
   rows.
 - **The shop:** when someone orders an item, the site takes the hearts at
   once and fetches their shipping address from Hack Club. An admin then sends
   the order (with an optional tracking note) or rejects it. Rejecting an
-  order refunds the hearts and puts the item back in stock.
+  order refunds the hearts and puts the item back in stock. Items have a SKU,
+  and admins can download the pending orders as a CSV file for Theseus,
+  Hack Club's fulfillment (the export goes in the log). Programs spend about
+  $5 on prizes for each approved hour, so the item form suggests about
+  `HEARTS_PER_HOUR` / 5 hearts for each dollar that an item costs, with
+  shipping.
+- **NPS:** the ship form asks how likely people are to recommend Cupid to a
+  friend (0 to 10, optional). The admin page shows the NPS (the share of 9s
+  and 10s minus the share of 0 to 6) and the number of answers.
 
 ## Setting it up for real
 
@@ -208,9 +244,15 @@ redirect URI `<PUBLIC_URL>/auth/hackatime/callback`, and set
 `HACKATIME_CLIENT_ID` and `HACKATIME_CLIENT_SECRET`. Once a person connects
 Hackatime, the editor can get their API key with one click
 (`GET /api/account/hackatime-key`), and the site can count the hours for
-their games from
-`/api/v1/authenticated/projects?projects=…&include_archived=true` (the
-OpenAPI spec is at https://hackatime.hackclub.com/api-docs/v1/swagger.yaml).
+their games from `GET /api/v1/users/my/stats` with the game's projects
+(`filter_by_project`) and dates (`start_date`, `end_date`): `data.total_seconds`
+for the game, `data.projects` for each project, and the time in the
+`coding`, `designing` and `ai coding` categories one at a time
+(`filter_by_category` with `total_seconds=true`), because the stats don't
+split time by category. `/api/v1/users/my/projects/details` gives each
+project's first and last day for the YSWS record. Each answer's
+`trust_factor.trust_level` is kept on the account. (The OpenAPI spec is at
+https://hackatime.hackclub.com/openapi.json.)
 The site stores the token encrypted and never stores the API key.
 
 ### The YSWS database (Airtable)
@@ -232,7 +274,7 @@ fields of the "YSWS Project Submission" table from the YSWS template:
 
 | Field | From |
 | --- | --- |
-| Code URL | The game's repository link if it has one, or else `/play/<id>/source` |
+| Code URL | The game's public repository (required to ship) |
 | Playable URL | `/play/<id>` |
 | Description | The title, then a blank line, then the description |
 | Screenshot | The thumbnail |
@@ -240,7 +282,7 @@ fields of the "YSWS Project Submission" table from the YSWS template:
 | Address (Line 1), Address (Line 2), City, State / Province, ZIP / Postal Code, Country | The primary address on the person's Hack Club account |
 | GitHub Username | Taken from the Code URL, when it's on github.com |
 | Optional - Override Hours Spent | All approved hours for the game (rounded to one decimal place; whole numbers are sent as integers) |
-| Optional - Override Hours Spent Justification | Every approval, newest first, with the hours, the date, the reviewer, the time that Hackatime tracked for each project, and the reviewer's justification |
+| Optional - Override Hours Spent Justification | The evidence for every approval, newest first (the maker never sees it): the hours, the date and the reviewer; the Hackatime projects with their dates; the maker's Hackatime ID; the tracked time by category and the caps; the specific technical features; the deflation justification; for a later ship, what it updates and the hours approved before; and any additional justification, with the game's page and its number of devlogs |
 | How did you hear about this?, What are we doing well?, How can we improve? | Optional questions that people answer when they ship |
 
 `AIRTABLE_FIELDS=unified` writes straight into the unified database instead.
@@ -382,7 +424,7 @@ with `rsync -a`.
 
 ```bash
 (cd platform && npm install)                        # once
-node tools/platform-tests/test.mjs                  # 97 checks, with stand-ins (port 8788)
+node tools/platform-tests/test.mjs                  # 120 checks, with stand-ins (port 8788)
 node tools/platform-tests/play-e2e.mjs [dist]       # a game really running on its page, in headless Chromium
 ```
 
@@ -404,7 +446,11 @@ rate limit, and two sync workers), and checks files in both stores: once in
 PostgreSQL, and once in R2, through a stand-in (`r2-standin.mjs`) that checks
 the signature of every request. The files must come back byte for byte, with
 `ETag`s and `304`s, and must go when their game, devlog, shop item or account
-does. `play-e2e.mjs` publishes a game and checks that it runs in the player on the
+does. It checks Hack Club's YSWS rules too: the footer's links and the
+sponsor's name, hours from Hackatime's stats (with projects that overlap),
+the split by category and the caps, the record's evidence, red and yellow
+trust levels, repositories (through a GitHub stand-in), the shop's SKUs and
+CSV export, and the NPS. `play-e2e.mjs` publishes a game and checks that it runs in the player on the
 game's page, both sandboxed and on the player's own host.
 
 ## API

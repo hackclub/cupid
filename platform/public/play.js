@@ -128,12 +128,17 @@ async function shipBox() {
   const last = ships.find((s) => s.status !== 'pending');
   const min = config.ysws.shipMinHours;
   const trackedH = (game.trackedSeconds || 0) / 3600;
-  const newH = Math.max(0, ((game.trackedSeconds || 0) - (game.shippedSeconds || 0)) / 3600);
+  const newH = (game.newSeconds ?? Math.max(0, (game.trackedSeconds || 0) - (game.shippedSeconds || 0))) / 3600;
   const parts = [h('h2', {}, pending ? 'Shipped!' : 'Ship it')];
 
   if (pending) {
     parts.push(h('p', {}, statusChip('pending')),
       h('p', { class: 'mt-8' }, `You shipped ${hoursText(pending.hours)} of new time ${timeAgo(pending.createdAt)}. A reviewer will play it soon.`));
+    box.replaceChildren(...parts);
+    return box;
+  }
+  if (user.hackatimeBanned) {
+    parts.push(h('div', { class: 'notice bad mt-8' }, 'Hackatime has banned your account, so you can’t ship games or order from the shop here.'));
     box.replaceChildren(...parts);
     return box;
   }
@@ -144,7 +149,7 @@ async function shipBox() {
   }
 
   const meter = h('div', { class: `meter${newH >= min ? ' full' : ''}`, role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(min), 'aria-valuenow': String(Math.round(newH * 10) / 10) }, h('i'));
-  parts.push(meter, h('p', { class: 'fine' }, `You have ${hoursText(newH)} of new time since your last approved ship. A ship needs ${min} h. You've tracked ${hoursText(trackedH)} on this game in all.`));
+  parts.push(meter, h('p', { class: 'fine' }, `You have ${hoursText(newH)} of new time since your last approved ship. A ship needs ${min} h. You've tracked ${hoursText(trackedH)} on this game in all. Art and music count for up to 30% of a ship's hours.`));
   setTimeout(() => { meter.firstChild.style.width = `${Math.min(100, (newH / Math.max(min, 0.01)) * 100)}%`; }, 60);
 
   const verified = user.verification === 'verified';
@@ -154,6 +159,7 @@ async function shipBox() {
     [(game.hackatimeProjects || []).length > 0, (game.hackatimeProjects || []).length ? `Time from ${game.hackatimeProjects.join(', ')} counts for this game` : 'Link a Hackatime project in the settings below'],
     [Boolean(game.thumbnail), game.thumbnail ? 'It has a thumbnail' : 'Publish it with a thumbnail'],
     [Boolean(game.description), game.description ? 'It has a description' : 'Publish it with a description'],
+    [Boolean(game.githubUrl), game.githubUrl ? 'Its code is in a public repository' : 'Add the link to its public code repository in the settings below'],
     [newH >= min, `It has at least ${min} h of new time`],
   ];
   parts.push(h('ul', { class: 'checklist' }, checks.map(([ok, text]) => h('li', { class: ok ? 'ok' : 'no' }, text))));
@@ -178,12 +184,14 @@ async function shipDialog(button) {
       q('heard', 'How did you hear about Cupid?'),
       q('doingWell', 'What are we doing well?'),
       q('improve', 'How can we improve?'),
+      npsField(),
       h('p', { class: 'error', 'data-error-for': 'form' }),
     ],
     actions: [{ label: 'Cancel', value: null }, { label: 'Ship it', value: true, primary: true, submit: true }],
     onSubmit: async (form) => send(`/api/games/${game.id}/ships`, {
       note: form.note.value,
       survey: { heard: form.heard.value, doingWell: form.doingWell.value, improve: form.improve.value },
+      nps: form.nps.value,
     }),
   });
   if (!result) return;
@@ -191,6 +199,14 @@ async function shipDialog(button) {
   toast('Shipped! A reviewer will play it soon.', 'good');
   $('#ship-box').replaceWith(await shipBox());
   loadTimeline();
+}
+
+/** "How likely are you to recommend Cupid to a friend?", 0 to 10, optional: one select. */
+function npsField() {
+  const options = [h('option', { value: '' }, 'Pick a number'),
+    ...Array.from({ length: 11 }, (_, n) => h('option', { value: String(10 - n) }, n === 0 ? '10: very likely' : n === 10 ? '0: not likely' : String(10 - n)))];
+  return h('div', { class: 'field' }, h('label', {}, 'How likely are you to recommend Cupid to a friend?', h('span', { class: 'subtle' }, ' (optional)')),
+    h('select', { class: 'c-input', name: 'nps' }, options), h('span', { class: 'error', 'data-error-for': 'nps' }));
 }
 
 // ---------------------------------------------------------------------------
@@ -231,8 +247,9 @@ function settingsPanel() {
       h('span', { class: 'hint' }, 'Time tracked in these projects counts for this game. When you publish from the editor, it adds its own project here.'),
       list, h('div', { class: 'row' }, h('div', { class: 'grow' }, picker), add), datalist,
       h('span', { class: 'error', 'data-error-for': 'hackatimeProjects' })),
-    h('div', { class: 'field' }, h('label', {}, 'Code repository ', h('span', { class: 'subtle' }, '(optional)')), repo,
-      h('span', { class: 'hint' }, 'If you don’t add one, the game’s source page is used as its code link.'), h('span', { class: 'error', 'data-error-for': 'githubUrl' })),
+    h('div', { class: 'field' }, h('label', {}, 'Code repository ', h('span', { class: 'subtle' }, '(you need one to ship)')), repo,
+      h('span', { class: 'hint' }, 'A public repository on GitHub, GitLab, Codeberg or Bitbucket. It needs a README that says what the game is and how to run it. Commit as you go, so that the history shows how the game grew.'),
+      h('span', { class: 'error', 'data-error-for': 'githubUrl' })),
     h('p', { class: 'error', 'data-error-for': 'form' }),
     h('div', { class: 'row mt-16' }, save));
   form.addEventListener('submit', async (e) => {

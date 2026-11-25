@@ -1,19 +1,23 @@
 // Ships and their review: the YSWS part.
 //
 // A ship is a version of a game sent for review. Its hours are the time
-// Hackatime tracked for the game's projects since the last approved ship
-// (games.shipped_seconds). Rules (README.md, "The rules"): signed in on the
-// site, verified and YSWS-eligible with Hack Club, the game public with a
-// thumbnail and a description, at least SHIP_MIN_HOURS of new time, and
-// no other ship of the game waiting.
+// Hackatime tracked for the game's projects since its last approved ship
+// was shipped (Hackatime's own total for the projects, src/hackatime.js).
+// Rules (README.md, "The rules"): signed in on the site, verified and
+// YSWS-eligible with Hack Club, not banned by Hackatime, the game public
+// with a thumbnail, a description and a public code repository (with a
+// README), at least SHIP_MIN_HOURS of new time, and no other ship of the
+// game waiting.
 //
 // Reviewers (and admins) work through the queue oldest first. Opening a
 // ship claims it for REVIEW_CLAIM_MINUTES so two reviewers don't do the
-// same one. Approving sets the hours (the tracked new time by default;
-// changing it needs a justification), adds hearts (hours × HEARTS_PER_HOUR,
-// plus an optional bonus) to the ledger, and queues the ship for the YSWS
-// database (airtable.js). Rejecting needs feedback; the owner can fix
-// things and ship again.
+// same one. The hours start at the tracked time with the caps applied (AI
+// coding counts a third, art at most 30%: src/hours.js); approving other
+// hours takes a reason. Approving also takes the game's specific technical
+// features, for the YSWS database's record (src/airtable.js), adds hearts
+// (hours × HEARTS_PER_HOUR, plus an optional bonus) to the ledger, and
+// queues the ship for that database. Rejecting needs feedback; the owner
+// can fix things and ship again.
 
 import { HttpError, json, readJson, readOptionalJson, withPublicCors } from './http.js';
 import { db, isUniqueViolation, nextId, rateLimit } from './db.js';
@@ -26,9 +30,11 @@ import { addEntry } from './ledger.js';
 import { logAction } from './log.js';
 import { LIMITS, cleanText } from './validate.js';
 import { syncStatusOf } from './airtable.js';
+import { checkRepo, fewCommits, githubRepo } from './github.js';
+import { cappedSeconds, hoursDown, hoursOf as hours } from './hours.js';
 
-const hours = (seconds) => Math.round(((seconds || 0) / 3600) * 10) / 10;
 const SURVEY_MAX = 500;
+const FEATURES_MAX = 1000;
 
 function parse(text, fallback) {
   try {
@@ -38,7 +44,12 @@ function parse(text, fallback) {
   }
 }
 
-/** A ship as its owner and reviewers see it. */
+const hoursOfEach = (obj) => Object.fromEntries(Object.entries(obj || {}).map(([k, v]) => [k, hours(v)]));
+
+/** The hours a reviewer starts from: the tracked new time with the caps applied, rounded down to a tenth. */
+export const suggestedHours = (s) => hoursDown(s.capped_seconds ?? s.new_seconds);
+
+/** A ship as its owner and reviewers see it. full: everything a reviewer sees. */
 export function shipView(s, origin, { full = false } = {}) {
   const out = {
     id: s.id,
@@ -59,9 +70,19 @@ export function shipView(s, origin, { full = false } = {}) {
     fileUrl: `${origin}/api/games/${s.game_id}/ships/${s.id}/${slug(s.title)}.love`,
   };
   if (full) {
-    out.breakdown = Object.fromEntries(Object.entries(parse(s.breakdown, {})).map(([k, v]) => [k, hours(v)]));
+    out.breakdown = hoursOfEach(parse(s.breakdown, {}));
+    out.categories = hoursOfEach(parse(s.categories, {}));
+    out.categoryBreakdown = Object.fromEntries(Object.entries(parse(s.category_breakdown, {})).map(([k, v]) => [k, hoursOfEach(v)]));
+    out.suggestedHours = suggestedHours(s);
+    out.since = s.since_at || null;
+    out.ranges = parse(s.ranges, {});
+    out.repo = s.repo_url ? { url: s.repo_url, commits: s.repo_commits ?? null } : null;
     out.survey = parse(s.survey, {});
+    out.nps = s.nps ?? null;
     out.justification = s.justification || null;
+    out.features = s.features || null;
+    out.additional = s.additional || null;
+    out.flag = s.flag || null;
   }
   return out;
 }
@@ -69,7 +90,35 @@ export function shipView(s, origin, { full = false } = {}) {
 // ---------------------------------------------------------------------------
 // Shipping
 
-/** POST /api/games/<id>/ships {note, survey: {heard, doingWell, improve}}: ship the game as it is now. */
+const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
+const dayAfter = (t) => dayOf(Date.parse(`${dayOf(t)}T00:00:00Z`) + 86400_000);
+
+/**
+ * Each project's dates for the YSWS record, as ISO days: from the day after
+ * the last approved ship (or the project's first tracked day, if later) to
+ * the day of this ship. Only projects with time in this ship.
+ */
+function projectRanges(stats, now) {
+  const out = {};
+  for (const [name, secs] of Object.entries(stats.projects)) {
+    if (!secs) continue;
+    const first = stats.ranges?.[name]?.first ? dayOf(stats.ranges[name].first) : null;
+    let from = stats.since ? dayAfter(stats.since) : first;
+    if (first && from && first > from) from = first;
+    out[name] = { from: from || null, to: dayOf(now) };
+  }
+  return out;
+}
+
+/** An optional whole number from 0 to 10 (the NPS question), or null. */
+function cleanNps(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0 || n > 10) throw new HttpError(422, 'Pick a number from 0 to 10, or leave it empty.', { field: 'nps' });
+  return n;
+}
+
+/** POST /api/games/<id>/ships {note, survey: {heard, doingWell, improve}, nps}: ship the game as it is now. */
 export async function shipGame(ctx, id) {
   const { config } = ctx;
   const { user, row } = await ownedRow(ctx, id, { editor: false });
@@ -80,6 +129,7 @@ export async function shipGame(ctx, id) {
     const v = cleanText(key, body.survey?.[key], SURVEY_MAX, { label: 'answer', words: false });
     if (v) survey[key] = v;
   }
+  const nps = cleanNps(body.nps ?? body.survey?.nps);
 
   if (row.status !== 'public') throw new HttpError(409, 'This game is hidden right now, so it can’t be shipped.', { code: 'hidden' });
   if (!row.has_thumbnail) throw new HttpError(409, 'Give the game a thumbnail first. To add one, publish the game again from the editor with a thumbnail.', { code: 'no-thumbnail' });
@@ -108,15 +158,30 @@ export async function shipGame(ctx, id) {
 
   if (!config.hackatime) throw new HttpError(503, 'Hackatime isn’t set up on this site yet, so the site can’t count hours for ships.', { code: 'hackatime-off' });
   if (!fresh.hackatime_id) throw new HttpError(409, 'Connect Hackatime on your account page first, so that your hours are counted.', { code: 'not-connected' });
-  const { seconds: tracked, breakdown } = await fetchGameHours(config, id);
+  // The time since the last approved ship, split by category and project,
+  // with each project's dates. A ban that Hackatime reports here stops it.
+  const now = Date.now();
+  const stats = await fetchGameHours(config, id, { until: now, categories: true, perProject: true, ranges: true });
   const game = await getRow(id);
   if (!game) throw new HttpError(404, "This game doesn't exist, or it was deleted.");
-  const newSeconds = Math.max(0, tracked - game.shipped_seconds);
+  const newSeconds = stats.seconds;
   const need = Math.round(config.ysws.shipMinHours * 3600);
   if (newSeconds < need) {
     throw new HttpError(409, `This ship has ${hours(newSeconds)} h of new time, but a ship needs at least ${config.ysws.shipMinHours} h. Keep going!`, {
       code: 'not-enough-hours', newHours: hours(newSeconds), minHours: config.ysws.shipMinHours,
     });
+  }
+
+  // The code: a public repository with a README (checked on GitHub; other hosts by the reviewer).
+  if (!game.github_url) {
+    throw new HttpError(409, 'Add the link to the game’s public code repository (for example on GitHub) in the game’s settings first. It needs a README and the history of your commits.', { code: 'no-repo' });
+  }
+  const repo = await checkRepo(config, game.github_url);
+  if (repo.checked && !repo.exists) {
+    throw new HttpError(409, 'GitHub can’t find that repository. Check the link in the game’s settings, and make sure that the repository is public.', { code: 'repo-missing' });
+  }
+  if (repo.checked && !repo.readme) {
+    throw new HttpError(409, 'Add a README to the repository first: a short file that says what the game is and how to run it.', { code: 'no-readme' });
   }
 
   // The ship keeps a copy of the game as it is now (R2 copies it inside the
@@ -127,12 +192,16 @@ export async function shipGame(ctx, id) {
   if (!source) throw new HttpError(409, "This game's file is missing. Publish it again from the editor.", { code: 'no-file' });
   const shipId = await nextId('ships');
   const copy = await stageCopy(source, 'ship', shipId);
+  const categories = stats.categories || {};
   let ship;
   try {
     ship = await db.tx(async () => {
-      const s = await db.get(`INSERT INTO ships (id, game_id, user_id, game_version, title, tracked_seconds, new_seconds, breakdown, note, survey, created_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
-      shipId, id, user.id, game.version, game.title, tracked, newSeconds, JSON.stringify(breakdown), note, JSON.stringify(survey), Date.now());
+      const s = await db.get(`INSERT INTO ships (id, game_id, user_id, game_version, title, tracked_seconds, new_seconds, breakdown, note, survey, nps,
+          since_at, categories, category_breakdown, capped_seconds, ranges, hackatime_user, repo_url, repo_commits, created_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING *`,
+      shipId, id, user.id, game.version, game.title, stats.allTime, newSeconds, JSON.stringify(stats.projects), note, JSON.stringify(survey), nps,
+      stats.since, JSON.stringify(categories), JSON.stringify(stats.perProject || {}), cappedSeconds(newSeconds, categories),
+      JSON.stringify(projectRanges(stats, now)), fresh.hackatime_id, game.github_url, repo.checked ? repo.commits : null, now);
       await save(copy);
       return s;
     });
@@ -207,6 +276,7 @@ export async function reviewQueue(ctx) {
     waiting: waiting.map(item),
     decided: decided.map((s) => ({
       ...shipView(s, ctx.origin),
+      flag: s.flag || null,
       owner: { username: s.username, displayName: s.display_name },
       thumbnail: s.has_thumbnail ? `${ctx.origin}/api/games/${s.game_id}/thumbnail.png?v=${s.version}` : null,
     })),
@@ -234,12 +304,17 @@ export async function reviewShip(ctx, id) {
   let liveError = null;
   if (ship.status === 'pending' && config.hackatime) {
     try {
-      live = await fetchGameHours(config, ship.game_id);
+      live = await fetchGameHours(config, ship.game_id, { categories: true });
     } catch (e) {
       liveError = e.message;
     }
   }
   const trust = owner ? await trustLevel(config, owner) : null;
+  // The code: what GitHub says now (kept for a few minutes), next to what it said when shipped.
+  const repoUrl = ship.repo_url || game?.github_url || null;
+  const repoNow = repoUrl && ship.status === 'pending' ? await checkRepo(config, repoUrl) : null;
+  const commits = repoNow?.checked ? repoNow.commits : ship.repo_commits;
+  const devlogCount = (await db.get('SELECT COUNT(*) AS n FROM devlogs WHERE game_id = $1', ship.game_id)).n;
   const history = await db.all('SELECT * FROM ships WHERE game_id = $1 AND id <> $2 ORDER BY created_at DESC LIMIT 50', ship.game_id, ship.id);
   const otherGames = await db.all(`SELECT s.*, g.title AS current_title FROM ships s JOIN games g ON g.id = s.game_id
     WHERE s.user_id = $1 AND s.game_id <> $2 ORDER BY s.created_at DESC LIMIT 20`, ship.user_id, ship.game_id);
@@ -262,15 +337,31 @@ export async function reviewShip(ctx, id) {
       verification: verificationOf(owner),
       eligible: isEligible(config, owner),
       hackatimeTrust: trust,
+      hackatimeId: ship.hackatime_user || owner.hackatime_id || null,
       joinedAt: owner.created_at,
       status: owner.status,
     } : null,
+    code: repoUrl ? {
+      url: repoUrl,
+      host: githubRepo(repoUrl) ? 'GitHub' : new URL(repoUrl).hostname,
+      checked: repoNow ? repoNow.checked : ship.repo_commits != null,
+      exists: repoNow?.checked ? repoNow.exists : null,
+      readme: repoNow?.checked ? repoNow.readme : null,
+      commits: commits ?? null,
+      commitsWhenShipped: ship.repo_commits ?? null,
+      fewCommits: fewCommits(commits, hours(ship.new_seconds)),
+    } : null,
     hours: live ? {
-      trackedNow: hours(live.seconds),
-      sinceLastApproved: hours(Math.max(0, live.seconds - (game?.shipped_seconds || 0))),
-      breakdown: Object.fromEntries(Object.entries(live.breakdown).map(([k, v]) => [k, hours(v)])),
+      // Since the last approved ship, until now.
+      trackedNow: hours(live.allTime),
+      sinceLastApproved: hours(live.seconds),
+      breakdown: hoursOfEach(live.projects),
+      categories: hoursOfEach(live.categories),
+      suggested: hoursDown(cappedSeconds(live.seconds, live.categories)),
     } : null,
     hoursError: liveError,
+    devlogCount,
+    rules: { artShare: 0.3, aiShare: 1 / 3 },
     history: history.map((s) => shipView(s, ctx.origin)),
     otherShips: otherGames.map((s) => ({ ...shipView(s, ctx.origin), gameTitle: s.current_title })),
     devlogs: devlogs.map((d) => ({
@@ -341,18 +432,29 @@ export async function approveShip(ctx, id) {
   const body = await readJson(ctx.request);
   const ship = await reviewShipRow(id);
   checkCanDecide(ship, user);
-  const tracked = hours(ship.new_seconds);
-  const given = body.hours === undefined || body.hours === null || body.hours === '' ? tracked : Number(body.hours);
+  // The hours start at the suggestion (the tracked time with the caps).
+  // Less is fine with a reason (when in doubt, deflate); more than the caps
+  // allow takes a reason too.
+  const suggested = suggestedHours(ship);
+  const given = body.hours === undefined || body.hours === null || body.hours === '' ? suggested : Number(body.hours);
   if (!Number.isFinite(given) || given < 0 || given > 1000) throw new HttpError(422, 'Hours must be a number from 0 to 1000.', { field: 'hours' });
   const approvedHours = Math.round(given * 10) / 10;
   const justification = cleanText('justification', body.justification, LIMITS.feedback, { label: 'justification', words: false });
-  if (Math.abs(approvedHours - tracked) > 0.05 && !justification) {
-    throw new HttpError(422, `You changed the hours from the ${tracked} h that Hackatime tracked. Say why in the justification.`, { field: 'justification' });
+  if (approvedHours < suggested - 0.05 && !justification) {
+    throw new HttpError(422, `You approved less than the ${suggested} h that the rules allow for this ship. Say why in the justification: what you saw, and what you didn’t count.`, { field: 'justification' });
+  }
+  if (approvedHours > suggested + 0.05 && !justification) {
+    throw new HttpError(422, `That’s more than the ${suggested} h that the rules allow for this ship (AI coding counts a third, and art at most 30%). To approve more, say why in the justification.`, { field: 'justification' });
   }
   const bonus = body.bonus === undefined || body.bonus === '' || body.bonus === null ? 0 : Number(body.bonus);
   if (!Number.isInteger(bonus) || bonus < 0 || bonus > config.ysws.maxBonusHearts) {
     throw new HttpError(422, `The bonus must be a whole number of hearts from 0 to ${config.ysws.maxBonusHearts}.`, { field: 'bonus' });
   }
+  const features = cleanText('features', body.features, FEATURES_MAX, { label: 'list of technical features', required: true, words: false });
+  if ([...features].length < 12) {
+    throw new HttpError(422, 'Name the specific technical features that you saw, for example: realtime multiplayer, procedurally generated levels, save files.', { field: 'features' });
+  }
+  const additional = cleanText('additional', body.additional, LIMITS.feedback, { label: 'additional justification', words: false });
   const feedback = cleanText('feedback', body.feedback, LIMITS.feedback, { label: 'feedback', words: false });
   const fromHours = Math.round(approvedHours * config.ysws.heartsPerHour);
   const total = fromHours + bonus;
@@ -362,9 +464,9 @@ export async function approveShip(ctx, id) {
   // the YSWS job and the log, all or nothing, once.
   const decided = await db.tx(async () => {
     const row = await db.get(`UPDATE ships SET status = 'approved', reviewer_id = $1, reviewer_name = $2, reviewed_at = $3, approved_seconds = $4,
-        justification = $5, feedback = $6, hearts = $7, bonus_hearts = $8, claimed_by = NULL, claimed_until = NULL
+        justification = $5, feedback = $6, hearts = $7, bonus_hearts = $8, features = $10, additional = $11, claimed_by = NULL, claimed_until = NULL
       WHERE id = $9 AND ${decidable(1, now)} RETURNING *`,
-    user?.id ?? null, nameOf(user), now, approvedSeconds, justification || null, feedback || null, total, bonus, ship.id);
+    user?.id ?? null, nameOf(user), now, approvedSeconds, justification || null, feedback || null, total, bonus, ship.id, features, additional || null);
     if (!row) throw await whyNot(ship.id, user);
     await db.run('UPDATE games SET shipped_seconds = GREATEST(shipped_seconds, $1), approved_seconds = approved_seconds + $2 WHERE id = $3',
       row.tracked_seconds, approvedSeconds, row.game_id);

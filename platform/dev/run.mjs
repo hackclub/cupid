@@ -16,7 +16,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../src/config.js';
-import { fakeAirtable, fakeHackatime, fakeHackclub } from './standins.mjs';
+import { fakeAirtable, fakeGitHub, fakeHackatime, fakeHackclub } from './standins.mjs';
 
 const port = Number(process.env.PORT || 8787);
 const HC = { clientId: 'cupid-dev', clientSecret: randomBytes(12).toString('hex') };
@@ -26,7 +26,8 @@ const AT = { token: 'pat-dev', baseId: 'appDEVBASE' };
 const hc = await fakeHackclub({ ...HC, interactive: true }).start(Number(process.env.HACKCLUB_PORT || 8781));
 const ht = await fakeHackatime({ ...HT, interactive: true, autoHours: true }).start(Number(process.env.HACKATIME_PORT || 8782));
 const at = await fakeAirtable(AT).start(Number(process.env.AIRTABLE_PORT || 8783));
-console.log(`Stand-ins: Hack Club Auth ${hc.url}, Hackatime ${ht.url}, Airtable ${at.url}`);
+const gh = await fakeGitHub().start(Number(process.env.GITHUB_PORT || 8784));
+console.log(`Stand-ins: Hack Club Auth ${hc.url}, Hackatime ${ht.url}, Airtable ${at.url}, GitHub ${gh.url} (every repository there is public, with a README)`);
 
 if (!existsSync(join(ROOT, 'public', 'player', 'player.html'))) {
   console.log('No player yet: run `sh scripts/copy-player.sh` so games can run.');
@@ -51,6 +52,8 @@ const env = {
   AIRTABLE_BASE_ID: AT.baseId,
   AIRTABLE_URL: at.url,
   AIRTABLE_RETRY_BASE_MS: '2000',
+  GITHUB_API_URL: gh.url,
+  SPONSOR_NAME: process.env.SPONSOR_NAME || 'Orpheus (a stand-in)',
 };
 const server = spawn(process.execPath, [join(ROOT, 'src', 'server.js')], { env, stdio: 'inherit' });
 
@@ -69,12 +72,12 @@ if (process.argv.includes('--seed')) {
 
 const stop = () => {
   server.kill();
-  for (const s of [hc, ht, at]) s.server.close();
+  for (const s of [hc, ht, at, gh]) s.server.close();
   process.exit(0);
 };
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
 server.on('exit', (code) => {
-  for (const s of [hc, ht, at]) s.server.close();
+  for (const s of [hc, ht, at, gh]) s.server.close();
   process.exit(code ?? 0);
 });

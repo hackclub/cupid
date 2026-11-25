@@ -210,6 +210,7 @@ export function getConfig(ctx) {
       hoursSince: config.ysws.hoursSince,
     },
     accounts: { hackclub: Boolean(config.hackclub), hackatime: Boolean(config.hackatime), usernameRules: USERNAME_RULES },
+    sponsor: config.sponsor,
     airtable: Boolean(config.airtable),
   });
 }
@@ -293,7 +294,7 @@ export async function patchGame(ctx, id) {
     // (games.shipped_seconds), whatever is linked; reviewers see the time
     // per project.
     binds.push(JSON.stringify(names));
-    sets.push(`hackatime_projects = $${binds.length}`, 'hackatime_seconds = NULL', 'hackatime_breakdown = NULL', 'hackatime_checked_at = NULL');
+    sets.push(`hackatime_projects = $${binds.length}`, 'hackatime_seconds = NULL', 'hackatime_new_seconds = NULL', 'hackatime_breakdown = NULL', 'hackatime_checked_at = NULL');
   }
   if ('githubUrl' in body) {
     binds.push(cleanRepoUrl(body.githubUrl));
@@ -398,6 +399,8 @@ export async function getGame(ctx, id) {
       game.hackatimeBreakdown = null;
     }
     game.trackedSeconds = row.hackatime_seconds ?? null;
+    // The time since the last approved ship: what a ship would have now.
+    game.newSeconds = row.hackatime_new_seconds ?? null;
     game.shippedSeconds = row.shipped_seconds;
   }
   return json({ game });

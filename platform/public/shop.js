@@ -18,7 +18,9 @@ function meBox() {
   countTo(num, me.hearts, { from: shown ?? 0 });
   shown = me.hearts;
   const notice = $('#shop-notice');
-  if (!me.eligible) {
+  if (me.hackatimeBanned) {
+    notice.replaceChildren(h('div', { class: 'notice bad mb-24' }, 'Hackatime has banned your account, so you can’t order from the shop here.'));
+  } else if (!me.eligible) {
     notice.replaceChildren(h('div', { class: 'notice warn mb-24' },
       me.verification === 'pending' ? 'Hack Club is still checking your identity. You can order once you’re verified.'
         : me.verification === 'ineligible' ? 'Your Hack Club account isn’t eligible for YSWS programs, so you can’t order.'
@@ -32,7 +34,7 @@ function itemCard(item) {
   const limit = item.maxPerUser !== null && ordered >= item.maxPerUser;
   const short = me && me.hearts < item.price;
   const button = h('button', { type: 'button', class: 'c-btn primary' }, soldOut ? 'Sold out' : limit ? 'Limit reached' : 'Get it');
-  button.disabled = soldOut || limit || (me && (!me.eligible || short));
+  button.disabled = soldOut || limit || (me && (!me.eligible || short || me.hackatimeBanned));
   if (!me) button.disabled = false;
   button.addEventListener('click', () => (me ? order(item, button) : location.assign(signInUrl())));
   const glyph = [...item.name.match(/[\p{L}\p{N}]/u)?.[0] || '♥'][0].toUpperCase();
