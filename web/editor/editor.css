@@ -178,8 +178,11 @@ kbd {
   white-space: nowrap;
   transition: transform var(--t-fast) var(--ease-snap), box-shadow var(--t-fast) var(--ease-snap), background-color var(--t-med), color var(--t-med);
 }
-.btn:hover:not(:disabled) { transform: translate(-2px, -2px); box-shadow: 2px 2px 0 var(--shadow-color); }
-.btn:active:not(:disabled) { transform: none; box-shadow: none; transition-duration: 40ms; }
+.btn:hover:not(:disabled) { background: color-mix(in srgb, var(--btn-bg) 88%, var(--fg)); }
+.btn:active:not(:disabled) { transform: translateY(1px); background: color-mix(in srgb, var(--btn-bg) 80%, var(--fg)); transition-duration: 40ms; }
+/* Only the main actions (Run, Publish) lift with a hard shadow. */
+.btn.cta:hover:not(:disabled) { background: var(--btn-bg); transform: translate(-2px, -2px); box-shadow: 2px 2px 0 var(--shadow-color); }
+.btn.cta:active:not(:disabled) { transform: none; box-shadow: none; }
 .btn:disabled { opacity: .45; cursor: default; }
 .btn.small { height: 26px; padding: 0 9px; font-size: 12px; }
 .btn.primary { --btn-bg: var(--fg); --btn-fg: var(--bg); }
@@ -188,7 +191,7 @@ kbd {
 .btn.green { --btn-bg: var(--green); --btn-fg: var(--ink); }
 .btn.danger { --btn-bg: var(--red); --btn-fg: #fff; }
 .btn.ghost { --btn-bg: transparent; --btn-fg: var(--fg-muted); }
-.btn.ghost:hover:not(:disabled) { --btn-bg: var(--surface-3); --btn-fg: var(--fg); transform: none; box-shadow: none; }
+.btn.ghost:hover:not(:disabled) { background: var(--surface-3); color: var(--fg); }
 .btn svg { flex: none; }
 
 .icon-btn {
@@ -403,7 +406,7 @@ kbd {
   border: var(--line) solid var(--hc-border);
   transition: transform var(--t-fast) var(--ease-snap);
 }
-.hearts:hover { transform: translateY(-2px); }
+.hearts:hover { background: color-mix(in srgb, var(--tint-pink) 85%, var(--fg)); }
 .hearts .icon { color: var(--pink); }
 .hearts.bump .icon { animation: heartbeat 700ms var(--ease-out); }
 .account-btn {
@@ -595,10 +598,10 @@ kbd {
   letter-spacing: .06em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: transform var(--t-fast) var(--ease-snap), box-shadow var(--t-fast) var(--ease-snap);
+  transition: background-color var(--t-fast), transform var(--t-fast) var(--ease-snap);
 }
-.asset-new:hover { transform: translate(-2px, -2px); box-shadow: 2px 2px 0 var(--shadow-color); }
-.asset-new:active { transform: none; box-shadow: none; }
+.asset-new:hover { background: color-mix(in srgb, var(--tint, var(--surface-3)) 88%, var(--fg)); }
+.asset-new:active { transform: translateY(1px); }
 .asset-new .icon svg { width: 18px; height: 18px; }
 .asset-new[data-tool="sprite"] { --tint: var(--tint-violet); --tint-fg: var(--tint-violet-fg); }
 .asset-new[data-tool="sfx"] { --tint: var(--tint-orange); --tint-fg: var(--tint-orange-fg); }
@@ -837,7 +840,7 @@ kbd {
   transition: transform var(--t-med) var(--ease-out), box-shadow var(--t-med) var(--ease-out), background-color var(--t-med);
   padding-left: 3px;
 }
-.play-big:hover { transform: translate(-4px, -4px) rotate(-3deg); box-shadow: 4px 4px 0 var(--pink); }
+.play-big:hover { transform: translate(-3px, -3px); box-shadow: 3px 3px 0 var(--pink); }
 .play-big:active { transform: scale(.94); box-shadow: none; }
 .play-big svg { fill: currentColor; }
 .paused-badge {
@@ -969,7 +972,7 @@ kbd {
   cursor: pointer; border: var(--line) solid var(--hc-border); background: var(--bg);
   transition: background-color var(--t-fast), transform var(--t-fast) var(--ease-snap);
 }
-.project-item:hover { background: var(--surface-3); transform: translateX(3px); }
+.project-item:hover { background: var(--surface-3); }
 .project-item.current { background: var(--tint-pink); color: var(--tint-pink-fg); }
 .project-item .project-info { flex: 1; min-width: 0; }
 .project-item .project-title { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -984,7 +987,7 @@ kbd {
   border: var(--line) solid var(--hc-border); border-radius: 0; background: var(--bg);
   cursor: pointer; transition: background-color var(--t-fast), transform var(--t-fast) var(--ease-snap), box-shadow var(--t-fast) var(--ease-snap);
 }
-.template-card:hover { background: var(--surface-3); transform: translate(-2px, -2px); box-shadow: 2px 2px 0 var(--shadow-color); }
+.template-card:hover { background: var(--surface-3); }
 .template-card[aria-pressed="true"] { background: var(--accent-2); color: var(--accent-2-fg); }
 .template-card[aria-pressed="true"] span { color: inherit; opacity: .85; }
 .template-card strong { font-size: 13px; font-weight: 800; }

@@ -9,9 +9,11 @@
  * is a colored block, a card is a lighter block on the page. Borders appear
  * only in high-contrast mode ([data-contrast="high"]).
  *
- * Motion: quick and physical. Things lift on hover (a hard offset shadow in
- * --shadow-color), press down on click, and pop when they change. Everything
- * respects prefers-reduced-motion.
+ * Motion: quick and quiet. Most controls only shift their color on hover and
+ * press down 1px on click, so that nothing pulls attention away from the
+ * work. Only the main call to action of a page or tool (.c-btn.cta) lifts
+ * with a hard offset shadow. Things pop when their value changes.
+ * Everything respects prefers-reduced-motion.
  */
 
 :root {
@@ -223,10 +225,14 @@
   text-decoration: none;
   cursor: pointer;
   user-select: none;
-  transition: transform var(--t-fast) var(--ease-snap), box-shadow var(--t-fast) var(--ease-snap), background-color var(--t-med);
+  transition: background-color var(--t-fast), color var(--t-fast), transform var(--t-fast) var(--ease-snap), box-shadow var(--t-fast) var(--ease-snap);
 }
-.c-btn:hover { transform: translate(calc(var(--lift) * -0.5), calc(var(--lift) * -0.5)); box-shadow: var(--lift) var(--lift) 0 var(--shadow-color); }
-.c-btn:active { transform: translate(0, 0); box-shadow: 0 0 0 var(--shadow-color); transition-duration: 40ms; }
+/* Hover: a slightly deeper shade. Click: down by 1px. */
+.c-btn:hover { background: color-mix(in srgb, var(--btn-bg) 88%, var(--fg)); }
+.c-btn:active { transform: translateY(1px); background: color-mix(in srgb, var(--btn-bg) 80%, var(--fg)); transition-duration: 40ms; }
+/* The main call to action of a page lifts with a hard shadow instead. */
+.c-btn.cta:hover { background: var(--btn-bg); transform: translate(calc(var(--lift) * -0.5), calc(var(--lift) * -0.5)); box-shadow: var(--lift) var(--lift) 0 var(--shadow-color); }
+.c-btn.cta:active { transform: none; box-shadow: none; }
 .c-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .c-btn[disabled], .c-btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; }
 .c-btn.primary { --btn-bg: var(--accent); --btn-fg: var(--accent-fg); }
@@ -235,7 +241,7 @@
 .c-btn.green { --btn-bg: var(--green); --btn-fg: var(--ink); }
 .c-btn.ink { --btn-bg: var(--fg); --btn-fg: var(--bg); }
 .c-btn.ghost { --btn-bg: transparent; }
-.c-btn.ghost:hover { --btn-bg: var(--surface-3); box-shadow: none; transform: none; }
+.c-btn.ghost:hover { background: var(--surface-3); }
 .c-btn.danger { --btn-bg: var(--bad-bg); --btn-fg: var(--bad); }
 .c-btn.small { min-height: 28px; padding: 0 10px; font-size: 12px; }
 .c-btn.big { min-height: 48px; padding: 0 22px; font-size: 16px; }
@@ -285,12 +291,9 @@
   background: var(--surface);
   border: var(--line) solid var(--hc-border);
   border-radius: var(--r-0);
-  transition: transform var(--t-med) var(--ease-out), box-shadow var(--t-med) var(--ease-out);
+  transition: background-color var(--t-fast);
 }
-a.c-card:hover, .c-card.lifts:hover {
-  transform: translate(calc(var(--lift) * -1), calc(var(--lift) * -1));
-  box-shadow: calc(var(--lift) * 2) calc(var(--lift) * 2) 0 var(--shadow-color);
-}
+a.c-card:hover, .c-card.lifts:hover { background: var(--surface-2); }
 
 /* A short pop used when something changes (a counter, a badge, a saved file). */
 @keyframes c-pop {

@@ -81,7 +81,7 @@
   transition: background-color var(--t-fast), color var(--t-fast), transform var(--t-fast) var(--ease-snap), box-shadow var(--t-fast) var(--ease-snap);
 }
 .asset-tool .at-btn:hover { background: var(--bg-2); }
-.asset-tool .at-btn:active { transform: translateY(1px) scale(0.97); transition-duration: 40ms; }
+.asset-tool .at-btn:active { transform: translateY(1px); transition-duration: 40ms; }
 .asset-tool .at-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .asset-tool .at-btn:disabled { opacity: 0.4; cursor: default; transform: none; }
 .asset-tool .at-btn[aria-pressed="true"] { background: var(--tool-accent); color: var(--tool-accent-fg); }
@@ -91,9 +91,7 @@
   color: var(--tool-accent-fg);
 }
 .asset-tool .at-primary:hover {
-  background: var(--tool-accent);
-  transform: translate(calc(var(--lift) * -0.5), calc(var(--lift) * -0.5));
-  box-shadow: calc(var(--lift) * 0.75) calc(var(--lift) * 0.75) 0 var(--shadow-color);
+  background: color-mix(in srgb, var(--tool-accent) 88%, var(--fg));
 }
 .asset-tool .at-danger { background: var(--bad-bg); color: var(--bad); }
 .asset-tool .at-danger:hover { background: var(--bad); color: var(--surface); }
@@ -200,8 +198,8 @@
   border-radius: 0;
   background: var(--fg);
 }
-.asset-tool .at-range:hover::-webkit-slider-thumb { transform: scaleX(1.3); }
-.asset-tool .at-range:active::-webkit-slider-thumb { transform: scale(1.3, 1.15); background: var(--slider-accent); }
+.asset-tool .at-range:hover::-webkit-slider-thumb { background: var(--fg); }
+.asset-tool .at-range:active::-webkit-slider-thumb { background: var(--slider-accent); }
 .asset-tool .at-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--focus); }
 .asset-tool .at-range:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--focus); }
 .asset-tool .at-bubble {
@@ -303,7 +301,7 @@
 }
 .asset-tool .sp-big.primary { left: 0; top: 0; z-index: 1; box-shadow: 4px 4px 0 var(--shadow-color); }
 .asset-tool .sp-big.secondary { left: 26px; top: 16px; }
-.asset-tool .sp-big:hover { transform: translate(-2px, -2px); }
+.asset-tool .sp-big:hover { filter: brightness(1.06); }
 .asset-tool .sp-big.is-clear, .asset-tool .sp-swatch.is-clear { background: var(--checker); background-size: 8px 8px; }
 .asset-tool .sp-swap { width: 30px; height: 30px; }
 .asset-tool .sp-color-input { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
@@ -318,7 +316,7 @@
   cursor: pointer;
   transition: transform var(--t-fast) var(--ease-out), box-shadow var(--t-fast);
 }
-.asset-tool .sp-swatch:hover { transform: scale(1.2); z-index: 1; position: relative; }
+.asset-tool .sp-swatch:hover { box-shadow: inset 0 0 0 2px var(--surface); }
 .asset-tool .sp-swatch:active { transform: scale(0.95); }
 .asset-tool .sp-swatch.is-primary { box-shadow: inset 0 0 0 2px var(--surface), 0 0 0 2px var(--fg); z-index: 1; position: relative; }
 .asset-tool .sp-swatch.is-secondary { box-shadow: inset 0 0 0 2px var(--surface), 0 0 0 2px var(--fg-subtle); }
@@ -352,7 +350,7 @@
   transition: transform var(--t-med) var(--ease-out), background-color var(--t-fast);
 }
 .asset-tool .sp-frame canvas { image-rendering: pixelated; background: var(--checker); background-size: 8px 8px; }
-.asset-tool .sp-frame:hover { transform: translateY(-2px); }
+.asset-tool .sp-frame:hover { background: var(--surface-3); }
 .asset-tool .sp-frame.is-current { background: var(--tool-accent); }
 .asset-tool .sp-frame.dragging { opacity: 0.4; }
 .asset-tool .sp-frame.drop { transform: translateX(6px); }
@@ -403,8 +401,7 @@
   transition: transform var(--t-fast) var(--ease-snap), box-shadow var(--t-fast) var(--ease-snap);
 }
 .asset-tool .sfx-preset .at-icon { opacity: 0.7; transition: transform var(--t-med) var(--ease-out); }
-.asset-tool .sfx-preset:hover { transform: translate(-2px, -2px); box-shadow: 3px 3px 0 var(--shadow-color); }
-.asset-tool .sfx-preset:hover .at-icon { transform: rotate(-20deg) scale(1.15); }
+.asset-tool .sfx-preset:hover { filter: brightness(1.06); }
 .asset-tool .sfx-preset:active { transform: none; box-shadow: none; transition-duration: 40ms; }
 .asset-tool .sfx-preset:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
@@ -422,7 +419,7 @@
   cursor: pointer;
   transition: transform var(--t-fast) var(--ease-snap), box-shadow var(--t-fast) var(--ease-snap);
 }
-.asset-tool .sfx-play:hover { transform: translate(-3px, -3px); box-shadow: 5px 5px 0 var(--shadow-color); }
+.asset-tool .sfx-play:hover { transform: translate(-2px, -2px); box-shadow: 2px 2px 0 var(--shadow-color); }
 .asset-tool .sfx-play:active { transform: none; box-shadow: none; }
 .asset-tool .sfx-play:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @keyframes sfx-thump {
@@ -477,7 +474,7 @@
   cursor: pointer;
   transition: transform var(--t-fast) var(--ease-snap), box-shadow var(--t-fast) var(--ease-snap), background-color var(--t-fast);
 }
-.asset-tool .mu-play:hover { transform: translate(-2px, -2px); box-shadow: 3px 3px 0 var(--shadow-color); }
+.asset-tool .mu-play:hover { transform: translate(-2px, -2px); box-shadow: 2px 2px 0 var(--shadow-color); }
 .asset-tool .mu-play:active { transform: none; box-shadow: none; }
 .asset-tool .mu-play.playing { background: var(--fg); color: var(--bg); }
 .asset-tool .mu-play:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -498,7 +495,7 @@
   cursor: pointer;
   transition: transform var(--t-med) var(--ease-out), background-color var(--t-fast);
 }
-.asset-tool .mu-chan:hover { transform: translateY(-2px); }
+.asset-tool .mu-chan:hover { filter: brightness(1.06); }
 .asset-tool .mu-chan:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .asset-tool .mu-chan-n {
   display: grid;
@@ -558,10 +555,10 @@
   transition: transform var(--t-med) var(--ease-out), box-shadow var(--t-fast), opacity var(--t-fast);
 }
 .asset-tool .mu-pat { opacity: 0.55; }
-.asset-tool .mu-pat:hover { opacity: 1; transform: translateY(-2px); }
+.asset-tool .mu-pat:hover { opacity: 1; }
 .asset-tool .mu-pat.is-current { opacity: 1; transform: translate(-2px, -2px); box-shadow: 3px 3px 0 var(--shadow-color); }
 .asset-tool .mu-slot { min-width: 26px; height: 26px; font-size: 12px; }
-.asset-tool .mu-slot:hover { transform: translateY(-2px); }
+.asset-tool .mu-slot:hover { filter: brightness(1.06); }
 .asset-tool .mu-slot.is-playing { background: var(--fg); color: var(--bg); animation: c-pop var(--t-slow) var(--ease-out); }
 .asset-tool .mu-slot-add { min-width: 26px; min-height: 26px; padding: 0; }
 

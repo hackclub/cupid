@@ -158,7 +158,7 @@ async function shipBox() {
   ];
   parts.push(h('ul', { class: 'checklist' }, checks.map(([ok, text]) => h('li', { class: ok ? 'ok' : 'no' }, text))));
   const ready = checks.every(([ok]) => ok);
-  const button = h('button', { type: 'button', class: 'c-btn primary big', disabled: !ready }, icon('ship', 18), 'Ship this version');
+  const button = h('button', { type: 'button', class: 'c-btn primary big cta', disabled: !ready }, icon('ship', 18), 'Ship this version');
   button.addEventListener('click', () => shipDialog(button));
   parts.push(button);
   if (!ready) parts.push(h('p', { class: 'fine mt-8' }, 'You can ship when every item above has a tick.'));

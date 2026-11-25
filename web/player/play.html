@@ -60,8 +60,7 @@
     transition: transform 0.4s var(--ease), filter 0.4s var(--ease);
   }
   .card img[hidden] { display: none; }
-  .card:hover { transform: translate(-6px, -6px); box-shadow: 6px 6px 0 var(--brand); }
-  .card:hover img { transform: scale(1.03); }
+  .card:hover img { opacity: 0.9; }
   .play {
     position: relative;
     display: grid;
@@ -73,13 +72,12 @@
     border-radius: 0;
     color: #fff;
     background: var(--brand);
-    box-shadow: 4px 4px 0 #000;
     cursor: pointer;
-    transition: transform 0.18s var(--ease), filter 0.18s;
+    transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease);
   }
   .play svg { width: 32px; height: 32px; fill: currentColor; }
-  .card:hover .play { transform: rotate(-4deg) scale(1.08); }
-  .play:active { transform: scale(0.94); }
+  .card:hover .play { transform: translate(-3px, -3px); box-shadow: 3px 3px 0 #000; }
+  .play:active { transform: none; box-shadow: none; }
   .play:focus-visible { outline: 3px solid rgba(255, 255, 255, 0.85); outline-offset: 4px; }
   .info { text-align: center; }
   h1 { margin: 0; font-size: 30px; font-weight: 850; letter-spacing: -0.03em; line-height: 1.05; }

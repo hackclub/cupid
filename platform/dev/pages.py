@@ -53,7 +53,7 @@ page('index.html', 'Cupid · Make a game, get real things for it', '''
       <h1 id="hero-title">Make a game in your browser, and get real things for it.</h1>
       <p class="lead">Cupid puts a code editor, a sprite editor, a sound effect maker and a music sequencer in one tab. When you ship a game, a reviewer plays it, and each hour that they approve is worth <b data-rate>10</b>&nbsp;hearts. You spend the hearts in the shop.</p>
       <div class="hero-actions">
-        <a class="c-btn big primary" data-editor-link href="/">Open the editor</a>
+        <a class="c-btn big primary cta" data-editor-link href="/">Open the editor</a>
         <a class="text-link" id="hero-signin" href="/signin">or sign in with Hack Club</a>
       </div>
       <p class="fine hero-who">For teenagers from 13 to 18. Hack Club checks your age once, for all of its programs.</p>
@@ -124,7 +124,7 @@ page('index.html', 'Cupid · Make a game, get real things for it', '''
       <h2>Start with Heart Catcher</h2>
       <p>The starter game has one sprite, two sound effects and a song. Change any of them, press F5, and play the result.</p>
     </div>
-    <a class="c-btn big primary" id="start-link" data-editor-link href="/">Open Heart Catcher</a>
+    <a class="c-btn big primary cta" id="start-link" data-editor-link href="/">Open Heart Catcher</a>
   </div>
 </section>
 ''', 'home.js')
@@ -258,7 +258,7 @@ page('signin.html', 'Sign in · Cupid', f'''
     <h1>Sign in</h1>
     <p class="lead">You sign in to Cupid with your Hack Club account. If you don't have one yet, you can make one when you sign in. Hack Club also checks that you are a teenager (13 to 18).</p>
     <div id="signin-error" class="notice bad mt-16" hidden></div>
-    <a class="c-btn primary big" id="hc-signin" href="/auth/hackclub">Sign in with Hack Club</a>
+    <a class="c-btn primary big cta" id="hc-signin" href="/auth/hackclub">Sign in with Hack Club</a>
     <p class="fine mt-16">This site keeps your username and your Hack Club ID. Hack Club keeps your name, email and address. We get them from Hack Club only when we need to send you something or to record a ship.</p>
   </div>
 </div>
@@ -283,7 +283,7 @@ page('signup.html', 'Pick a username · Cupid', '''
         <span class="error" data-error-for="displayName"></span>
       </div>
       <p class="error" data-error-for="form"></p>
-      <button class="c-btn primary big" type="submit">Make my account</button>
+      <button class="c-btn primary big cta" type="submit">Make my account</button>
     </form>
   </div>
 </div>
