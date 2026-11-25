@@ -21,7 +21,7 @@ async function main() {
     e.preventDefault();
     const button = form.querySelector('button[type="submit"]');
     try {
-      await busy(button, () => send('/api/auth/signup', { username: form.username.value, displayName: form.displayName.value }));
+      await busy(button, () => send('/api/auth/signup', { username: form.username.value }));
       burst(button, 16);
       const next = nextPath('/');
       setTimeout(() => location.replace(next === '/' ? '/account?welcome=1' : next), 450);

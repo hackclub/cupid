@@ -1,10 +1,10 @@
-// Your account: hearts and their history, Hack Club verification,
-// Hackatime, your games and ships, shop orders, where you're signed in, and
-// deleting the account.
+// Your account, kept short: hearts in one line, a note about what's left
+// to set up (only when something is), your games with the state of their
+// latest ship, orders when there are some, and the rest under Settings.
 
 import {
-  $, h, icon, api, send, accountDetails, siteConfig, toast, dialog, burst, busy, countTo, showHearts,
-  hoursText, timeAgo, statusChip, chip, avatar, editorUrl, showError, signInUrl,
+  $, h, api, send, accountDetails, siteConfig, toast, dialog, busy, countTo, showHearts,
+  hoursText, timeAgo, statusChip, chip, editorUrl, showError, signInUrl,
 } from './site.js';
 
 const root = $('#account');
@@ -21,157 +21,144 @@ const VERIFICATION = {
 
 const REASONS = { ship: 'Ship', bonus: 'Bonus', order: 'Order', refund: 'Refund', adjust: 'Correction' };
 
-function panel(title, ...children) {
-  return h('section', { class: 'panel c-in' }, h('div', { class: 'panel-head' }, h('h2', {}, title)), ...children);
+function section(title, ...children) {
+  return h('section', { class: 'acct-section c-in' }, h('h2', {}, title), ...children);
 }
 
-function heartsPanel(ledger) {
+/** One line: the balance, the shop, and the history behind a toggle. */
+function heartsLine(ledger) {
   const num = h('span', { class: 'n', 'data-value': '0' }, '0');
-  const rows = ledger.entries.slice(0, 12).map((e) => h('tr', {},
+  setTimeout(() => countTo(num, ledger.hearts, { from: 0, ms: 700 }), 120);
+  const rows = ledger.entries.slice(0, 20).map((e) => h('tr', {},
     h('td', {}, timeAgo(e.createdAt)),
-    h('td', {}, chip(REASONS[e.reason] || e.reason, e.delta > 0 ? 'green' : 'pink')),
+    h('td', {}, REASONS[e.reason] || e.reason),
     h('td', {}, e.note || ''),
     h('td', { class: e.delta > 0 ? 'delta-plus' : 'delta-minus' }, `${e.delta > 0 ? '+' : ''}${e.delta}`)));
-  const p = h('section', { class: 'panel span tint-yellow c-in', id: 'hearts' },
-    h('div', { class: 'balance' },
-      h('div', { class: 'balance-num' }, h('span', { class: 'heart' }, '♥'), ' ', num),
-      h('div', { class: 'grow' },
-        h('p', {}, h('b', {}, 'Your hearts. '), `You get ${config.ysws.heartsPerHour} for every approved hour.`),
-        h('div', { class: 'row mt-16' }, h('a', { class: 'c-btn ink', href: '/shop' }, 'Spend them'), h('a', { class: 'c-btn', href: editorUrl() }, 'Earn more')))),
-    rows.length
-      ? h('div', { class: 'table-wrap mt-24' }, h('table', { class: 'data' }, h('thead', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'What'), h('th', {}, ''), h('th', {}, '♥'))), h('tbody', {}, rows)))
-      : h('p', { class: 'mt-16' }, 'You don’t have any hearts yet. Ship a game to get your first ones.'));
-  setTimeout(() => countTo(num, ledger.hearts, { from: 0, ms: 900 }), 120);
-  return p;
+  const history = rows.length
+    ? h('details', { class: 'acct-more' }, h('summary', {}, 'History'),
+      h('div', { class: 'table-wrap' }, h('table', { class: 'data' }, h('tbody', {}, rows))))
+    : null;
+  return h('section', { class: 'acct-hearts c-in', id: 'hearts' },
+    h('p', {}, h('span', { class: 'heart' }, '♥ '), num, ` heart${ledger.hearts === 1 ? '' : 's'}. You get ${config.ysws.heartsPerHour} for every approved hour. `,
+      h('a', { href: '/shop' }, 'Go to the shop')),
+    history);
 }
 
-function verificationPanel() {
-  const [label, color, text] = VERIFICATION[user.verification] || VERIFICATION.unverified;
-  const check = h('button', { type: 'button', class: 'c-btn small' }, 'Check again');
-  const status = h('div', { class: 'status-line' }, chip(label, color), h('span', { class: 'fine' }, 'You sign in with Hack Club'));
-  check.addEventListener('click', async () => {
-    try {
-      const { user: fresh } = await busy(check, () => send('/api/account/hackclub/refresh'));
-      if (fresh.verification !== user.verification) {
-        user = fresh;
-        toast(fresh.verification === 'verified' ? 'You’re verified! You can ship now.' : 'Updated.', 'good');
-        if (fresh.verification === 'verified') burst(check, 16);
-        render();
-      } else toast('Nothing has changed yet.');
-    } catch (e) {
-      toast(e.message, 'bad');
-    }
-  });
-  const actions = [check];
-  if (user.verification !== 'verified' && user.verification !== 'ineligible') {
-    actions.unshift(h('a', { class: 'c-btn small primary', href: 'https://auth.hackclub.com/', rel: 'noopener' }, 'Verify on Hack Club'));
-  }
-  return panel('Hack Club', status, h('p', { class: 'mt-16' }, text), h('div', { class: 'row mt-16' }, actions));
-}
-
-function hackatimePanel() {
-  if (!config.accounts.hackatime) return panel('Hackatime', h('p', { class: 'muted' }, 'Hackatime isn’t set up on this site yet.'));
+/** Only what still needs doing: verification and Hackatime. Nothing when all is done. */
+function setupNote() {
+  const items = [];
   if (user.hackatimeBanned) {
-    return panel('Hackatime', h('div', { class: 'status-line' }, chip('Banned by Hackatime', 'bad')),
-      h('p', { class: 'mt-16' }, 'Hackatime has banned your account, so you can’t ship games or order from the shop here. If you think that’s a mistake, ask in #hackatime-help on the Hack Club Slack.'));
+    return h('div', { class: 'notice bad c-in' }, 'Hackatime has banned your account, so you can’t ship games or order from the shop here. If you think that’s a mistake, ask in #hackatime-help on the Hack Club Slack.');
   }
-  if (!user.hackatime) {
-    return panel('Hackatime', h('div', { class: 'status-line' }, chip('Not connected', 'orange')),
-      h('p', { class: 'mt-16' }, 'Hackatime counts the time that you spend on your games. You only need to connect it once. After that, the editor logs your hours automatically, and they count toward your ships.'),
-      h('div', { class: 'row mt-16' }, h('a', { class: 'c-btn primary', href: '/auth/hackatime?next=/account' }, 'Connect Hackatime')));
+  if (user.verification !== 'verified') {
+    const [, , text] = VERIFICATION[user.verification] || VERIFICATION.unverified;
+    const check = h('button', { type: 'button', class: 'c-btn small' }, 'Check again');
+    check.addEventListener('click', async () => {
+      try {
+        const { user: fresh } = await busy(check, () => send('/api/account/hackclub/refresh'));
+        if (fresh.verification !== user.verification) {
+          user = fresh;
+          toast(fresh.verification === 'verified' ? 'You’re verified. You can ship now.' : 'Updated.', 'good');
+          render();
+        } else toast('Nothing has changed yet.');
+      } catch (e) {
+        toast(e.message, 'bad');
+      }
+    });
+    const verify = user.verification === 'ineligible' ? null : h('a', { class: 'c-btn small primary', href: 'https://auth.hackclub.com/', rel: 'noopener' }, 'Verify on Hack Club');
+    items.push(h('li', {}, h('p', {}, text), h('div', { class: 'row mt-8' }, verify, check)));
   }
-  const off = h('button', { type: 'button', class: 'c-btn small ghost' }, 'Disconnect');
-  off.addEventListener('click', async () => {
-    const ok = await dialog({ title: 'Disconnect Hackatime?', body: [h('p', {}, 'Your hours won’t be counted for your games until you connect it again. Nothing on Hackatime gets deleted.')], actions: [{ label: 'Keep it', value: false }, { label: 'Disconnect', value: true, danger: true }] });
-    if (!ok) return;
-    await send('/api/account/hackatime', undefined, 'DELETE').catch((e) => toast(e.message, 'bad'));
-    user.hackatime = false;
-    render();
-  });
-  return panel('Hackatime', h('div', { class: 'status-line' }, chip('Connected', 'green')),
-    h('p', { class: 'mt-16' }, 'Your hours are being counted. In the editor, Settings › Hackatime fills in your key for you.'),
-    h('div', { class: 'row mt-16' }, h('a', { class: 'c-btn small', href: 'https://hackatime.hackclub.com/', rel: 'noopener' }, 'Open Hackatime'), off));
+  if (config.accounts.hackatime && !user.hackatime) {
+    items.push(h('li', {}, h('p', {}, 'Connect Hackatime, so that the time that you spend on your games counts toward your ships. You only do this once.'),
+      h('div', { class: 'row mt-8' }, h('a', { class: 'c-btn small primary', href: '/auth/hackatime?next=/account' }, 'Connect Hackatime'))));
+  }
+  if (!items.length) return null;
+  return h('section', { class: 'acct-setup c-in' }, h('h2', {}, 'Finish setting up'), h('ul', {}, items));
 }
 
-function gamesPanel(games) {
-  const list = games.length ? h('div', { class: 'list' }, games.map((g) => h('a', { class: 'list-row', href: `/play/${g.id}` },
-    h('div', {}, h('div', { class: 'title' }, g.title),
-      h('div', { class: 'meta' }, `v${g.version} · ${g.hackatime ? `${hoursText(g.hackatime.seconds / 3600)} tracked` : 'no hours tracked yet'}${g.approvedHours ? ` · ${hoursText(g.approvedHours)} shipped` : ''}`)),
-    h('div', { class: 'row' }, g.status !== 'public' ? chip('Hidden', 'bad') : null, g.pendingShip ? statusChip('pending') : null, icon('arrow', 16)))))
-    : h('div', { class: 'empty' }, h('h3', {}, 'No games yet'), h('p', { class: 'muted' }, 'Make one in the editor, then click Publish.'), h('a', { class: 'c-btn primary', href: editorUrl() }, 'Open the editor'));
-  return panel('Your games', list);
+const SHIP_LABEL = { pending: 'Waiting for review', approved: 'Shipped', rejected: 'Needs changes' };
+
+/** Your games, each with the state of its latest ship. */
+function gamesSection(games, ships) {
+  if (!games.length) {
+    return section('Your games', h('p', { class: 'muted' }, 'You haven’t published a game yet. Make one in the editor, then press Publish. ',
+      h('a', { href: editorUrl() }, 'Open the editor')));
+  }
+  const latest = new Map();
+  for (const s of ships) if (!latest.has(s.gameId)) latest.set(s.gameId, s);
+  return section('Your games', h('div', { class: 'list' }, games.map((g) => {
+    const ship = latest.get(g.id);
+    const meta = [g.hackatime ? `${hoursText(g.hackatime.seconds / 3600)} tracked` : 'No hours tracked yet'];
+    if (g.approvedHours) meta.push(`${hoursText(g.approvedHours)} approved`);
+    const chips = [];
+    if (g.status !== 'public') chips.push(chip('Hidden', 'bad'));
+    if (ship) chips.push(chip(SHIP_LABEL[ship.status] || ship.status, ship.status === 'approved' ? 'green' : ship.status === 'pending' ? 'yellow' : 'bad'));
+    return h('a', { class: 'list-row', href: `/play/${g.id}` },
+      h('div', {}, h('div', { class: 'title' }, g.title), h('div', { class: 'meta' }, meta.join(' · ')),
+        ship?.status === 'rejected' && ship.feedback ? h('div', { class: 'meta' }, `“${ship.feedback}”`) : null),
+      h('div', { class: 'row' }, chips));
+  })));
 }
 
-function shipsPanel(ships) {
-  if (!ships.length) return panel('Ships', h('p', { class: 'muted' }, 'You haven’t shipped anything yet. Ship a game from its page when it has an hour or more of new work.'));
-  return panel('Ships', h('div', { class: 'list' }, ships.map((s) => h('a', { class: 'list-row', href: `/play/${s.gameId}` },
-    h('div', {}, h('div', { class: 'title' }, `${s.gameTitle} v${s.gameVersion}`),
-      h('div', { class: 'meta' }, `${timeAgo(s.createdAt)} · ${hoursText(s.approvedHours ?? s.hours)}${s.hearts != null ? ` · +${s.hearts} ♥` : ''}`),
-      s.feedback ? h('div', { class: 'meta' }, `“${s.feedback}”`) : null),
-    statusChip(s.status)))));
-}
-
-function ordersPanel(orders) {
-  if (!orders.length) return panel('Orders', h('p', { class: 'muted' }, 'You haven’t ordered anything yet. '), h('a', { class: 'c-btn small mt-16', href: '/shop' }, 'Go to the shop'));
-  return panel('Orders', h('div', { class: 'list' }, orders.map((o) => h('div', { class: 'list-row' },
+function ordersSection(orders) {
+  if (!orders.length) return null;
+  return section('Orders', h('div', { class: 'list' }, orders.map((o) => h('div', { class: 'list-row' },
     h('div', {}, h('div', { class: 'title' }, o.itemName), h('div', { class: 'meta' }, `${timeAgo(o.createdAt)} · ${o.price} ♥${o.note ? ` · ${o.note}` : ''}`)),
     statusChip(o.status)))));
 }
 
-function sessionsPanel(sessions) {
-  const rows = sessions.map((s) => {
-    const out = h('button', { type: 'button', class: 'c-btn small ghost' }, s.current ? 'Sign out' : 'Sign out');
-    out.addEventListener('click', async () => {
-      if (s.current) {
-        await send('/api/auth/signout').catch(() => {});
-        location.href = '/';
-        return;
-      }
-      await send(`/api/account/sessions/${s.id}`, undefined, 'DELETE').catch((e) => toast(e.message, 'bad'));
-      row.remove();
-    });
-    const row = h('div', { class: 'list-row' },
-      h('div', {}, h('div', { class: 'title' }, s.kind === 'editor' ? `The editor at ${s.origin.replace(/^https?:\/\//, '')}` : s.current ? 'This browser' : 'A browser'),
-        h('div', { class: 'meta' }, `Last used ${timeAgo(s.lastUsedAt)} · signed in ${timeAgo(s.createdAt)}`)),
-      h('div', { class: 'row' }, s.current ? chip('Here', 'blue') : null, out));
-    return row;
-  });
-  const others = h('button', { type: 'button', class: 'c-btn small' }, 'Sign out everywhere else');
-  others.addEventListener('click', async () => {
-    const r = await send('/api/account/sessions/revoke-others').catch((e) => toast(e.message, 'bad'));
-    if (r) {
-      toast(`You’re now signed out in ${r.revoked} other place${r.revoked === 1 ? '' : 's'}.`, 'good');
-      load();
-    }
-  });
-  return panel('Where you’re signed in', h('div', { class: 'list' }, rows), h('div', { class: 'row mt-16' }, others));
-}
-
-function profilePanel() {
-  const form = h('form', { novalidate: true },
-    h('div', { class: 'field' }, h('label', { for: 'dn' }, 'Display name'),
+/** Display name, Hackatime, where you're signed in, and deleting the account: folded away. */
+function settingsSection(sessions) {
+  const name = h('form', { class: 'row', novalidate: true },
+    h('div', { class: 'field grow' }, h('label', { for: 'dn' }, 'Display name'),
       h('input', { class: 'c-input wide', id: 'dn', name: 'displayName', value: user.displayName, maxlength: '40' }),
       h('span', { class: 'error', 'data-error-for': 'displayName' })),
-    h('div', { class: 'row mt-16' }, h('button', { type: 'submit', class: 'c-btn blue' }, 'Save'), h('a', { class: 'c-btn ghost', href: `/u/${user.username}` }, 'See your profile')));
-  form.addEventListener('submit', async (e) => {
+    h('button', { type: 'submit', class: 'c-btn' }, 'Save'));
+  name.addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      const r = await busy(form.querySelector('[type=submit]'), () => send('/api/account', { displayName: form.displayName.value }, 'PATCH'));
+      const r = await busy(name.querySelector('[type=submit]'), () => send('/api/account', { displayName: name.displayName.value }, 'PATCH'));
       user = { ...user, ...r.user };
       toast('Saved.', 'good');
     } catch (err) {
-      showError(form, err);
+      showError(name, err);
     }
   });
-  return panel('Profile', h('div', { class: 'row mb-24' }, avatar(user, true), h('div', {}, h('b', {}, user.displayName), h('div', { class: 'fine' }, `@${user.username}`))), form);
-}
 
-function dangerPanel() {
-  const b = h('button', { type: 'button', class: 'c-btn danger' }, 'Delete my account');
-  b.addEventListener('click', async () => {
+  const parts = [name, h('p', { class: 'fine' }, `Your username is @${user.username}. `, h('a', { href: `/u/${user.username}` }, 'See your profile'))];
+
+  if (user.hackatime) {
+    const off = h('button', { type: 'button', class: 'c-btn small ghost' }, 'Disconnect');
+    off.addEventListener('click', async () => {
+      const ok = await dialog({ title: 'Disconnect Hackatime?', body: [h('p', {}, 'Your hours won’t count for your games until you connect it again. Nothing on Hackatime gets deleted.')], actions: [{ label: 'Keep it', value: false }, { label: 'Disconnect', value: true, danger: true }] });
+      if (!ok) return;
+      await send('/api/account/hackatime', undefined, 'DELETE').catch((e) => toast(e.message, 'bad'));
+      user.hackatime = false;
+      render();
+    });
+    parts.push(h('div', { class: 'row between' }, h('p', {}, 'Hackatime is connected.'), off));
+  }
+
+  const others = sessions.filter((x) => !x.current);
+  if (others.length) {
+    const out = h('button', { type: 'button', class: 'c-btn small ghost' }, 'Sign out everywhere else');
+    out.addEventListener('click', async () => {
+      const r = await send('/api/account/sessions/revoke-others').catch((e) => toast(e.message, 'bad'));
+      if (r) {
+        toast(`You’re now signed out in ${r.revoked} other place${r.revoked === 1 ? '' : 's'}.`, 'good');
+        load();
+      }
+    });
+    const editors = others.filter((x) => x.kind === 'editor').length;
+    parts.push(h('div', { class: 'row between' },
+      h('p', {}, `You’re also signed in ${others.length === 1 ? 'in one other place' : `in ${others.length} other places`}${editors ? `, including ${editors === 1 ? 'an editor' : `${editors} editors`}` : ''}.`), out));
+  }
+
+  const del = h('button', { type: 'button', class: 'c-btn small danger' }, 'Delete my account');
+  del.addEventListener('click', async () => {
     const done = await dialog({
       title: 'Delete your account?',
-      body: [h('p', {}, 'Your games, devlogs, hearts and ship history will be deleted for good. Type your username to confirm.'),
+      body: [h('p', {}, 'Your games, devlogs, hearts and ship history will be deleted for good. Games with approved ships stay in the YSWS records that Hack Club keeps. Type your username to confirm.'),
         h('input', { class: 'c-input wide', name: 'confirm', autocomplete: 'off', placeholder: user.username }),
         h('span', { class: 'error', 'data-error-for': 'confirm' }), h('p', { class: 'error', 'data-error-for': 'form' })],
       actions: [{ label: 'Keep it', value: null }, { label: 'Delete everything', value: true, danger: true, submit: true }],
@@ -179,7 +166,9 @@ function dangerPanel() {
     });
     if (done) location.href = '/';
   });
-  return h('section', { class: 'panel tint-pink c-in' }, h('h2', {}, 'Delete your account'), h('p', { class: 'mt-8' }, 'Games with approved ships stay in the YSWS records that Hack Club keeps.'), h('div', { class: 'row mt-16' }, b));
+  parts.push(h('div', { class: 'row' }, del));
+
+  return h('details', { class: 'acct-settings c-in' }, h('summary', {}, 'Settings'), h('div', { class: 'acct-settings-body' }, parts));
 }
 
 async function load() {
@@ -200,29 +189,24 @@ async function render() {
   const head = $('#account-head');
   const signout = h('button', { type: 'button', class: 'c-btn small ghost' }, 'Sign out');
   signout.addEventListener('click', async () => { await send('/api/auth/signout').catch(() => {}); location.href = '/'; });
-  head.replaceChildren(h('h1', {}, `Hi, ${user.displayName}`), h('div', { class: 'row' }, user.role !== 'user' ? chip(user.role, 'violet') : null, signout));
-  root.replaceChildren(
-    heartsPanel(ledger),
-    verificationPanel(),
-    hackatimePanel(),
-    gamesPanel(games),
-    shipsPanel(ships),
-    ordersPanel(orders),
-    profilePanel(),
-    sessionsPanel(sessions),
-    dangerPanel());
+  head.replaceChildren(h('h1', {}, `Hi, ${user.displayName}`), signout);
+  root.replaceChildren(...[
+    heartsLine(ledger),
+    setupNote(),
+    gamesSection(games, ships),
+    ordersSection(orders),
+    settingsSection(sessions),
+  ].filter(Boolean));
 }
 
 async function main() {
   config = await siteConfig();
   const params = new URLSearchParams(location.search);
   if (params.get('welcome')) {
-    flash.replaceChildren(h('div', { class: 'notice ok c-in' }, h('b', {}, 'You’re in! '), 'Next, connect Hackatime below. Then open the editor and make something.'));
-    setTimeout(() => burst(flash, 20), 300);
+    flash.replaceChildren(h('div', { class: 'notice ok c-in' }, h('b', {}, 'You’re in. '), 'Next, connect Hackatime below. Then open the editor and make something.'));
   }
   if (params.get('connected') === 'hackatime') {
     flash.replaceChildren(h('div', { class: 'notice ok c-in' }, h('b', {}, 'Hackatime is connected. '), 'Your hours will count from now on.'));
-    setTimeout(() => burst(flash, 14), 300);
   }
   if (params.get('error')) flash.replaceChildren(h('div', { class: 'notice bad c-in' }, params.get('error')));
   if ([...params.keys()].length) history.replaceState(null, '', '/account' + location.hash);

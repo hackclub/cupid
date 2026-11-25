@@ -9,7 +9,7 @@
 
 import {
   $, h, icon, api, send, account, accountDetails, siteConfig, editorUrl, playerOrigin, toast, dialog, burst, busy, counter,
-  plays, hoursText, timeAgo, statusChip, chip, lightbox, showError, signInUrl,
+  plays, hoursText, timeAgo, statusChip, chip, lightbox, showError,
 } from './site.js';
 
 const id = location.pathname.split('/')[2];
@@ -63,25 +63,21 @@ function renderStage() {
   });
   const remix = h('a', { class: 'c-btn small', href: `${editorUrl()}#remix=${game.id}&site=${encodeURIComponent(location.origin)}` }, icon('remix', 14), 'Remix');
   const source = h('a', { class: 'c-btn small', href: `/play/${game.id}/source` }, icon('code', 14), 'Source');
-  const download = h('a', { class: 'c-btn small ghost', href: game.gameUrl, download: '' }, icon('download', 14), '.love');
-  const report = h('button', { type: 'button', class: 'c-btn small ghost' }, icon('flag', 14), 'Report');
+  const report = h('button', { type: 'button', class: 'c-btn small ghost' }, 'Report');
   report.addEventListener('click', reportGame);
-  $('#stage-bar').replaceChildren(h('div', { class: 'row' }, fullscreen, remix, source, download), h('div', { class: 'row' }, report));
+  $('#stage-bar').replaceChildren(h('div', { class: 'row' }, fullscreen, remix, source), report);
 }
 
 // ---------------------------------------------------------------------------
 // The head and the side
 
 function renderHead() {
-  const chips = [];
-  if (game.status === 'hidden') chips.push(chip('Hidden', 'bad'));
-  if (game.approvedHours > 0) chips.push(chip(`Shipped · ${hoursText(game.approvedHours)}`, 'green'));
-  chips.push(chip(`v${game.version}`, 'blue'));
-  $('#game-head').replaceChildren(
-    h('div', { class: 'row mb-8' }, chips),
+  $('#game-head').replaceChildren(...[
+    game.status === 'hidden' ? h('div', { class: 'row mb-8' }, chip('Hidden', 'bad')) : null,
     h('h1', {}, game.title),
     h('p', { class: 'by' }, 'by ', game.owner ? h('a', { href: `/u/${game.owner.username}` }, game.owner.displayName) : 'someone',
-      ` · updated ${timeAgo(game.updatedAt)}`));
+      ` · ${plays(game.plays)} · updated ${timeAgo(game.updatedAt)}`),
+  ].filter(Boolean));
   document.title = `${game.title} · Cupid`;
 
   const about = $('#about');
@@ -97,24 +93,14 @@ function renderHead() {
   about.hidden = false;
 }
 
-function stat(value, label) {
-  return h('div', { class: 'stat' }, h('b', {}, value), h('span', {}, label));
-}
-
 async function renderSide() {
   const side = $('#side');
-  const tracked = game.hackatime?.seconds;
-  side.replaceChildren(h('div', { class: 'stat-row' },
-    stat(plays(game.plays).split(' ')[0], 'plays'),
-    stat(tracked ? hoursText(tracked / 3600) : '–', 'tracked'),
-    stat(game.devlogs, `devlog${game.devlogs === 1 ? '' : 's'}`)));
-  if (game.yours) {
-    side.append(await shipBox(), settingsPanel());
-  } else if (!me) {
-    side.append(h('div', { class: 'panel tint-yellow' }, h('h3', {}, 'Make one too'),
-      h('p', { class: 'mt-8' }, 'Cupid is a Hack Club YSWS. You make a game, ship it, and get stuff for it.'),
-      h('div', { class: 'row mt-16' }, h('a', { class: 'c-btn small ink', href: '/' }, 'How it works'))));
+  if (!game.yours) {
+    side.hidden = true;
+    page.querySelector('.play-layout').classList.add('solo');
+    return;
   }
+  side.replaceChildren(await shipBox(), settingsPanel());
 }
 
 // ---------------------------------------------------------------------------
@@ -127,7 +113,6 @@ async function shipBox() {
   const pending = ships.find((s) => s.status === 'pending');
   const last = ships.find((s) => s.status !== 'pending');
   const min = config.ysws.shipMinHours;
-  const trackedH = (game.trackedSeconds || 0) / 3600;
   const newH = (game.newSeconds ?? Math.max(0, (game.trackedSeconds || 0) - (game.shippedSeconds || 0))) / 3600;
   const parts = [h('h2', {}, pending ? 'Shipped!' : 'Ship it')];
 
@@ -149,7 +134,7 @@ async function shipBox() {
   }
 
   const meter = h('div', { class: `meter${newH >= min ? ' full' : ''}`, role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(min), 'aria-valuenow': String(Math.round(newH * 10) / 10) }, h('i'));
-  parts.push(meter, h('p', { class: 'fine' }, `You have ${hoursText(newH)} of new time since your last approved ship. A ship needs ${min} h. You've tracked ${hoursText(trackedH)} on this game in all. Art and music count for up to 30% of a ship's hours.`));
+  parts.push(meter, h('p', { class: 'fine' }, `${hoursText(newH)} of new time. A ship needs ${min} h.`));
   setTimeout(() => { meter.firstChild.style.width = `${Math.min(100, (newH / Math.max(min, 0.01)) * 100)}%`; }, 60);
 
   const verified = user.verification === 'verified';
@@ -162,12 +147,12 @@ async function shipBox() {
     [Boolean(game.githubUrl), game.githubUrl ? 'Its code is in a public repository' : 'Add the link to its public code repository in the settings below'],
     [newH >= min, `It has at least ${min} h of new time`],
   ];
-  parts.push(h('ul', { class: 'checklist' }, checks.map(([ok, text]) => h('li', { class: ok ? 'ok' : 'no' }, text))));
-  const ready = checks.every(([ok]) => ok);
+  const missing = checks.filter(([ok]) => !ok);
+  const ready = !missing.length;
+  if (!ready) parts.push(h('p', { class: 'mt-8' }, 'Before you can ship:'), h('ul', { class: 'checklist' }, missing.map(([, text]) => h('li', { class: 'no' }, text))));
   const button = h('button', { type: 'button', class: 'c-btn primary big cta', disabled: !ready }, icon('ship', 18), 'Ship this version');
   button.addEventListener('click', () => shipDialog(button));
   parts.push(button);
-  if (!ready) parts.push(h('p', { class: 'fine mt-8' }, 'You can ship when every item above has a tick.'));
   box.replaceChildren(...parts);
   return box;
 }
@@ -177,14 +162,15 @@ async function shipDialog(button) {
   const q = (name, label) => h('div', { class: 'field' }, h('label', {}, label, h('span', { class: 'subtle' }, ' (optional)')),
     h('input', { class: 'c-input wide', name, maxlength: '500' }));
   const result = await dialog({
-    title: `Ship v${game.version}?`,
+    title: 'Ship this version?',
     body: [
       h('p', { class: 'muted' }, 'A reviewer plays this exact version, reads your devlogs and checks your hours. You can keep working while you wait.'),
       h('div', { class: 'field' }, h('label', {}, 'Note for the reviewer'), note, counter(note, 2000), h('span', { class: 'error', 'data-error-for': 'note' })),
-      q('heard', 'How did you hear about Cupid?'),
-      q('doingWell', 'What are we doing well?'),
-      q('improve', 'How can we improve?'),
-      npsField(),
+      h('details', { class: 'survey' }, h('summary', {}, 'Tell us about Cupid (optional)'),
+        q('heard', 'How did you hear about Cupid?'),
+        q('doingWell', 'What are we doing well?'),
+        q('improve', 'How can we improve?'),
+        npsField()),
       h('p', { class: 'error', 'data-error-for': 'form' }),
     ],
     actions: [{ label: 'Cancel', value: null }, { label: 'Ship it', value: true, primary: true, submit: true }],
@@ -213,7 +199,8 @@ function npsField() {
 // The game's settings (the owner): Hackatime projects and the repository
 
 function settingsPanel() {
-  const panel = h('div', { class: 'panel' });
+  const done = (game.hackatimeProjects || []).length > 0 && Boolean(game.githubUrl);
+  const panel = h('details', { class: 'panel game-settings', open: !done || undefined });
   let projects = [...(game.hackatimeProjects || [])];
   const list = h('div', { class: 'row' });
   const renderList = () => {
@@ -242,7 +229,6 @@ function settingsPanel() {
   const form = h('form', { novalidate: true });
   const save = h('button', { type: 'submit', class: 'c-btn blue' }, 'Save');
   form.append(
-    h('h3', {}, 'Game settings'),
     h('div', { class: 'field mt-16' }, h('span', { class: 'label' }, 'Hackatime projects'),
       h('span', { class: 'hint' }, 'Time tracked in these projects counts for this game. When you publish from the editor, it adds its own project here.'),
       list, h('div', { class: 'row' }, h('div', { class: 'grow' }, picker), add), datalist,
@@ -264,7 +250,7 @@ function settingsPanel() {
       showError(form, err);
     }
   });
-  panel.append(form);
+  panel.append(h('summary', {}, 'Game settings'), form);
   return panel;
 }
 
@@ -325,7 +311,7 @@ function composer() {
 }
 
 function devlogEntry(d) {
-  const meta = [h('span', {}, timeAgo(d.createdAt)), chip(`v${d.gameVersion}`)];
+  const meta = [h('span', {}, timeAgo(d.createdAt))];
   if (d.hours != null) meta.push(chip(`${hoursText(d.hours)} tracked`, 'blue'));
   const body = h('div', { class: 'entry-body' }, h('p', { class: 'prose' }, d.body));
   if (d.image) {
@@ -349,8 +335,8 @@ function devlogEntry(d) {
 
 function shipEntry(s) {
   const text = s.status === 'approved'
-    ? `v${s.gameVersion} was shipped and approved for ${hoursText(s.approvedHours)}${s.hearts != null && game.yours ? ` (+${s.hearts} ♥)` : ''}.`
-    : s.status === 'pending' ? `v${s.gameVersion} was shipped with ${hoursText(s.hours)} and is waiting for review.` : `v${s.gameVersion} was shipped and needs changes.`;
+    ? `Shipped and approved for ${hoursText(s.approvedHours)}${s.hearts != null && game.yours ? ` (+${s.hearts} ♥)` : ''}.`
+    : s.status === 'pending' ? `Shipped with ${hoursText(s.hours)}, waiting for review.` : 'Shipped, and it needs changes.';
   const body = h('div', { class: 'entry-body' }, h('p', {}, h('b', {}, text)));
   if (s.feedback && game.yours) body.append(h('p', { class: 'prose mt-8 muted' }, `“${s.feedback}” — ${s.reviewer || 'a reviewer'}`));
   return h('article', { class: `entry ship ${s.status}` }, h('div', { class: 'entry-head' }, h('span', {}, timeAgo(s.reviewedAt || s.createdAt)), statusChip(s.status)), body);
@@ -364,8 +350,8 @@ async function loadTimeline() {
       .sort((a, b) => b.t - a.t);
     tl.replaceChildren(...items.map((i) => i.el()));
     if (!items.length) {
-      tl.replaceChildren(h('div', { class: 'empty' }, h('h3', {}, 'No devlogs yet.'),
-        h('p', { class: 'muted' }, game.yours ? 'Post what you worked on, with a screenshot. Reviewers read your devlogs.' : 'Check back later.')));
+      if (game.yours) tl.replaceChildren(h('p', { class: 'muted' }, 'Post what you worked on, with a screenshot. Reviewers read your devlogs.'));
+      else tl.closest('section').hidden = true;
     }
   } catch (e) {
     tl.replaceChildren(h('div', { class: 'notice bad' }, e.message));
@@ -402,7 +388,6 @@ async function main() {
   renderStage();
   renderSide();
   if (game.yours) $('#composer').replaceChildren(composer());
-  else if (!me) $('#composer').replaceChildren(h('p', { class: 'fine mb-24' }, h('a', { href: signInUrl() }, 'Sign in'), ' to make your own.'));
   loadTimeline();
 }
 

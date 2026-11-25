@@ -123,10 +123,10 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.92em; }
 .footer { margin-top: auto; background: var(--fg); color: var(--bg); }
 .footer a { color: inherit; }
 .footer-inner { width: min(1180px, 100%); margin: 0 auto; padding: 40px 16px 48px; display: grid; gap: 28px; grid-template-columns: 1fr; }
-@media (min-width: 860px) { .footer-inner { grid-template-columns: 1.4fr auto auto auto; column-gap: 48px; padding: 48px 24px 56px; } }
+@media (min-width: 860px) { .footer-inner { grid-template-columns: 1fr auto auto auto; column-gap: 48px; padding: 48px 24px 56px; } }
 .footer-brand { font: 800 22px/1 var(--font-display); letter-spacing: -0.02em; margin-bottom: 10px !important; }
 .footer-about p { max-width: 46ch; opacity: 0.85; }
-.footer-links { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); gap: 6px 28px; align-content: start; font-weight: 700; }
+.footer-links { display: grid; grid-template-columns: max-content; gap: 6px 28px; align-content: start; font-weight: 700; }
 .footer-links a { text-decoration: none; padding: 2px 0; }
 .footer-links a:hover { text-decoration: underline; }
 /* Hack Club's links (Terms, Security…): one column, easy to find. */
@@ -550,3 +550,40 @@ dialog.c-dialog::backdrop { background: var(--backdrop); }
 .steps.tiles .step p { font-weight: 700; }
 
 
+
+/* ---------------------------------------------------------------- Account
+ * One column: hearts in a line, a setup note only when something is left,
+ * games, orders when there are some, and Settings folded away. */
+
+.acct-stack { display: grid; gap: 28px; max-width: 760px; }
+.acct-section h2 { font-size: 24px; margin-bottom: 12px; }
+.acct-hearts { padding: 14px 18px; background: var(--tint-yellow); color: var(--tint-yellow-fg); border: var(--line) solid var(--hc-border); }
+.acct-hearts p { font-size: 17px; }
+.acct-hearts .heart { color: var(--red); }
+.acct-hearts .n { font-weight: 800; font-variant-numeric: tabular-nums; }
+.acct-hearts a { color: inherit; font-weight: 700; }
+.acct-more summary, .acct-settings summary { cursor: pointer; font-weight: 700; list-style: none; }
+.acct-more summary::-webkit-details-marker, .acct-settings summary::-webkit-details-marker { display: none; }
+.acct-more summary::after, .acct-settings summary::after { content: " +"; color: var(--fg-muted); }
+.acct-more[open] summary::after, .acct-settings[open] summary::after { content: " −"; }
+.acct-more { margin-top: 10px; }
+.acct-more .table-wrap { margin-top: 10px; }
+.acct-setup { padding: 16px 18px; background: var(--tint-blue); color: var(--tint-blue-fg); border: var(--line) solid var(--hc-border); }
+.acct-setup h2 { font-size: 20px; margin-bottom: 8px; color: var(--fg); }
+.acct-setup ul { margin: 0; padding-left: 18px; display: grid; gap: 12px; }
+.acct-settings { padding: 14px 18px; background: var(--surface); border: var(--line) solid var(--hc-border); }
+.acct-settings summary { font-size: 17px; }
+.acct-settings-body { display: grid; gap: 16px; margin-top: 16px; }
+.acct-settings-body .row.between p { flex: 1; }
+
+/* ---------------------------------------------------------------- Game page, simplified
+ * Visitors get the game at full width; the owner's ship box and settings sit
+ * beside it. Settings fold away once they're filled in. */
+.play-layout.solo { grid-template-columns: minmax(0, 1fr); max-width: 960px; }
+.game-settings summary { cursor: pointer; font: 800 18px/1.2 var(--font-display); list-style: none; }
+.game-settings summary::-webkit-details-marker { display: none; }
+.game-settings summary::after { content: " +"; color: var(--fg-muted); }
+.game-settings[open] summary::after { content: " −"; }
+.survey { margin-top: 4px; }
+.survey summary { cursor: pointer; font-weight: 700; color: var(--fg-muted); }
+.survey[open] { display: grid; gap: 12px; }

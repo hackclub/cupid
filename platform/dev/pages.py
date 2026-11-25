@@ -178,7 +178,7 @@ page('account.html', 'Your account · Cupid', '''
 <div class="wrap page">
   <div class="row between" id="account-head"><h1>Your account</h1></div>
   <div id="account-flash" class="mt-16"></div>
-  <div class="account-grid mt-24" id="account"></div>
+  <div class="acct-stack mt-24" id="account"></div>
 </div>
 ''', 'account.js', robots=True)
 
@@ -239,11 +239,6 @@ page('signup.html', 'Pick a username · Cupid', '''
         <input class="c-input wide" id="username" name="username" autocomplete="username" required maxlength="20" spellcheck="false" autocapitalize="none">
         <span class="hint" id="username-rules">3 to 20 characters long, using lower-case letters, numbers, - and _. It must start with a letter or number.</span>
         <span class="error" data-error-for="username"></span>
-      </div>
-      <div class="field">
-        <label for="displayName">Display name <span class="subtle">(optional)</span></label>
-        <input class="c-input wide" id="displayName" name="displayName" maxlength="40">
-        <span class="error" data-error-for="displayName"></span>
       </div>
       <p class="error" data-error-for="form"></p>
       <button class="c-btn primary big cta" type="submit">Make my account</button>
