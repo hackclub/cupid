@@ -4,8 +4,8 @@
 
 import { HttpError, json, readJson, withPublicCors } from './http.js';
 import { db, newId, rateLimit, ID_PATTERN } from './db.js';
-import { actorKey, currentUser, hasRole, ipHash, isAdminToken, requireUser } from './auth.js';
-import { GAME_FILE, THUMBNAIL_FILE, readGameBytes, readGameFile, removeGameFiles, removeImage, storeGameFiles } from './storage.js';
+import { actorKey, currentUser, hasRole, ipHash, isAdminToken, lockUser, requireUser } from './auth.js';
+import { readFile, save, serveFile, storeWith, sweepSoon } from './storage.js';
 import { MAX_TEXT_BYTES, inspectZip, readEntry } from './zip.js';
 import { checkAddress, noteAddress } from './bans.js';
 import { gameHours, projectsOf, refreshGameHours } from './hackatime.js';
@@ -40,9 +40,9 @@ export const SELECT_GAME = `SELECT g.*, u.username AS owner_username, u.display_
     u.hackatime_id IS NOT NULL AS owner_hackatime
   FROM games g LEFT JOIN users u ON u.id = g.owner_id`;
 
-export function getRow(id) {
+export async function getRow(id) {
   if (!ID_RE.test(id)) return null;
-  return db.get(`${SELECT_GAME} WHERE g.id = ?`, id);
+  return db.get(`${SELECT_GAME} WHERE g.id = $1`, id);
 }
 
 export function slug(title) {
@@ -87,8 +87,8 @@ export const isOwner = (ctx, row) => {
 export const isStaff = (ctx) => isAdminToken(ctx) || hasRole(currentUser(ctx), 'reviewer');
 
 /** The row, if the game exists and this request may see it (hidden games: only the owner and staff). */
-export function visibleRow(ctx, id) {
-  const row = getRow(id);
+export async function visibleRow(ctx, id) {
+  const row = await getRow(id);
   if (!row) throw new HttpError(404, "This game doesn't exist, or it was deleted.");
   if (row.status !== 'public' && !isOwner(ctx, row) && !isStaff(ctx)) {
     throw new HttpError(404, 'This game is hidden while a moderator looks at it.', { hidden: true });
@@ -97,9 +97,9 @@ export function visibleRow(ctx, id) {
 }
 
 /** The row, if the signed-in user owns the game. editor: whether an editor token may. */
-export function ownedRow(ctx, id, { editor = true } = {}) {
+export async function ownedRow(ctx, id, { editor = true } = {}) {
   const user = requireUser(ctx, { editor });
-  const row = getRow(id);
+  const row = await getRow(id);
   if (!row) throw new HttpError(404, "This game doesn't exist, or it was deleted.");
   if (row.owner_id !== user.id) throw new HttpError(403, 'This game belongs to another account.');
   return { user, row };
@@ -159,7 +159,7 @@ async function readUpload(ctx) {
   if (meta.remixOf != null && meta.remixOf !== '') {
     if (typeof meta.remixOf !== 'string' || !ID_RE.test(meta.remixOf)) throw new HttpError(422, 'remixOf must be a game id.', { field: 'remixOf' });
     // A remix of a game that has since been deleted is just a game.
-    if (getRow(meta.remixOf)) fields.remixOf = meta.remixOf;
+    if (await getRow(meta.remixOf)) fields.remixOf = meta.remixOf;
   }
 
   const game = form.get('game');
@@ -178,10 +178,14 @@ async function readUpload(ctx) {
   return { fields, gameBytes, thumbnail };
 }
 
-/** Adds the editor's project to a game's list, unless another of the owner's games has it. */
-function withProject(ownerId, gameId, list, name) {
+/**
+ * Adds the editor's project to a game's list, unless another of the owner's
+ * games has it. Inside the transaction that saves the list, after
+ * lockUser(owner), so two of the owner's games can't take it at once.
+ */
+async function withProject(ownerId, gameId, list, name) {
   if (!name || list.includes(name) || list.length >= MAX_PROJECTS) return list;
-  const taken = db.all('SELECT id, hackatime_projects FROM games WHERE owner_id = ? AND id != ?', ownerId, gameId ?? '')
+  const taken = (await db.all('SELECT id, hackatime_projects FROM games WHERE owner_id = $1 AND id <> $2', ownerId, gameId ?? ''))
     .some((g) => projectsOf(g).includes(name));
   return taken ? list : [...list, name];
 }
@@ -210,56 +214,62 @@ export function getConfig(ctx) {
   });
 }
 
+/** The game's files to store: the .love, and the thumbnail if there is one. */
+const gameFiles = (id, gameBytes, thumbnail) => [
+  ['source', id, gameBytes, 'application/octet-stream'],
+  ...(thumbnail ? [['thumbnail', id, thumbnail, 'image/png']] : []),
+];
+
 export async function publishGame(ctx) {
   const user = requireUser(ctx, { editor: true });
-  checkAddress(ctx, 'publish games');
-  rateLimit(`publish:u:${user.id}`, ctx.config.publishLimit, 'published');
-  noteAddress(ctx, user.id);
+  await checkAddress(ctx, 'publish games');
+  await rateLimit(`publish:u:${user.id}`, ctx.config.publishLimit, 'published');
+  await noteAddress(ctx, user.id);
   const { fields, gameBytes, thumbnail } = await readUpload(ctx);
 
   const id = newId();
   const now = Date.now();
-  const projects = withProject(user.id, null, [], fields.hackatimeProject);
-  await storeGameFiles(id, gameBytes, thumbnail);
-  try {
-    db.run(
+  await storeWith(gameFiles(id, gameBytes, thumbnail), async (files) => {
+    if (!await lockUser(user.id)) throw new HttpError(401, 'You need to sign in first.', { code: 'sign-in' });
+    const projects = await withProject(user.id, null, [], fields.hackatimeProject);
+    await db.run(
       `INSERT INTO games (id, owner_id, title, description, engine_version, remix_of,
          has_thumbnail, game_size, version, plays, status, created_at, updated_at, hackatime_projects)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 'public', ?, ?, ?)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1, 0, 'public', $9, $9, $10)`,
       id, user.id, fields.title, fields.description, fields.engineVersion,
-      fields.remixOf, thumbnail ? 1 : 0, gameBytes.length, now, now, JSON.stringify(projects));
-  } catch (e) {
-    await removeGameFiles(id);
-    throw e;
-  }
+      fields.remixOf, Boolean(thumbnail), gameBytes.length, now, JSON.stringify(projects));
+    for (const f of files) await save(f);
+  });
   refreshGameHours(ctx.config, id, { force: true });
-  return json({ id, game: publicGame(getRow(id), ctx.origin) }, 201);
+  return json({ id, game: publicGame(await getRow(id), ctx.origin) }, 201);
 }
 
 export async function updateGame(ctx, id) {
-  const { user, row } = ownedRow(ctx, id);
-  checkAddress(ctx, 'publish games');
-  rateLimit(`publish:u:${user.id}`, ctx.config.publishLimit, 'published');
-  noteAddress(ctx, user.id);
+  const { user } = await ownedRow(ctx, id);
+  await checkAddress(ctx, 'publish games');
+  await rateLimit(`publish:u:${user.id}`, ctx.config.publishLimit, 'published');
+  await noteAddress(ctx, user.id);
   const { fields, gameBytes, thumbnail } = await readUpload(ctx);
 
-  const version = row.version + 1;
   // An update without a thumbnail keeps the one the game has: the site's
-  // thumbnail is the game's cover, and ships need one.
-  await storeGameFiles(id, gameBytes, thumbnail, { keepThumbnail: true });
-  // remixOf is fixed when a game is first published. A hidden game stays
-  // hidden until a moderator restores it.
-  db.run(
-    `UPDATE games SET title = ?, description = ?, engine_version = ?,
-       has_thumbnail = MAX(has_thumbnail, ?), game_size = ?, version = ?, updated_at = ?
-     WHERE id = ?`,
-    fields.title, fields.description, fields.engineVersion,
-    thumbnail ? 1 : 0, gameBytes.length, version, Date.now(), id);
-  const projects = projectsOf(row);
-  const next = withProject(user.id, id, projects, fields.hackatimeProject);
-  if (next.length !== projects.length) db.run('UPDATE games SET hackatime_projects = ? WHERE id = ?', JSON.stringify(next), id);
+  // thumbnail is the game's cover, and ships need one. remixOf is fixed when
+  // a game is first published. A hidden game stays hidden until a moderator
+  // restores it. Two updates at once each get their own version.
+  await storeWith(gameFiles(id, gameBytes, thumbnail), async (files) => {
+    await lockUser(user.id);
+    const updated = await db.get(
+      `UPDATE games SET title = $1, description = $2, engine_version = $3,
+         has_thumbnail = has_thumbnail OR $4, game_size = $5, version = version + 1, updated_at = $6
+       WHERE id = $7 AND owner_id = $8 RETURNING hackatime_projects`,
+      fields.title, fields.description, fields.engineVersion, Boolean(thumbnail), gameBytes.length, Date.now(), id, user.id);
+    if (!updated) throw new HttpError(404, "This game doesn't exist, or it was deleted.");
+    const projects = projectsOf(updated);
+    const next = await withProject(user.id, id, projects, fields.hackatimeProject);
+    if (next.length !== projects.length) await db.run('UPDATE games SET hackatime_projects = $1 WHERE id = $2', JSON.stringify(next), id);
+    for (const f of files) await save(f);
+  });
   refreshGameHours(ctx.config, id, { force: true });
-  const updated = getRow(id);
+  const updated = await getRow(id);
   return json({ id, game: { ...publicGame(updated, ctx.origin), status: updated.status } });
 }
 
@@ -269,58 +279,64 @@ export async function updateGame(ctx, id) {
  * of the owner's games are refused, so time can't count twice.
  */
 export async function patchGame(ctx, id) {
-  const { user, row } = ownedRow(ctx, id);
+  const { user } = await ownedRow(ctx, id);
   const body = await readJson(ctx.request);
   const sets = [];
   const binds = [];
+  let names = null;
   if ('hackatimeProjects' in body) {
     if (!Array.isArray(body.hackatimeProjects) || body.hackatimeProjects.length > MAX_PROJECTS) {
       throw new HttpError(422, `You can link at most ${MAX_PROJECTS} Hackatime projects.`, { field: 'hackatimeProjects' });
     }
-    const names = [...new Set(body.hackatimeProjects.map((n) => cleanProjectName(n, 'hackatimeProjects')).filter(Boolean))];
-    const others = db.all('SELECT title, hackatime_projects FROM games WHERE owner_id = ? AND id != ?', user.id, id);
-    for (const name of names) {
-      const other = others.find((g) => projectsOf(g).includes(name));
-      if (other) throw new HttpError(409, `"${name}" already counts for “${other.title}”. A project's time can only count for one game.`, { field: 'hackatimeProjects' });
-    }
+    names = [...new Set(body.hackatimeProjects.map((n) => cleanProjectName(n, 'hackatimeProjects')).filter(Boolean))];
     // New hours always count from the total at the last approved ship
     // (games.shipped_seconds), whatever is linked; reviewers see the time
     // per project.
-    sets.push('hackatime_projects = ?', 'hackatime_seconds = NULL', 'hackatime_breakdown = NULL', 'hackatime_checked_at = NULL');
     binds.push(JSON.stringify(names));
+    sets.push(`hackatime_projects = $${binds.length}`, 'hackatime_seconds = NULL', 'hackatime_breakdown = NULL', 'hackatime_checked_at = NULL');
   }
   if ('githubUrl' in body) {
-    sets.push('github_url = ?');
     binds.push(cleanRepoUrl(body.githubUrl));
+    sets.push(`github_url = $${binds.length}`);
   }
   if (!sets.length) throw new HttpError(422, 'Send hackatimeProjects or githubUrl.');
-  db.run(`UPDATE games SET ${sets.join(', ')}, updated_at = updated_at WHERE id = ?`, ...binds, id);
-  if ('hackatimeProjects' in body) refreshGameHours(ctx.config, id, { force: true });
-  const updated = getRow(id);
+  await db.tx(async () => {
+    await lockUser(user.id);
+    if (names) {
+      const others = await db.all('SELECT title, hackatime_projects FROM games WHERE owner_id = $1 AND id <> $2', user.id, id);
+      for (const name of names) {
+        const other = others.find((g) => projectsOf(g).includes(name));
+        if (other) throw new HttpError(409, `"${name}" already counts for “${other.title}”. A project's time can only count for one game.`, { field: 'hackatimeProjects' });
+      }
+    }
+    await db.run(`UPDATE games SET ${sets.join(', ')} WHERE id = $${binds.length + 1}`, ...binds, id);
+  });
+  if (names) refreshGameHours(ctx.config, id, { force: true });
+  const updated = await getRow(id);
   return json({ game: { ...publicGame(updated, ctx.origin), hackatimeProjects: projectsOf(updated) } });
 }
 
 export async function deleteGame(ctx, id) {
-  ownedRow(ctx, id);
-  if (db.get("SELECT 1 FROM ships WHERE game_id = ? AND status = 'approved'", id)) {
-    throw new HttpError(409, "This game can't be deleted because it has approved ships, which are part of the YSWS record. Ask an admin if it really has to go.", { code: 'shipped' });
-  }
-  await removeGame(id);
+  await ownedRow(ctx, id);
+  await removeGame(id, { keepShipped: true });
   return json({ id, deleted: true });
 }
 
-export async function removeGame(id) {
-  const devlogImages = db.all('SELECT id, image_ext FROM devlogs WHERE game_id = ? AND image_ext IS NOT NULL', id);
-  db.tx(() => {
-    db.run('DELETE FROM games WHERE id = ?', id);
-    db.run('DELETE FROM reports WHERE game_id = ?', id);
-    db.run('DELETE FROM plays WHERE game_id = ?', id);
-  });
-  await removeGameFiles(id);
-  for (const d of devlogImages) await removeImage('devlogs', d.id, d.image_ext);
+/**
+ * Deletes a game: its devlogs, ships, reports, plays and files go with it
+ * (foreign keys), and R2 objects are deleted after. keepShipped: refuse if
+ * it has approved ships (checked in the same statement, so a ship approved
+ * meanwhile still counts).
+ */
+export async function removeGame(id, { keepShipped = false } = {}) {
+  const res = await db.run(`DELETE FROM games WHERE id = $1${keepShipped ? " AND NOT EXISTS (SELECT 1 FROM ships WHERE game_id = $1 AND status = 'approved')" : ''}`, id);
+  if (!res.rowCount && keepShipped && await getRow(id)) {
+    throw new HttpError(409, "This game can't be deleted because it has approved ships, which are part of the YSWS record. Ask an admin if it really has to go.", { code: 'shipped' });
+  }
+  sweepSoon();
 }
 
-export function listGames(ctx) {
+export async function listGames(ctx) {
   const { url } = ctx;
   const sortParam = url.searchParams.get('sort');
   const sort = ['popular', 'shipped'].includes(sortParam) ? sortParam : 'new';
@@ -332,18 +348,19 @@ export function listGames(ctx) {
   const where = ["g.status = 'public'", "u.status = 'active'"];
   const binds = [];
   if (q) {
-    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    where.push("(g.title LIKE ? ESCAPE '\\' OR g.description LIKE ? ESCAPE '\\')");
-    binds.push(like, like);
+    // Case-insensitive, as people type it.
+    binds.push(`%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+    where.push(`(g.title ILIKE $${binds.length} OR g.description ILIKE $${binds.length})`);
   }
   if (username) {
-    where.push('u.username = ?');
-    binds.push(username);
+    binds.push(username.toLowerCase());
+    where.push(`u.username = $${binds.length}`);
   }
   if (sort === 'shipped') where.push('g.approved_seconds > 0');
   const order = sort === 'popular' ? 'g.plays DESC, g.created_at DESC'
     : sort === 'shipped' ? 'g.updated_at DESC' : 'g.created_at DESC';
-  const results = db.all(`${SELECT_GAME} WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ? OFFSET ?`, ...binds, limit + 1, offset);
+  const results = await db.all(`${SELECT_GAME} WHERE ${where.join(' AND ')} ORDER BY ${order}, g.id LIMIT $${binds.length + 1} OFFSET $${binds.length + 2}`,
+    ...binds, limit + 1, offset);
   const more = results.length > limit;
   return json({
     sort,
@@ -353,20 +370,24 @@ export function listGames(ctx) {
   });
 }
 
-export function getGame(ctx, id) {
-  const row = visibleRow(ctx, id);
+export async function getGame(ctx, id) {
+  const row = await visibleRow(ctx, id);
   const game = publicGame(row, ctx.origin);
   // In the background: this answer has the cached hours.
   if (row.owner_hackatime) refreshGameHours(ctx.config, id);
   if (row.remix_of) {
-    const original = getRow(row.remix_of);
+    const original = await getRow(row.remix_of);
     game.remixOf = original && original.status === 'public'
       ? { id: original.id, title: original.title, playUrl: `${ctx.origin}/play/${original.id}` }
       : null;
   }
-  game.remixes = db.get("SELECT COUNT(*) AS n FROM games WHERE remix_of = ? AND status = 'public'", id).n;
-  game.devlogs = db.get('SELECT COUNT(*) AS n FROM devlogs WHERE game_id = ?', id).n;
-  game.ships = db.get("SELECT COUNT(*) AS n FROM ships WHERE game_id = ? AND status = 'approved'", id).n;
+  const counts = await db.get(`SELECT
+      (SELECT COUNT(*) FROM games WHERE remix_of = $1 AND status = 'public') AS remixes,
+      (SELECT COUNT(*) FROM devlogs WHERE game_id = $1) AS devlogs,
+      (SELECT COUNT(*) FROM ships WHERE game_id = $1 AND status = 'approved') AS ships`, id);
+  game.remixes = counts.remixes;
+  game.devlogs = counts.devlogs;
+  game.ships = counts.ships;
   if (row.status !== 'public') game.status = row.status;
   if (isOwner(ctx, row)) {
     game.yours = true;
@@ -382,22 +403,13 @@ export function getGame(ctx, id) {
   return json({ game });
 }
 
-async function fileResponse(ctx, row, name, headers) {
-  const file = await readGameFile(row.id, name, ctx.request);
-  if (!file) return null;
-  const h = new Headers({ ...headers, ETag: file.etag });
-  if (file.notModified) return new Response(null, { status: 304, headers: h });
-  h.set('Content-Length', String(file.size));
-  return new Response(file.body, { headers: h });
-}
-
 /**
  * The game's .love, at /api/games/<id>/<any name>.love: the player shows
  * that name. Public games can be fetched by the sandboxed player (CORS).
  */
 export async function getGameFile(ctx, id) {
-  const row = visibleRow(ctx, id);
-  const res = await fileResponse(ctx, row, GAME_FILE, {
+  const row = await visibleRow(ctx, id);
+  const res = await serveFile('source', row.id, ctx.request, {
     'Content-Type': 'application/octet-stream',
     'Content-Disposition': `attachment; filename="${slug(row.title)}.love"`,
     'Cache-Control': row.status === 'public' ? 'public, max-age=0, must-revalidate' : 'private, no-store',
@@ -407,8 +419,8 @@ export async function getGameFile(ctx, id) {
 }
 
 export async function getThumbnail(ctx, id) {
-  const row = visibleRow(ctx, id);
-  const res = row.has_thumbnail ? await fileResponse(ctx, row, THUMBNAIL_FILE, {
+  const row = await visibleRow(ctx, id);
+  const res = row.has_thumbnail ? await serveFile('thumbnail', row.id, ctx.request, {
     'Content-Type': 'image/png',
     'Cache-Control': row.status === 'public' ? 'public, max-age=86400' : 'private, no-store',
   }) : null;
@@ -417,17 +429,23 @@ export async function getThumbnail(ctx, id) {
 }
 
 /** Counts a play: one per person (account, or IP address) per game per day. */
-export function countPlay(ctx, id) {
-  const row = getRow(id);
+export async function countPlay(ctx, id) {
+  const row = await getRow(id);
   if (!row || row.status !== 'public') throw new HttpError(404, "This game doesn't exist, or it was deleted.");
   const day = Math.floor(Date.now() / 86400_000);
-  const inserted = db.run('INSERT OR IGNORE INTO plays (game_id, viewer, day) VALUES (?, ?, ?)', id, actorKey(ctx), day);
   let plays = row.plays;
-  if (inserted.changes > 0) {
-    plays = db.get('UPDATE games SET plays = plays + 1 WHERE id = ? RETURNING plays', id).plays;
-    if (Math.random() < 0.02) db.run('DELETE FROM plays WHERE day < ?', day - 1);
+  let counted = false;
+  try {
+    counted = (await db.run('INSERT INTO plays (game_id, viewer, day) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', id, actorKey(ctx), day)).rowCount > 0;
+  } catch (e) {
+    if (e.code === '23503') throw new HttpError(404, "This game doesn't exist, or it was deleted.");
+    throw e;
   }
-  return json({ id, plays, counted: inserted.changes > 0 });
+  if (counted) {
+    plays = (await db.get('UPDATE games SET plays = plays + 1 WHERE id = $1 RETURNING plays', id))?.plays ?? plays;
+    if (Math.random() < 0.02) await db.run('DELETE FROM plays WHERE day < $1', day - 1);
+  }
+  return json({ id, plays, counted });
 }
 
 /**
@@ -442,50 +460,57 @@ export async function reportGame(ctx, id) {
   if (!reason) throw new HttpError(422, `Pick a reason: ${REPORT_REASONS.map((r) => r.id).join(', ')}.`, { field: 'reason' });
   const note = cleanNote(body.note);
 
-  const row = getRow(id);
+  const row = await getRow(id);
   if (!row) throw new HttpError(404, "This game doesn't exist, or it was deleted.");
   if (row.status !== 'public') return json({ ok: true, hidden: true });
 
   const who = actorKey(ctx);
-  checkAddress(ctx, 'report games');
-  rateLimit(`report:ip:${ipHash(ctx)}`, config.reportLimit, 'sent reports');
-  if (who.startsWith('u:')) rateLimit(`report:${who}`, config.reportLimit, 'sent reports');
-  if (db.get('SELECT id FROM reports WHERE game_id = ? AND reporter = ? AND resolved = 0', id, who)) {
-    return json({ ok: true, hidden: false, alreadyReported: true });
-  }
-
-  db.run('INSERT INTO reports (game_id, reason, note, reporter, created_at) VALUES (?, ?, ?, ?, ?)', id, reason.id, note, who, Date.now());
-  const open = db.get('SELECT COUNT(DISTINCT reporter) AS n FROM reports WHERE game_id = ? AND resolved = 0', id).n;
-  let hidden = false;
-  if (open >= config.reportThreshold) {
-    db.run("UPDATE games SET status = 'hidden', hidden_by = 'reports' WHERE id = ? AND status = 'public'", id);
-    hidden = true;
-  }
-  return json({ ok: true, hidden });
+  await checkAddress(ctx, 'report games');
+  await rateLimit(`report:ip:${ipHash(ctx)}`, config.reportLimit, 'sent reports');
+  if (who.startsWith('u:')) await rateLimit(`report:${who}`, config.reportLimit, 'sent reports');
+  // One open report per reporter (a unique index), even when they click twice at once.
+  const added = await db.run(`INSERT INTO reports (game_id, reason, note, reporter, created_at) VALUES ($1, $2, $3, $4, $5)
+    ON CONFLICT (game_id, reporter) WHERE NOT resolved DO NOTHING`, id, reason.id, note, who, Date.now());
+  if (!added.rowCount) return json({ ok: true, hidden: false, alreadyReported: true });
+  // Counted and hidden in one statement, so the report that crosses the threshold hides it.
+  const hid = await db.run(`UPDATE games SET status = 'hidden', hidden_by = 'reports' WHERE id = $1 AND status = 'public'
+    AND (SELECT COUNT(DISTINCT reporter) FROM reports WHERE game_id = $1 AND NOT resolved) >= $2`, id, config.reportThreshold);
+  return json({ ok: true, hidden: hid.rowCount > 0 });
 }
 
 // ---------------------------------------------------------------------------
 // The public source: the YSWS "Code URL" when a game has no repository.
 
 const TEXT_EXT = /\.(lua|txt|md|json|glsl|frag|vert|shader|csv|tsv|xml|yaml|yml|ini|cfg|toml|sfx|song|tmx|tsx|ldtk|license|gitignore)$/i;
+// Recently read games (most recent last), kept to MAX_SOURCE_CACHE bytes.
 const sourceCache = new Map();
+const MAX_SOURCE_CACHE = 64 * 1024 * 1024;
 
 async function sourceOf(row) {
   const key = `${row.id}:${row.version}`;
   let entry = sourceCache.get(key);
-  if (!entry) {
-    const bytes = await readGameBytes(row.id);
+  if (entry) {
+    sourceCache.delete(key);
+  } else {
+    const bytes = await readFile('source', row.id);
+    if (!bytes) throw new HttpError(404, "This game's file is missing.");
     const { entries } = inspectZip(bytes);
     entry = { bytes, entries };
-    if (sourceCache.size > 20) sourceCache.clear();
-    sourceCache.set(key, entry);
+  }
+  sourceCache.set(key, entry);
+  let total = 0;
+  for (const e of sourceCache.values()) total += e.bytes.length;
+  for (const [k, e] of sourceCache) {
+    if (total <= MAX_SOURCE_CACHE || k === key) break;
+    sourceCache.delete(k);
+    total -= e.bytes.length;
   }
   return entry;
 }
 
 /** GET /api/games/<id>/source: the files in the game, and which can be shown as text. */
 export async function getSource(ctx, id) {
-  const row = visibleRow(ctx, id);
+  const row = await visibleRow(ctx, id);
   const { entries } = await sourceOf(row);
   const files = entries
     .map((e) => ({ path: e.name, size: e.usize, text: (TEXT_EXT.test(e.name) || !/\.[^/]+$/.test(e.name)) && e.usize <= MAX_TEXT_BYTES }))
@@ -495,7 +520,7 @@ export async function getSource(ctx, id) {
 
 /** GET /api/games/<id>/source/file?path=: one text file of the game. */
 export async function getSourceFile(ctx, id) {
-  const row = visibleRow(ctx, id);
+  const row = await visibleRow(ctx, id);
   const path = ctx.url.searchParams.get('path') || '';
   const { bytes, entries } = await sourceOf(row);
   const entry = entries.find((e) => e.name === path);

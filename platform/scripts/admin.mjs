@@ -1,5 +1,7 @@
-// Staff work from the server's shell: calls the admin API of the site
-// running on this machine with ADMIN_TOKEN (from the environment or .env).
+// Staff work from a shell: calls the site's admin API with ADMIN_TOKEN
+// (from the environment or .env), on this machine or at ADMIN_URL (for
+// example the site's address, or from inside its pod on Orchard). It only
+// talks HTTP, so it needs no access to the database.
 //
 //   node scripts/admin.mjs stats                       the numbers
 //   node scripts/admin.mjs role <username> <user|reviewer|admin>

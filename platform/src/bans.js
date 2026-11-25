@@ -11,54 +11,52 @@ import { ipHash } from './auth.js';
 const DAY = 24 * 60 * 60 * 1000;
 export const DEFAULT_BAN_DAYS = 30;
 
-function activeBan(hash) {
-  return db.get('SELECT reason, expires_at FROM address_bans WHERE ip_hash = ? AND (expires_at IS NULL OR expires_at > ?)', hash, Date.now());
+async function activeBan(hash) {
+  return db.get('SELECT reason, expires_at FROM address_bans WHERE ip_hash = $1 AND (expires_at IS NULL OR expires_at > $2)', hash, Date.now());
 }
 
 /** Refuses the request if this address is banned. what: "make accounts", "publish" … */
-export function checkAddress(ctx, what) {
-  const ban = activeBan(ipHash(ctx));
+export async function checkAddress(ctx, what) {
+  const ban = await activeBan(ipHash(ctx));
   if (!ban) return;
   const until = ban.expires_at ? ` until ${new Date(ban.expires_at).toISOString().slice(0, 10)}` : '';
   throw new HttpError(403, `A moderator has blocked this network, so you can’t ${what} from it${until}. You can still play games.`, { code: 'address-banned' });
 }
 
 /** Remembers that an account was used from this address (for banning it later). */
-export function noteAddress(ctx, userId) {
+export async function noteAddress(ctx, userId) {
   const now = Date.now();
-  db.run(`INSERT INTO user_addresses (user_id, ip_hash, last_seen) VALUES (?, ?, ?)
-          ON CONFLICT (user_id, ip_hash) DO UPDATE SET last_seen = excluded.last_seen`, userId, ipHash(ctx), now);
-  db.run('DELETE FROM user_addresses WHERE last_seen < ?', now - 30 * DAY);
+  await db.run(`INSERT INTO user_addresses (user_id, ip_hash, last_seen) VALUES ($1, $2, $3)
+                ON CONFLICT (user_id, ip_hash) DO UPDATE SET last_seen = EXCLUDED.last_seen`, userId, ipHash(ctx), now);
+  if (Math.random() < 0.05) await db.run('DELETE FROM user_addresses WHERE last_seen < $1', now - 30 * DAY);
 }
 
 /** The address hashes an account was used from lately. */
-export function addressesOf(userId) {
-  return db.all('SELECT ip_hash FROM user_addresses WHERE user_id = ? ORDER BY last_seen DESC', userId).map((r) => r.ip_hash);
+export async function addressesOf(userId) {
+  return (await db.all('SELECT ip_hash FROM user_addresses WHERE user_id = $1 AND last_seen > $2 ORDER BY last_seen DESC', userId, Date.now() - 30 * DAY))
+    .map((r) => r.ip_hash);
 }
 
 /** Bans address hashes for days (0: until lifted). Returns how many. */
-export function banAddresses(hashes, reason = '', days = DEFAULT_BAN_DAYS) {
+export async function banAddresses(hashes, reason = '', days = DEFAULT_BAN_DAYS) {
   const now = Date.now();
   const expires = days > 0 ? now + days * DAY : null;
-  db.tx(() => {
+  await db.tx(async () => {
     for (const hash of hashes) {
-      db.run(`INSERT INTO address_bans (ip_hash, reason, created_at, expires_at) VALUES (?, ?, ?, ?)
-              ON CONFLICT (ip_hash) DO UPDATE SET reason = excluded.reason, created_at = excluded.created_at, expires_at = excluded.expires_at`,
+      await db.run(`INSERT INTO address_bans (ip_hash, reason, created_at, expires_at) VALUES ($1, $2, $3, $4)
+                    ON CONFLICT (ip_hash) DO UPDATE SET reason = EXCLUDED.reason, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at`,
       hash, reason, now, expires);
     }
   });
   return hashes.length;
 }
 
-export function unbanAddresses(hashes) {
-  let n = 0;
-  db.tx(() => {
-    for (const hash of hashes) n += Number(db.run('DELETE FROM address_bans WHERE ip_hash = ?', hash).changes);
-  });
-  return n;
+export async function unbanAddresses(hashes) {
+  if (!hashes.length) return 0;
+  return (await db.run('DELETE FROM address_bans WHERE ip_hash = ANY($1::text[])', hashes)).rowCount;
 }
 
-export function listAddressBans() {
-  db.run('DELETE FROM address_bans WHERE expires_at IS NOT NULL AND expires_at <= ?', Date.now());
-  return db.all('SELECT ip_hash AS hash, reason, created_at AS createdAt, expires_at AS expiresAt FROM address_bans ORDER BY created_at DESC');
+export async function listAddressBans() {
+  await db.run('DELETE FROM address_bans WHERE expires_at IS NOT NULL AND expires_at <= $1', Date.now());
+  return db.all('SELECT ip_hash AS hash, reason, created_at AS "createdAt", expires_at AS "expiresAt" FROM address_bans ORDER BY created_at DESC');
 }

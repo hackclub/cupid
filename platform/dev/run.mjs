@@ -2,7 +2,9 @@
 // Hackatime and Airtable (dev/standins.mjs), so every part works without
 // registering apps: sign in as one of five pretend people, connect a
 // pretend Hackatime (projects get a few hours by themselves), ship, review,
-// buy. Data goes to platform/data-dev/.
+// buy. Data goes to platform/data-dev/pg, a PGlite database (real
+// PostgreSQL in WebAssembly, no install), files included; DATABASE_URL picks
+// another (postgres://… for a real one, pglite:memory for a fresh start).
 //
 //   node dev/run.mjs            (PORT, default 8787)
 //   node dev/run.mjs --seed     also publish the editor's examples as games
@@ -36,7 +38,7 @@ const env = {
   CUPID_DEV: '1',
   PORT: String(port),
   PUBLIC_URL: process.env.PUBLIC_URL || `http://localhost:${port}`,
-  DATA_DIR: process.env.DATA_DIR || 'data-dev',
+  DATABASE_URL: process.env.DATABASE_URL || 'pglite:data-dev/pg',
   ADMIN_TOKEN: process.env.ADMIN_TOKEN || 'dev-admin',
   ADMIN_SLACK_IDS: 'U0DEVADMIN',
   HACKCLUB_CLIENT_ID: HC.clientId,

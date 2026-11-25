@@ -1,7 +1,8 @@
 // Fills a local site (dev/run.mjs) with games: the editor's examples
 // (web/examples/*), published by an account called "examples", with covers.
 // It signs in through the Hack Club stand-in, so it only works with
-// dev/run.mjs, never against a real Hack Club.
+// dev/run.mjs, never against a real Hack Club. It only talks HTTP to the
+// site, which keeps the games in its database (or R2).
 //
 //   node scripts/seed.mjs http://localhost:8787
 

@@ -21,7 +21,7 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import { HttpError, cookie, json, readCookie, redirect } from './http.js';
-import { db, rateLimit } from './db.js';
+import { background, db, rateLimit } from './db.js';
 import { auth, requireSameOrigin, requireUser } from './auth.js';
 import { safeNext } from './hackclub.js';
 import { seal, unseal } from './seal.js';
@@ -93,20 +93,20 @@ async function revokeAt(config, token) {
 }
 
 /** Forgets a user's Hackatime link and the hours cached on their games. */
-function clearLink(userId) {
-  db.tx(() => {
-    db.run('UPDATE users SET hackatime_id = NULL, hackatime_token = NULL, hackatime_connected_at = NULL, updated_at = ? WHERE id = ?', Date.now(), userId);
-    db.run('UPDATE games SET hackatime_seconds = NULL, hackatime_breakdown = NULL, hackatime_checked_at = NULL WHERE owner_id = ?', userId);
+async function clearLink(userId) {
+  await db.tx(async () => {
+    await db.run('UPDATE users SET hackatime_id = NULL, hackatime_token = NULL, hackatime_connected_at = NULL, updated_at = $1 WHERE id = $2', Date.now(), userId);
+    await db.run('UPDATE games SET hackatime_seconds = NULL, hackatime_breakdown = NULL, hackatime_checked_at = NULL WHERE owner_id = $1', userId);
   });
 }
 
 /** The user's access token, or null (not connected; or it doesn't decrypt, and then the link is cleared). */
-function storedToken(config, user) {
+async function storedToken(config, user) {
   if (!user.hackatime_id || !user.hackatime_token) return null;
   const token = decryptToken(config, user.id, user.hackatime_token);
   if (!token) {
     console.error(`Hackatime: user ${user.id}'s token didn't decrypt (was SECRET changed?); unlinking.`);
-    clearLink(user.id);
+    await clearLink(user.id);
   }
   return token;
 }
@@ -132,7 +132,7 @@ function projectsPath(config, names) {
  */
 export async function projectSeconds(config, user, names) {
   if (!config.hackatime) throw turnedOff();
-  const token = storedToken(config, user);
+  const token = await storedToken(config, user);
   if (!token) throw notConnected();
   let r;
   try {
@@ -142,7 +142,7 @@ export async function projectSeconds(config, user, names) {
     throw unreachable();
   }
   if (revokedStatus(r.status)) {
-    clearLink(user.id);
+    await clearLink(user.id);
     throw notConnected();
   }
   if (r.status !== 200 || !Array.isArray(r.data?.projects)) {
@@ -247,20 +247,23 @@ export async function callback(ctx) {
   }
 
   // A Hackatime account is connected to one account here at a time:
-  // connecting it here moves it (the OAuth just proved it's theirs).
-  const previous = db.all('SELECT id, hackatime_token FROM users WHERE hackatime_id = ? AND id != ?', hackatimeId, user.id);
+  // connecting it here moves it (the OAuth just proved it's theirs). Moved
+  // in one transaction, so the unique index on hackatime_id never sees two.
   const old = user.hackatime_token ? decryptToken(config, user.id, user.hackatime_token) : null;
+  const now = Date.now();
+  const previous = await db.tx(async () => {
+    const moved = await db.all('SELECT id, hackatime_token AS token FROM users WHERE hackatime_id = $1 AND id <> $2 FOR NO KEY UPDATE', hackatimeId, user.id);
+    for (const row of moved) await clearLink(row.id);
+    await db.run('UPDATE users SET hackatime_id = $1, hackatime_token = $2, hackatime_connected_at = $3, updated_at = $3 WHERE id = $4',
+      hackatimeId, encryptToken(config, user.id, accessToken), now, user.id);
+    // Hours from another Hackatime account don't carry over.
+    await db.run('UPDATE games SET hackatime_seconds = NULL, hackatime_breakdown = NULL, hackatime_checked_at = NULL WHERE owner_id = $1', user.id);
+    return moved;
+  });
   for (const row of previous) {
-    const token = decryptToken(config, row.id, row.hackatime_token);
-    clearLink(row.id);
+    const token = row.token ? decryptToken(config, row.id, row.token) : null;
     if (token) revokeAt(config, token);
   }
-  db.tx(() => {
-    db.run('UPDATE users SET hackatime_id = ?, hackatime_token = ?, hackatime_connected_at = ?, updated_at = ? WHERE id = ?',
-      hackatimeId, encryptToken(config, user.id, accessToken), Date.now(), Date.now(), user.id);
-    // Hours from another Hackatime account don't carry over.
-    db.run('UPDATE games SET hackatime_seconds = NULL, hackatime_breakdown = NULL, hackatime_checked_at = NULL WHERE owner_id = ?', user.id);
-  });
   if (old && old !== accessToken) revokeAt(config, old);
   refreshUserGames(config, user.id);
   return redirect(withParam(next, 'connected', 'hackatime'), 302, { 'Set-Cookie': clearFlowCookie(ctx) });
@@ -274,7 +277,7 @@ export async function disconnect(ctx) {
   const user = requireUser(ctx, { editor: true });
   const token = user.hackatime_token ? decryptToken(ctx.config, user.id, user.hackatime_token) : null;
   const was = Boolean(user.hackatime_id);
-  clearLink(user.id);
+  await clearLink(user.id);
   if (token) await revokeAt(ctx.config, token);
   return json({ ok: true, disconnected: was });
 }
@@ -290,9 +293,9 @@ export async function getKey(ctx) {
   if (!config.hackatime) throw turnedOff();
   const user = requireUser(ctx, { editor: true });
   if (auth(ctx).via === 'web') requireSameOrigin(ctx);
-  const token = storedToken(config, user);
+  const token = await storedToken(config, user);
   if (!token) throw notConnected();
-  rateLimit(`hackatime-key:u:${user.id}`, 60, 'asked for your Hackatime key');
+  await rateLimit(`hackatime-key:u:${user.id}`, 60, 'asked for your Hackatime key');
   let r;
   try {
     r = await getApi(config, '/api/v1/authenticated/api_keys', token);
@@ -301,7 +304,7 @@ export async function getKey(ctx) {
     throw unreachable();
   }
   if (revokedStatus(r.status)) {
-    clearLink(user.id);
+    await clearLink(user.id);
     throw notConnected();
   }
   const key = r.data?.token;
@@ -317,9 +320,9 @@ export async function listProjects(ctx) {
   const { config } = ctx;
   if (!config.hackatime) throw turnedOff();
   const user = requireUser(ctx, { editor: true });
-  const token = storedToken(config, user);
+  const token = await storedToken(config, user);
   if (!token) throw notConnected();
-  rateLimit(`hackatime-projects:u:${user.id}`, 120, 'listed your Hackatime projects');
+  await rateLimit(`hackatime-projects:u:${user.id}`, 120, 'listed your Hackatime projects');
   let r;
   try {
     r = await getApi(config, projectsPath(config, null), token);
@@ -327,12 +330,12 @@ export async function listProjects(ctx) {
     throw unreachable();
   }
   if (revokedStatus(r.status)) {
-    clearLink(user.id);
+    await clearLink(user.id);
     throw notConnected();
   }
   if (r.status !== 200 || !Array.isArray(r.data?.projects)) throw unreachable();
   const linked = new Map();
-  for (const g of db.all('SELECT id, title, hackatime_projects FROM games WHERE owner_id = ?', user.id)) {
+  for (const g of await db.all('SELECT id, title, hackatime_projects FROM games WHERE owner_id = $1', user.id)) {
     for (const name of projectsOf(g)) linked.set(name, { id: g.id, title: g.title });
   }
   const projects = r.data.projects
@@ -346,7 +349,7 @@ export async function listProjects(ctx) {
 /** Hackatime's trust level for a user ('blue', 'red', …), for reviewers; null when unknown. */
 export async function trustLevel(config, user) {
   if (!config.hackatime) return null;
-  const token = storedToken(config, user);
+  const token = await storedToken(config, user);
   if (!token) return null;
   try {
     const r = await getApi(config, '/api/v1/authenticated/me', token);
@@ -368,7 +371,7 @@ const lastFailure = new Map();
 
 function gameOwnerRow(gameId) {
   return db.get(`SELECT g.id, g.hackatime_projects, g.hackatime_checked_at, u.id AS user_id, u.hackatime_id, u.hackatime_token
-    FROM games g JOIN users u ON u.id = g.owner_id WHERE g.id = ?`, gameId);
+    FROM games g JOIN users u ON u.id = g.owner_id WHERE g.id = $1`, gameId);
 }
 
 /**
@@ -376,7 +379,7 @@ function gameOwnerRow(gameId) {
  * cached on the game. Throws an HttpError (no projects, not connected, down).
  */
 export async function fetchGameHours(config, gameId) {
-  const row = gameOwnerRow(gameId);
+  const row = await gameOwnerRow(gameId);
   if (!row) throw new HttpError(404, "This game doesn't exist.");
   const names = projectsOf(row);
   if (!names.length) {
@@ -384,36 +387,44 @@ export async function fetchGameHours(config, gameId) {
   }
   const breakdown = await projectSeconds(config, { id: row.user_id, hackatime_id: row.hackatime_id, hackatime_token: row.hackatime_token }, names);
   const seconds = Object.values(breakdown).reduce((a, b) => a + b, 0);
-  db.run(`UPDATE games SET hackatime_seconds = ?, hackatime_breakdown = ?, hackatime_checked_at = ?
-          WHERE id = ? AND hackatime_projects = ? AND owner_id = ?`, seconds, JSON.stringify(breakdown), Date.now(), gameId, row.hackatime_projects, row.user_id);
+  await db.run(`UPDATE games SET hackatime_seconds = $1, hackatime_breakdown = $2, hackatime_checked_at = $3
+                WHERE id = $4 AND hackatime_projects = $5 AND owner_id = $6`, seconds, JSON.stringify(breakdown), Date.now(), gameId, row.hackatime_projects, row.user_id);
   lastFailure.delete(gameId);
   return { seconds, breakdown };
 }
 
 /**
  * Refreshes a game's hours from Hackatime, in the background: never throws,
- * never blocks. force: right after publishing or linking.
+ * and the request that asks doesn't wait for it. force: right after
+ * publishing or linking. Returns a promise for when it's done (or skipped).
  */
 export function refreshGameHours(config, gameId, { force = false } = {}) {
-  if (!config.hackatime || refreshing.has(gameId)) return null;
-  const row = gameOwnerRow(gameId);
-  if (!row || !projectsOf(row).length || !row.hackatime_id) return null;
-  const now = Date.now();
-  if (!force && (now - (row.hackatime_checked_at || 0) < HOUR || now - (lastFailure.get(gameId) || 0) < HOUR)) return null;
+  if (!config.hackatime || refreshing.has(gameId)) return Promise.resolve();
   refreshing.add(gameId);
-  return fetchGameHours(config, gameId).catch((e) => {
-    lastFailure.set(gameId, Date.now());
-    if (lastFailure.size > 10_000) lastFailure.clear();
-    if (!(e instanceof HttpError)) console.error(`Hackatime: refreshing game ${gameId}'s hours failed:`, e.message);
-  }).finally(() => refreshing.delete(gameId));
+  return new Promise((done) => background(async () => {
+    try {
+      const row = await gameOwnerRow(gameId);
+      if (!row || !projectsOf(row).length || !row.hackatime_id) return;
+      const now = Date.now();
+      if (!force && (now - (row.hackatime_checked_at || 0) < HOUR || now - (lastFailure.get(gameId) || 0) < HOUR)) return;
+      await fetchGameHours(config, gameId);
+    } catch (e) {
+      lastFailure.set(gameId, Date.now());
+      if (lastFailure.size > 10_000) lastFailure.clear();
+      if (!(e instanceof HttpError)) console.error(`Hackatime: refreshing game ${gameId}'s hours failed:`, e.message);
+    } finally {
+      refreshing.delete(gameId);
+      done();
+    }
+  }));
 }
 
 /** Refreshes every game of a user that has projects (after connecting). */
 function refreshUserGames(config, userId) {
-  const games = db.all("SELECT id FROM games WHERE owner_id = ? AND hackatime_projects != '[]' ORDER BY updated_at DESC LIMIT 100", userId);
-  (async () => {
+  background(async () => {
+    const games = await db.all("SELECT id FROM games WHERE owner_id = $1 AND hackatime_projects <> '[]' ORDER BY updated_at DESC LIMIT 100", userId);
     for (const { id } of games) await refreshGameHours(config, id, { force: true });
-  })().catch(() => {});
+  });
 }
 
 /** What a game's public view shows: {seconds, checkedAt}, or null. */

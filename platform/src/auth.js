@@ -29,37 +29,37 @@ export const ROLES = ['user', 'reviewer', 'admin'];
 // Sessions
 
 /** Starts a session; returns {id, token}. Only the token's SHA-256 is stored. */
-export function createSession(userId, kind, origin = null) {
+export async function createSession(userId, kind, origin = null) {
   const id = randomCode(16);
   const token = newToken();
   const now = Date.now();
-  db.run(`INSERT INTO sessions (id, token_hash, user_id, kind, origin, created_at, last_used_at, expires_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, sha256(token), userId, kind, origin, now, now, now + SESSION_DAYS[kind] * DAY);
+  await db.run(`INSERT INTO sessions (id, token_hash, user_id, kind, origin, created_at, last_used_at, expires_at)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, id, sha256(token), userId, kind, origin, now, now, now + SESSION_DAYS[kind] * DAY);
   if (kind === 'editor') {
     // Old editor sign-ins past the limit are signed out.
-    db.run(`DELETE FROM sessions WHERE user_id = ? AND kind = 'editor' AND id NOT IN
-            (SELECT id FROM sessions WHERE user_id = ? AND kind = 'editor' ORDER BY last_used_at DESC LIMIT ?)`, userId, userId, MAX_EDITOR_TOKENS);
+    await db.run(`DELETE FROM sessions WHERE user_id = $1 AND kind = 'editor' AND id NOT IN
+                  (SELECT id FROM sessions WHERE user_id = $1 AND kind = 'editor' ORDER BY last_used_at DESC LIMIT $2)`, userId, MAX_EDITOR_TOKENS);
   }
-  if (Math.random() < 0.05) db.run('DELETE FROM sessions WHERE expires_at < ?', now);
+  if (Math.random() < 0.05) await db.run('DELETE FROM sessions WHERE expires_at < $1', now);
   return { id, token };
 }
 
 /** The session and its (active) user for a token, extending it as it's used; or null. */
-function lookupSession(token, kind) {
+async function lookupSession(token, kind) {
   if (!token || token.length > 200) return null;
-  const row = db.get(
+  const row = await db.get(
     `SELECT s.id AS session_id, s.kind, s.origin, s.last_used_at, s.expires_at, u.*
      FROM sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = ? AND s.kind = ?`, sha256(token), kind);
+     WHERE s.token_hash = $1 AND s.kind = $2`, sha256(token), kind);
   if (!row) return null;
   const now = Date.now();
   if (row.expires_at < now || row.status !== 'active') {
-    db.run('DELETE FROM sessions WHERE id = ?', row.session_id);
+    await db.run('DELETE FROM sessions WHERE id = $1', row.session_id);
     return null;
   }
   // Sliding expiry, written at most once an hour.
   if (now - row.last_used_at > 3600_000) {
-    db.run('UPDATE sessions SET last_used_at = ?, expires_at = ? WHERE id = ?', now, now + SESSION_DAYS[kind] * DAY, row.session_id);
+    await db.run('UPDATE sessions SET last_used_at = $1, expires_at = $2 WHERE id = $3', now, now + SESSION_DAYS[kind] * DAY, row.session_id);
   }
   const { session_id: sessionId, kind: k, origin, last_used_at: lastUsed, expires_at: expires, ...user } = row;
   return { user, session: { id: sessionId, kind: k, origin } };
@@ -77,27 +77,44 @@ export function isAdminToken(ctx) {
 }
 
 /**
- * Who's signed in: {user, session, via: 'web' | 'editor'}, or null.
- * badToken is true when a bearer token was sent that isn't a valid editor
- * token (signed out, expired or revoked) or the admin token.
+ * Looks up who's signed in, once per request (server.js does it before the
+ * API and /auth/ routes run): {user, session, via: 'web' | 'editor'}, or
+ * null. badToken is true when a bearer token was sent that isn't a valid
+ * editor token (signed out, expired or revoked) or the admin token.
  */
-export function auth(ctx) {
+export async function loadAuth(ctx) {
   if (ctx.auth !== undefined) return ctx.auth;
   ctx.badToken = false;
   const token = bearer(ctx.request);
   let found = null;
   if (token) {
     if (!isAdminToken(ctx)) {
-      found = lookupSession(token, 'editor');
+      found = await lookupSession(token, 'editor');
       if (found) found.via = 'editor';
       else ctx.badToken = true;
     }
   } else {
-    found = lookupSession(readCookie(ctx.request, SESSION_COOKIE), 'web');
+    found = await lookupSession(readCookie(ctx.request, SESSION_COOKIE), 'web');
     if (found) found.via = 'web';
   }
   ctx.auth = found;
   return found;
+}
+
+/** Who's signed in (after loadAuth): {user, session, via}, or null. */
+export function auth(ctx) {
+  if (ctx.auth === undefined) throw new Error('auth(ctx) before loadAuth(ctx)');
+  return ctx.auth;
+}
+
+/**
+ * Locks a user's row until the transaction ends (FOR NO KEY UPDATE, which
+ * still lets other rows refer to it), so that work on one person's hearts or
+ * Hackatime projects happens one request at a time. Returns false if the
+ * account is gone. Inside db.tx().
+ */
+export async function lockUser(userId) {
+  return Boolean(await db.get('SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE', userId));
 }
 
 export const currentUser = (ctx) => auth(ctx)?.user || null;
@@ -152,7 +169,7 @@ export function publicUser(u) {
 
 /** 'verified' | 'pending' | 'unverified' | 'ineligible', from what Hack Club Auth last said. */
 export function verificationOf(u) {
-  if (u.verification_status === 'verified') return u.ysws_eligible === 0 ? 'ineligible' : 'verified';
+  if (u.verification_status === 'verified') return u.ysws_eligible === false ? 'ineligible' : 'verified';
   if (u.verification_status === 'pending') return 'pending';
   if (u.verification_status === 'ineligible') return 'ineligible';
   return 'unverified';
@@ -161,11 +178,11 @@ export function verificationOf(u) {
 /** Whether this person may ship and order (YSWS rules: verified, and eligible). */
 export function isEligible(config, u) {
   if (!config.ysws.requireEligible) return true;
-  return u.verification_status === 'verified' && u.ysws_eligible === 1;
+  return u.verification_status === 'verified' && u.ysws_eligible === true;
 }
 
 /** What the account's owner (the site, or their editor) sees of their account. */
-export function accountView(u) {
+export async function accountView(u) {
   return {
     username: u.username,
     displayName: u.display_name,
@@ -173,9 +190,9 @@ export function accountView(u) {
     hackatime: Boolean(u.hackatime_id),
     verified: u.verification_status === 'verified',
     verification: verificationOf(u),
-    yswsEligible: u.ysws_eligible === 1,
+    yswsEligible: u.ysws_eligible === true,
     role: u.role,
-    hearts: balanceOf(u.id),
+    hearts: await balanceOf(u.id),
     createdAt: u.created_at,
   };
 }

@@ -2,7 +2,7 @@
   "name": "cupid-ysws",
   "version": "0.1.0",
   "private": true,
-  "description": "Cupid's YSWS site: publish, play and ship LÖVE games made in the Cupid editor, with Hack Club sign-in, Hackatime hours, reviews, hearts and a shop. A Node server with SQLite (node:sqlite). No dependencies.",
+  "description": "Cupid's YSWS site: publish, play and ship LÖVE games made in the Cupid editor, with Hack Club sign-in, Hackatime hours, reviews, hearts and a shop. A Node server with PostgreSQL (pg; PGlite for development and tests) and files in Cloudflare R2 or PostgreSQL.",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -13,8 +13,14 @@
     "copy-player": "sh scripts/copy-player.sh",
     "seed": "node scripts/seed.mjs",
     "admin": "node scripts/admin.mjs",
-    "backup": "node scripts/backup.mjs",
+    "move-files-to-r2": "node scripts/move-files-to-r2.mjs",
     "pages": "python3 dev/pages.py",
     "test": "node ../tools/platform-tests/test.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.0"
   }
 }

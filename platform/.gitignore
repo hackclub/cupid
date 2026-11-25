@@ -1,5 +1,5 @@
 node_modules/
-# The database, game files, backups and the generated secret (DATA_DIR)
+# A local PGlite database (when DATABASE_URL isn't set)
 data/
 # Local settings (copy deploy/env.example)
 .env

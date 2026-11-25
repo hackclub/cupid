@@ -25,28 +25,43 @@ Plain variables:
 | `EDITOR_ORIGINS` | The origin of the editor (the same address, without the `/`) |
 | `ADMIN_SLACK_IDS` | The Slack IDs of the people who run the program |
 
-The image already sets `NODE_ENV=production`, `HOST=0.0.0.0`, `PORT=8787`,
-`DATA_DIR=/data` and `TRUST_PROXY=1`.
+The image already sets `NODE_ENV=production`, `HOST=0.0.0.0`, `PORT=8787`
+and `TRUST_PROXY=1`.
 
 Secrets (in Orchard, mark these as secret, so that nobody can read them back):
 
 | Variable | Where it comes from |
 | --- | --- |
-| `SECRET` | 64 random hex characters (`openssl rand -hex 32`). If it changes, everyone has to connect Hack Club and Hackatime again |
+| `DATABASE_URL` | The PostgreSQL database of the project: `postgres://<user>:<password>@<internal host>:5432/<database>`. Inside the cluster it needs no TLS; if it does, add `?sslmode=require` |
+| `SECRET` | 64 random hex characters (`openssl rand -hex 32`). Required: the site won't start without it. If it changes, everyone has to connect Hack Club and Hackatime again |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | The R2 bucket for uploaded files, and an API token with "Object Read & Write" on it, from the Cloudflare dashboard |
 | `ADMIN_TOKEN` | 48 random hex characters, for `scripts/admin.mjs` |
 | `HACKCLUB_CLIENT_ID`, `HACKCLUB_CLIENT_SECRET` | The app at auth.hackclub.com, with the redirect address `<PUBLIC_URL>/auth/hackclub/callback` |
 | `HACKATIME_CLIENT_ID`, `HACKATIME_CLIENT_SECRET` | The OAuth app in Hackatime, with the redirect address `<PUBLIC_URL>/auth/hackatime/callback` |
 | `AIRTABLE_TOKEN`, `AIRTABLE_BASE_ID` | The base of the program for the YSWS database |
 
 Until the Hack Club variables are set, nobody can sign in. The site says so in
-its log when it starts.
+its log when it starts. Without `DATABASE_URL` or `SECRET`, it doesn't start,
+and its log says which one is missing.
 
 ## Storage
 
-The site keeps its database and the game files in `/data`. Give the site a
-persistent volume (a PVC of 5 Gi is plenty to start) that is mounted at
-`/data`. Without one, a restart deletes every account and game. Run only one
-copy of the site, because SQLite works from one process.
+The site keeps nothing on the container's disk, so it needs no volume, and
+more than one copy can run at once.
+
+- **The database** is the project's PostgreSQL (`DATABASE_URL`). The site
+  creates and updates its tables itself when it starts. Turn on scheduled
+  backups for the database in Orchard.
+- **Uploaded files** (games, thumbnails, the copy that each ship keeps, and
+  the pictures of devlogs and the shop) go to the R2 bucket, as Hack Club's
+  rules for YSWS hosting ask. Until the `R2_*` variables are set, files are
+  kept in PostgreSQL instead. Once they're set, move those files to R2 by
+  running `node platform/scripts/move-files-to-r2.mjs` once in a pod of
+  `cupid-site`.
+
+The log says at start where the data and the files are, for example
+`data in PostgreSQL at <host>:5432/<database>` and `Files: Cloudflare R2,
+bucket "…"`.
 
 ## Settings for the editor
 
@@ -77,8 +92,10 @@ Remove the protection when the Hack Club app is ready and the program opens.
   without `allow-same-origin`, so a game can't act as the person who plays it.
 - The editor's policy limits connections to its own host, the site, Hackatime
   and jsDelivr. A game that runs in the editor can't send data anywhere else.
-- The site runs as the unprivileged `node` user. Tokens from Hack Club and
-  Hackatime, and shipping addresses, are encrypted at rest with `SECRET`.
+- The site runs as the unprivileged `node` user, and writes nothing to disk.
+  Tokens from Hack Club and Hackatime, and shipping addresses, are encrypted
+  at rest with `SECRET`. The R2 bucket stays private: the site serves the
+  files itself, after it checks that the game is public.
 
 ## How Cupid is set up now
 
@@ -86,7 +103,7 @@ Remove the protection when the Hack Club app is ready and the program opens.
 | --- | --- |
 | Orchard project | **Cupid**, in the YSWS organization |
 | Code | `hackclub/cupid` (private), branch `main`. A push to `main` builds and deploys both parts |
-| The site | `cupid-site`, at https://cupid.hackclub.com (the DNS record is `cupid` in `hackclub/dns`). Its volume `cupid-data` (5 Gi) is mounted at `/data` |
+| The site | `cupid-site`, at https://cupid.hackclub.com (the DNS record is `cupid` in `hackclub/dns`). It used a volume, `cupid-data` (5 Gi) at `/data`, which this version no longer reads: it needs `DATABASE_URL` and `SECRET` instead (see "Storage"). Remove the volume once the site runs on PostgreSQL |
 | The editor | `cupid-editor`, at https://13754ab6e1-aeb8af.k.hackclub.dev for now |
 | Protection | Orchard sign-in on every address. On the site, `/api` and `/player` stay public |
 | Health checks | The site: `/api/config` on port 8787. The editor: `/healthz` on port 8080. Set the port by hand: when it is empty, Orchard checks port 80, and the pods never become ready |
@@ -94,9 +111,6 @@ Remove the protection when the Hack Club app is ready and the program opens.
 
 Some settings are left out on purpose:
 
-- `SECRET` is not set. The site makes one when it starts for the first time
-  and keeps it in `/data/secret`, on the volume, so it never leaves the
-  container.
 - `ADMIN_TOKEN` is not set, so the admin API refuses every request. Admins
   use the `/admin` page after they sign in.
 - The variables for Hack Club Auth, Hackatime and Airtable are not set yet,

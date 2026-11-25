@@ -7,8 +7,9 @@
 #   journalctl -eu cupid          # its log
 #
 # It runs as the unprivileged user "cupid" (useradd --system --home /var/lib/cupid cupid),
-# from /opt/cupid (a checkout of the repository), with its settings in
-# /etc/cupid/env (deploy/env.example) and its data in /var/lib/cupid.
+# from /opt/cupid (a checkout of the repository, with npm ci --omit=dev run in
+# platform/), with its settings in /etc/cupid/env (deploy/env.example). Its
+# data is in PostgreSQL (DATABASE_URL) and R2, so it writes nothing to disk.
 
 [Unit]
 Description=Cupid (the YSWS site)
@@ -27,7 +28,7 @@ ExecStart=/usr/bin/node src/server.js
 Restart=on-failure
 RestartSec=5
 
-# Hardening: the server only writes to its data folder.
+# Hardening: the server writes nowhere on disk.
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
@@ -38,9 +39,6 @@ ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true
 LockPersonality=true
-ReadWritePaths=/var/lib/cupid
-StateDirectory=cupid
-StateDirectoryMode=0700
 
 [Install]
 WantedBy=multi-user.target

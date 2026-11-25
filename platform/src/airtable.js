@@ -15,12 +15,19 @@
 // record is made, and go nowhere else. Failures retry with backoff
 // (AIRTABLE_RETRY_BASE_MS, ×4 each time, 8 tries) and are logged by queue
 // id and reason only, never with personal data.
+//
+// More than one pod can run the worker: a job is leased (locked_until) by
+// an UPDATE that picks it with FOR UPDATE SKIP LOCKED, so two workers never
+// take the same one, and a game's later job waits while an earlier one of
+// the same game is still waiting (its record must exist first). A lease that
+// runs out (the pod died mid-send) lets another worker take the job again.
 
 import { db } from './db.js';
 import { fetchIdentity } from './hackclub.js';
 
 const MAX_ATTEMPTS = 8;
 const TICK_MS = 2000;
+const LEASE_MS = 5 * 60_000;
 let timer = null;
 let running = false;
 
@@ -44,8 +51,8 @@ export function githubUser(url) {
 }
 
 /** The audit trail for a game, newest first, up to and including ship (bonfire's format). */
-export function justificationFor(gameId, uptoShipId) {
-  const approved = db.all("SELECT * FROM ships WHERE game_id = ? AND status = 'approved' AND id <= ? ORDER BY reviewed_at ASC, id ASC", gameId, uptoShipId);
+export async function justificationFor(gameId, uptoShipId) {
+  const approved = await db.all("SELECT * FROM ships WHERE game_id = $1 AND status = 'approved' AND id <= $2 ORDER BY reviewed_at ASC, id ASC", gameId, uptoShipId);
   let total = 0;
   const entries = approved.map((s) => {
     total += s.approved_seconds;
@@ -65,11 +72,11 @@ export function justificationFor(gameId, uptoShipId) {
 }
 
 /** The fields for a ship's record. identity: from Hack Club Auth (hackclub.js). */
-export function recordFields(config, { ship, game, identity, create }) {
+export async function recordFields(config, { ship, game, identity, create }) {
   const unified = config.airtable?.fields === 'unified';
   const hoursField = unified ? 'Override Hours Spent' : 'Optional - Override Hours Spent';
   const justField = unified ? 'Override Hours Spent Justification' : 'Optional - Override Hours Spent Justification';
-  const { text, totalSeconds } = justificationFor(game.id, ship.id);
+  const { text, totalSeconds } = await justificationFor(game.id, ship.id);
   const fields = { [hoursField]: airtableHours(totalSeconds), [justField]: text };
   if (!create) return fields;
 
@@ -125,52 +132,74 @@ async function airtableRequest(config, method, path, body) {
 
 /** Sends one queued ship. Returns the record id. */
 async function sendJob(config, job) {
-  const ship = db.get('SELECT * FROM ships WHERE id = ?', job.ship_id);
+  const ship = await db.get('SELECT * FROM ships WHERE id = $1', job.ship_id);
   if (!ship || ship.status !== 'approved') throw Object.assign(new Error('the ship is no longer approved'), { final: true });
-  const game = db.get('SELECT * FROM games WHERE id = ?', ship.game_id);
+  const game = await db.get('SELECT * FROM games WHERE id = $1', ship.game_id);
   if (!game) throw Object.assign(new Error('the game was deleted'), { final: true });
   if (game.airtable_record_id) {
-    await airtableRequest(config, 'PATCH', `/${encodeURIComponent(game.airtable_record_id)}`, { fields: recordFields(config, { ship, game, create: false }) });
+    await airtableRequest(config, 'PATCH', `/${encodeURIComponent(game.airtable_record_id)}`, { fields: await recordFields(config, { ship, game, create: false }) });
     return game.airtable_record_id;
   }
-  const user = db.get('SELECT * FROM users WHERE id = ?', ship.user_id);
+  const user = await db.get('SELECT * FROM users WHERE id = $1', ship.user_id);
   if (!user) throw Object.assign(new Error('the account was deleted'), { final: true });
   const identity = await fetchIdentity(config, user);
-  const data = await airtableRequest(config, 'POST', '', { records: [{ fields: recordFields(config, { ship, game, identity, create: true }) }] });
+  const data = await airtableRequest(config, 'POST', '', { records: [{ fields: await recordFields(config, { ship, game, identity, create: true }) }] });
   const id = data?.records?.[0]?.id;
   if (typeof id !== 'string') throw new Error('Airtable didn’t return a record id');
-  db.run('UPDATE games SET airtable_record_id = ? WHERE id = ?', id, game.id);
+  await db.run('UPDATE games SET airtable_record_id = $1 WHERE id = $2', id, game.id);
   return id;
 }
 
-/** Runs the jobs that are due, one at a time, in order (a game's update waits for its record). */
+/**
+ * Leases the oldest job that's due, or returns null: a waiting job whose
+ * lease (if any) ran out, with no earlier waiting job of the same game,
+ * that no other worker is taking at this moment (SKIP LOCKED).
+ */
+async function leaseJob() {
+  const now = Date.now();
+  return db.get(`UPDATE sync_queue SET locked_until = $2 WHERE id = (
+      SELECT q.id FROM sync_queue q JOIN ships s ON s.id = q.ship_id
+      WHERE q.status = 'waiting' AND q.next_at <= $1 AND (q.locked_until IS NULL OR q.locked_until < $1)
+        AND NOT EXISTS (SELECT 1 FROM sync_queue e JOIN ships es ON es.id = e.ship_id
+          WHERE es.game_id = s.game_id AND e.id < q.id AND e.status = 'waiting')
+      ORDER BY q.id LIMIT 1
+      FOR UPDATE OF q SKIP LOCKED)
+    RETURNING *`, now, now + LEASE_MS);
+}
+
+/** Sends due jobs, one at a time, oldest first (a game's update waits for its record). Safe to run on several pods at once. */
+export async function syncDue(config, limit = 20) {
+  let done = 0;
+  for (let i = 0; i < limit; i++) {
+    const job = await leaseJob();
+    if (!job) break;
+    try {
+      const recordId = await sendJob(config, job);
+      await db.run(`UPDATE sync_queue SET status = 'done', record_id = $1, last_error = NULL, attempts = attempts + 1, locked_until = NULL, updated_at = $2
+        WHERE id = $3 AND locked_until = $4`, recordId, Date.now(), job.id, job.locked_until);
+      done++;
+    } catch (e) {
+      const attempts = job.attempts + 1;
+      const final = e.final || attempts >= MAX_ATTEMPTS || (e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 408 && !e.extra?.code);
+      const reason = String(e.message || e).slice(0, 200);
+      await db.run(`UPDATE sync_queue SET status = $1, attempts = $2, last_error = $3, next_at = $4, locked_until = NULL, updated_at = $5
+        WHERE id = $6 AND locked_until = $7`,
+      final ? 'failed' : 'waiting', attempts, reason, Date.now() + config.airtable.retryBaseMs * 4 ** (attempts - 1), Date.now(), job.id, job.locked_until);
+      console.error(`Airtable sync #${job.id}: ${reason}${final ? ' (gave up)' : ''}`);
+    }
+  }
+  return done;
+}
+
+/** Runs the jobs that are due (once at a time in this process). */
 export async function runSyncOnce(config) {
   if (!config.airtable || running) return 0;
   running = true;
-  let done = 0;
   try {
-    const due = db.all("SELECT q.*, s.game_id FROM sync_queue q JOIN ships s ON s.id = q.ship_id WHERE q.status = 'waiting' AND q.next_at <= ? ORDER BY q.id LIMIT 20", Date.now());
-    for (const job of due) {
-      const earlier = db.get(`SELECT 1 FROM sync_queue q JOIN ships s ON s.id = q.ship_id
-        WHERE s.game_id = ? AND q.id < ? AND q.status = 'waiting'`, job.game_id, job.id);
-      if (earlier) continue;
-      try {
-        const recordId = await sendJob(config, job);
-        db.run("UPDATE sync_queue SET status = 'done', record_id = ?, last_error = NULL, attempts = attempts + 1, updated_at = ? WHERE id = ?", recordId, Date.now(), job.id);
-        done++;
-      } catch (e) {
-        const attempts = job.attempts + 1;
-        const final = e.final || attempts >= MAX_ATTEMPTS || (e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 408 && !e.extra?.code);
-        const reason = String(e.message || e).slice(0, 200);
-        db.run('UPDATE sync_queue SET status = ?, attempts = ?, last_error = ?, next_at = ?, updated_at = ? WHERE id = ?',
-          final ? 'failed' : 'waiting', attempts, reason, Date.now() + config.airtable.retryBaseMs * 4 ** (attempts - 1), Date.now(), job.id);
-        console.error(`Airtable sync #${job.id}: ${reason}${final ? ' (gave up)' : ''}`);
-      }
-    }
+    return await syncDue(config);
   } finally {
     running = false;
   }
-  return done;
 }
 
 export function startSyncWorker(config) {
@@ -185,7 +214,7 @@ export function stopSyncWorker() {
 }
 
 /** A ship's sync state, for reviewers and admins. */
-export function syncStatusOf(shipId) {
-  const row = db.get('SELECT status, attempts, last_error, record_id, updated_at FROM sync_queue WHERE ship_id = ?', shipId);
+export async function syncStatusOf(shipId) {
+  const row = await db.get('SELECT status, attempts, last_error, record_id, updated_at FROM sync_queue WHERE ship_id = $1', shipId);
   return row ? { status: row.status, attempts: row.attempts, error: row.last_error, recordId: row.record_id, updatedAt: row.updated_at } : null;
 }

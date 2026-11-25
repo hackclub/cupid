@@ -7,9 +7,13 @@ devlogs, and **ship** them. Hackatime counts the hours that people spend on
 their games. A reviewer plays each ship, and every approved hour earns
 **hearts** (♥), which people spend in the **shop**.
 
-This folder holds the site. It's a plain Node 24 server with no
-dependencies. It keeps its data in SQLite (`node:sqlite`) and its files on
-disk. It started as a copy of the games site of
+This folder holds the site. It's a plain Node 24 server with two
+dependencies: `pg`, which talks to PostgreSQL, and PGlite, which is
+PostgreSQL compiled to WebAssembly for development and tests. It keeps its
+data in PostgreSQL, and the files that people upload in Cloudflare R2 (or in
+PostgreSQL until R2 is set up). It writes nothing to its own disk, so it can
+run without a volume, and more than one copy of it can run at once. It
+started as a copy of the games site of
 [Smitten](https://github.com/Mostlime12195/smitten) (`platform/`), and it
 keeps Smitten's code for signing in from the editor, publishing, Hackatime,
 moderation, limits and security headers.
@@ -31,6 +35,7 @@ moderation, limits and security headers.
 
 ```bash
 cd platform
+npm install                        # pg and PGlite
 sh scripts/copy-player.sh          # the player, from ../dist (python3 build.py in the repository root)
 node dev/run.mjs --seed            # the site on http://localhost:8787, with stand-ins
 ```
@@ -40,8 +45,10 @@ and Airtable (`dev/standins.mjs`), so everything works without registering
 any apps. **Sign in** lets you pick one of five pretend people: Ada is an
 admin, Dee is still being verified, and Eli is too old. The pretend Hackatime
 gives each project a few hours, and approved ships go to a pretend Airtable.
-`--seed` publishes the editor's examples as games. Data is stored in
-`data-dev/`.
+`--seed` publishes the editor's examples as games. Everything, files
+included, is stored in `data-dev/pg`, a PGlite database, so you don't need to
+install PostgreSQL. To start again from nothing, stop the site and delete
+that folder. To use a real PostgreSQL instead, set `DATABASE_URL`.
 
 The editor's development server (`python3 serve.py` in the repository root,
 on port 8765) is one of the default `EDITOR_ORIGINS`.
@@ -96,6 +103,60 @@ To try running the player on its own host (described below), add
   order refunds the hearts and puts the item back in stock.
 
 ## Setting it up for real
+
+### The database (required)
+
+Set `DATABASE_URL` to a PostgreSQL database, for example
+`postgres://cupid:<password>@<host>:5432/cupid`. In production
+(`NODE_ENV=production`, which the image sets) the site refuses to start
+without it. When the site starts, it brings the schema up to date with the
+files in `migrations/`. It does this in one transaction, and holds a lock
+while it does, so two copies that start at the same time don't both do it.
+Add `?sslmode=require` to the URL to connect with TLS, or
+`?sslmode=verify-full` to also check the server's certificate (with
+`&sslrootcert=<file>` for a private CA). Without `sslmode`, the site connects
+without TLS, which is fine inside a cluster. Each copy of the site opens at
+most `DATABASE_POOL_SIZE` (10) connections.
+
+`SECRET` is also required in production: at least 32 characters
+(`openssl rand -hex 32`). It encrypts the stored tokens and the addresses on
+orders, so keep it the same on every deploy. Outside production, the site
+makes one and keeps it in the database.
+
+### Uploaded files (Cloudflare R2)
+
+Games (`.love` files), thumbnails, the copy of the game that each ship keeps,
+and the pictures of devlogs and the shop go to an R2 bucket when
+`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET`
+are set. Make an API token with "Object Read & Write" on the bucket in the
+Cloudflare dashboard (**R2 › Manage API tokens**). The bucket stays private.
+The site checks who may see a file (hidden games stay hidden) and then
+streams the file from R2, so the links and the player work as before. The
+site signs its requests to R2 itself (AWS Signature Version 4), without an
+AWS SDK.
+
+Without those settings, files are kept in PostgreSQL. That's for
+development, tests, and a first deploy before the bucket exists. The site
+says in its log at start which of the two it uses. Each file has a row in
+the `files` table with its size, type and SHA-256 (the `ETag`), and the row
+says where the bytes are. So once R2 is set up, new files go there and old
+ones still work. To move the old ones, run
+`node scripts/move-files-to-r2.mjs` once, with the same settings as the
+site.
+
+When a game, devlog, shop item or account is deleted, or a file is
+replaced, its R2 objects are deleted too. If R2 can't be reached, the site
+logs it and tries again later (`file_deletions`).
+
+### Backups
+
+Everything is in the database, apart from the files in R2. Use the backups
+of your PostgreSQL host (on Orchard, turn on scheduled backups for the
+database), or copy it yourself with
+`pg_dump --format=custom "$DATABASE_URL" > cupid.dump`, and put it back with
+`pg_restore --clean --dbname "$DATABASE_URL" cupid.dump`. While files are
+kept in PostgreSQL, they're part of the dump. R2 keeps its own copies of
+the objects.
 
 ### Sign in with Hack Club (required)
 
@@ -224,7 +285,7 @@ serves only the player and the game files.
 platform/
   src/server.js       routing, pages (with the header and footer from public/partials), static files, the player
   src/config.js       settings (deploy/env.example)
-  src/db.js           SQLite, migrations, ids, rate limits
+  src/db.js           PostgreSQL (pg or PGlite), transactions, migrations, ids, rate limits
   src/auth.js         sessions, editor tokens, roles, CSRF and sign-in checks
   src/hackclub.js     Sign in with Hack Club, picking a username, identity details
   src/hackatime.js    Connect Hackatime, the editor's API key, game hours
@@ -239,13 +300,14 @@ platform/
   src/seal.js         encryption at rest (tokens, addresses)
   src/validate.js     text, names, links, images, the word filter
   src/zip.js          .love checks, and reading files for the source page
-  src/storage.js      files on disk
-  migrations/         the schema
+  src/storage.js      files: in R2 or PostgreSQL, a row each in `files`
+  src/r2.js           Cloudflare R2 (S3), with Signature Version 4
+  migrations/         the schema (PostgreSQL)
   public/             pages, site.css (on tokens.css), their scripts
   public/player/      the player (copied by scripts/copy-player.sh, not in git)
   dev/                run.mjs and stand-ins for trying it locally, fixtures, pages.py (writes public/*.html)
-  scripts/            copy-player.sh, seed.mjs, admin.mjs, backup.mjs, precompress.mjs
-  deploy/             env.example, systemd units, a Caddyfile
+  scripts/            copy-player.sh, seed.mjs, admin.mjs, move-files-to-r2.mjs, precompress.mjs
+  deploy/             env.example, Orchard notes, a systemd unit, a Caddyfile
 ```
 
 - **Pages** are generated by `dev/pages.py` from one template. After you
@@ -257,8 +319,23 @@ platform/
   borders only appear in high-contrast mode (the footer has the switch for
   it, next to the theme switch). The site uses no external fonts or scripts,
   and the CSP allows only the site's own.
-- **Files:** `<DATA_DIR>/games/<id>/game.love`, `thumbnail.png`,
-  `ships/<ship>.love`; `devlogs/<id>.<ext>`; `shop/<id>.<ext>`.
+- **Files:** each has a row in `files`, and its bytes are in R2 or in
+  `file_blobs`, under keys such as `games/<id>/source-<sha>.love`,
+  `games/<id>/thumbnail-<sha>.png`, `ships/<ship>.love`,
+  `devlogs/<id>.<ext>` and `shop/<id>-<sha>.<ext>`. The start of the
+  SHA-256 in a key means that a new upload never overwrites the bytes of the
+  file before it. A file belongs to its game, ship, devlog or shop item, and
+  goes when that does. Downloads send the SHA-256 as the `ETag`, and answer
+  `304 Not Modified` from the row, without reading the bytes.
+- **Requests at the same moment** are safe on any number of copies of the
+  site. An order locks the person's row and then the item's row, so two
+  orders can't both spend the same hearts or take the last item. A ship
+  that waits for review is unique per game (an index), so two ships at once
+  give one ship and one error. A review decision is made by an `UPDATE` that
+  only matches while the ship is waiting and free (not claimed by someone
+  else), so two reviewers can't both decide it. Rate limits count with one
+  upsert. The YSWS sync takes each job with `FOR UPDATE SKIP LOCKED` and a
+  lease, so two copies never send the same ship.
 - **Security:** a session is an `HttpOnly`, `SameSite=Lax` cookie. Requests
   that use the cookie to change something must come from the site itself
   (the server checks `Origin`). Editor tokens are bearer tokens. They can
@@ -267,25 +344,32 @@ platform/
   headers. Everything that staff do goes in the log, including each time
   someone opens the address on an order.
 
-## Deploying on Hack Club Nest
+## Deploying
+
+On Orchard, Hack Club's hosting, the image at the root of the repository
+runs the site. It needs a PostgreSQL database (`DATABASE_URL`), `SECRET`,
+and the R2 settings, but no volume. `deploy/orchard.md` has the details.
+
+### On Hack Club Nest
 
 Deploy it the same way as Smitten's site (Smitten's README has the details
-about Nest). You need Node 24, a `cupid` system user, `/etc/cupid/env`
-(copied from `deploy/env.example`), `deploy/cupid.service` and the daily
-backup units. You also need two domains in the **Domains** tab of the
-dashboard, both pointing at the port: one for the site (`PUBLIC_URL`) and
-one for the player (`PLAYER_URL`). Then check that the server sees the real
-addresses of clients:
+about Nest). You need Node 24, a PostgreSQL database, a `cupid` system user,
+`/etc/cupid/env` (copied from `deploy/env.example`) and
+`deploy/cupid.service`. You also need two domains in the **Domains** tab of
+the dashboard, both pointing at the port: one for the site (`PUBLIC_URL`)
+and one for the player (`PLAYER_URL`). Then check that the server sees the
+real addresses of clients:
 `curl -H "Authorization: Bearer <ADMIN_TOKEN>" https://<site>/api/admin/request`.
 
 ```bash
 git clone <this repository> /opt/cupid
+cd /opt/cupid/platform && npm ci --omit=dev
 useradd --system --home /var/lib/cupid --shell /usr/sbin/nologin cupid
 mkdir -p /etc/cupid && cp /opt/cupid/platform/deploy/env.example /etc/cupid/env
-nano /etc/cupid/env      # PUBLIC_URL, PLAYER_URL, HOST=::, TRUST_PROXY=1, DATA_DIR=/var/lib/cupid, EDITOR_URL, EDITOR_ORIGINS, Hack Club, Hackatime, Airtable, ADMIN_SLACK_IDS, ADMIN_TOKEN
+nano /etc/cupid/env      # NODE_ENV=production, DATABASE_URL, SECRET, R2_*, PUBLIC_URL, PLAYER_URL, HOST=::, TRUST_PROXY=1, EDITOR_URL, EDITOR_ORIGINS, Hack Club, Hackatime, Airtable, ADMIN_SLACK_IDS, ADMIN_TOKEN
 chown root:cupid /etc/cupid/env && chmod 640 /etc/cupid/env
-cp /opt/cupid/platform/deploy/cupid*.service /opt/cupid/platform/deploy/cupid-backup.timer /etc/systemd/system/
-systemctl daemon-reload && systemctl enable --now cupid cupid-backup.timer
+cp /opt/cupid/platform/deploy/cupid.service /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now cupid
 ```
 
 Build the player on your computer (`python3 build.py`, then
@@ -297,19 +381,30 @@ with `rsync -a`.
 ## Tests
 
 ```bash
-node tools/platform-tests/test.mjs                  # 71 checks, with stand-ins (port 8788)
+(cd platform && npm install)                        # once
+node tools/platform-tests/test.mjs                  # 97 checks, with stand-ins (port 8788)
 node tools/platform-tests/play-e2e.mjs [dist]       # a game really running on its page, in headless Chromium
 ```
 
-`test.mjs` checks pages and headers, signing in with Hack Club and picking a
+`test.mjs` runs the site in its own process on a new PGlite database, so
+nothing needs to be installed. With
+`TEST_DATABASE_URL=postgres://…` it runs on a real PostgreSQL server instead,
+in a new database that it drops at the end. It checks pages and headers, signing in with Hack Club and picking a
 username, refreshing tokens, CSRF, signing in from the editor and CORS,
 publishing and the checks on `.love` files, game settings, the gallery, the
 source page, devlogs, Hackatime, every rule for ships, review (claims,
 justifications, bonuses, reviewing your own ship, rejecting, and shipping
 again), hearts, the fields of the YSWS record and how it's updated and
 retried, the shop (stock, limits, eligibility, addresses and refunds),
-reports, bans, roles, sessions, deleting accounts, and rate limits.
-`play-e2e.mjs` publishes a game and checks that it runs in the player on the
+reports, bans, roles, sessions, deleting accounts, and rate limits. It also
+sends requests at the same moment (two orders that together cost more than
+someone has, two people buying the last item, two ships of one game, two
+reviewers claiming or approving one ship, a burst of uploads against the
+rate limit, and two sync workers), and checks files in both stores: once in
+PostgreSQL, and once in R2, through a stand-in (`r2-standin.mjs`) that checks
+the signature of every request. The files must come back byte for byte, with
+`ETag`s and `304`s, and must go when their game, devlog, shop item or account
+does. `play-e2e.mjs` publishes a game and checks that it runs in the player on the
 game's page, both sandboxed and on the player's own host.
 
 ## API
@@ -373,5 +468,5 @@ or admin's session, or `ADMIN_TOKEN`.
 - **There's no email.** Smitten used email for password resets, but Hack Club
   has people's email addresses, and there are no passwords here. People find
   out about reviews and orders on the site.
-- **One server process**, SQLite, offset pagination and `LIKE` search. That's
-  plenty for Nest.
+- **Offset pagination and `ILIKE` search.** That's plenty for a program of
+  this size. Uploads of up to 25 MB are held in memory while they're checked.

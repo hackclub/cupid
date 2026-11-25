@@ -117,7 +117,7 @@ async function startSite(dir, extraEnv) {
   const ht = await fakeHackatime({ ...HT, autoHours: true }).start();
   const child = spawn(process.execPath, [join(ROOT, 'platform', 'src', 'server.js')], {
     env: {
-      PATH: process.env.PATH, ENV_FILE: join(dir, 'none'), PORT: String(PORT), HOST: '127.0.0.1', PUBLIC_URL: `http://localhost:${PORT}`, DATA_DIR: dir,
+      PATH: process.env.PATH, ENV_FILE: join(dir, 'none'), PORT: String(PORT), HOST: '127.0.0.1', PUBLIC_URL: `http://localhost:${PORT}`, DATABASE_URL: 'pglite:memory',
       HACKCLUB_CLIENT_ID: HC.clientId, HACKCLUB_CLIENT_SECRET: HC.clientSecret, HACKCLUB_AUTH_URL: hc.url,
       HACKATIME_CLIENT_ID: HT.clientId, HACKATIME_CLIENT_SECRET: HT.clientSecret, HACKATIME_URL: ht.url, ...extraEnv,
     },

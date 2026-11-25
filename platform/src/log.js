@@ -4,7 +4,7 @@
 
 import { db } from './db.js';
 
-export function logAction(actor, action, target, detail = '') {
-  db.run('INSERT INTO admin_log (at, actor, action, target, detail) VALUES (?, ?, ?, ?, ?)',
+export async function logAction(actor, action, target, detail = '') {
+  await db.run('INSERT INTO admin_log (at, actor, action, target, detail) VALUES ($1, $2, $3, $4, $5)',
     Date.now(), String(actor || '').slice(0, 60), action, target, String(detail).slice(0, 500));
 }

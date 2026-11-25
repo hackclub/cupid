@@ -1,5 +1,6 @@
-// Cupid's YSWS site: a plain Node server (no dependencies) with SQLite
-// (node:sqlite) and files on disk.
+// Cupid's YSWS site: a plain Node server with PostgreSQL (src/db.js: `pg`,
+// or PGlite for development) and files in Cloudflare R2 or PostgreSQL
+// (src/storage.js). It keeps nothing on its own disk.
 //
 //   /                       the landing page: what Cupid is, how the YSWS works
 //   /games                  the gallery
@@ -29,10 +30,11 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 
-import { loadConfig } from './config.js';
-import { openDb, db, ID_PATTERN } from './db.js';
-import { initStorage } from './storage.js';
+import { configProblems, loadConfig } from './config.js';
+import { closeDb, db, describeDatabase, ensureSecret, openDb, ID_PATTERN } from './db.js';
+import { initStorage, startStorageWorker, stopStorageWorker } from './storage.js';
 import { HttpError, decodePart, errorResponse, json, preflight, redirect, withCors, withPublicCors, withSecurityHeaders } from './http.js';
+import { loadAuth } from './auth.js';
 import { COMPRESSIBLE, encodedFile, encodedText } from './compress.js';
 import {
   getConfig, listGames, publishGame, getGame, updateGame, patchGame, deleteGame,
@@ -280,9 +282,9 @@ async function page(ctx, name, { status = 200, meta = null } = {}) {
   return new Response(ctx.request.method === 'HEAD' ? null : encoded ? encoded.body : html, { status, headers });
 }
 
-function playMeta(ctx, id) {
+async function playMeta(ctx, id) {
   if (!new RegExp(`^${ID_PATTERN}$`).test(id)) return null;
-  const game = db.get("SELECT id, title, description, has_thumbnail, version FROM games WHERE id = ? AND status = 'public'", id);
+  const game = await db.get("SELECT id, title, description, has_thumbnail, version FROM games WHERE id = $1 AND status = 'public'", id);
   if (!game) return null;
   return {
     title: game.title,
@@ -337,6 +339,13 @@ async function route(ctx) {
   const { request, url, config } = ctx;
   const path = url.pathname;
 
+  if (path.startsWith('/api/') || path.startsWith('/auth/')) {
+    try {
+      await loadAuth(ctx);
+    } catch (e) {
+      return withSecurityHeaders(errorResponse(e), 'file', config);
+    }
+  }
   if (path.startsWith('/api/')) return withSecurityHeaders(await handleApi(ctx), 'file', config);
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return withSecurityHeaders(json({ error: 'Method not allowed.' }, 405, { Allow: 'GET, HEAD' }), 'file', config);
@@ -351,9 +360,9 @@ async function route(ctx) {
   try {
     if (path === '/' || path === '/index.html') return withSecurityHeaders(await page(ctx, 'index.html'), 'site', config);
     const play = /^\/play\/([^/]+)\/?$/.exec(path);
-    if (play) return withSecurityHeaders(await page(ctx, 'play.html', { meta: playMeta(ctx, play[1]) }), 'site', config);
+    if (play) return withSecurityHeaders(await page(ctx, 'play.html', { meta: await playMeta(ctx, play[1]) }), 'site', config);
     const source = /^\/play\/([^/]+)\/source\/?$/.exec(path);
-    if (source) return withSecurityHeaders(await page(ctx, 'source.html', { meta: playMeta(ctx, source[1]) }), 'site', config);
+    if (source) return withSecurityHeaders(await page(ctx, 'source.html', { meta: await playMeta(ctx, source[1]) }), 'site', config);
     if (/^\/u\/[^/]+\/?$/.test(path)) return withSecurityHeaders(await page(ctx, 'profile.html'), 'site', config);
     const known = PAGES[path.replace(/\/$/, '')];
     if (known) return withSecurityHeaders(await page(ctx, known[0]), known[1], config);
@@ -478,13 +487,47 @@ export function createApp(config) {
   };
 }
 
-export function startServer(config = loadConfig()) {
-  openDb(config.dbFile);
-  initStorage(config);
+/**
+ * Opens the database (and migrates it), settles SECRET, picks the file
+ * storage and starts the background workers: {server (not listening yet), close()}.
+ */
+export async function openSite(config) {
+  await openDb(config.databaseUrl);
+  await ensureSecret(config);
+  await initStorage(config);
   startSyncWorker(config);
+  startStorageWorker(config);
   const server = createServer(createApp(config));
+  return {
+    server,
+    async close() {
+      stopSyncWorker();
+      stopStorageWorker();
+      await new Promise((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      });
+      await closeDb();
+    },
+  };
+}
+
+export async function startServer(config = loadConfig()) {
+  const problems = configProblems(config);
+  if (problems.length) {
+    for (const p of problems) console.error(`Can't start: ${p}`);
+    process.exit(1);
+  }
+  let site;
+  try {
+    site = await openSite(config);
+  } catch (e) {
+    console.error(`Can't start: the database (${describeDatabase(config.databaseUrl)}) didn't open: ${e.message}`);
+    process.exit(1);
+  }
+  const { server } = site;
   server.listen(config.port, config.host, () => {
-    console.log(`${config.programName} on ${config.publicOrigin} (listening on ${config.host}:${config.port}, data in ${config.dataDir})`);
+    console.log(`${config.programName} on ${config.publicOrigin} (listening on ${config.host}:${config.port}, data in ${describeDatabase(config.databaseUrl)})`);
     if (config.playerOrigin) console.log(`The player runs on ${config.playerOrigin}.`);
     console.log(config.hackclub ? `Hack Club sign-in: on (${config.hackclub.url})` : 'Hack Club sign-in: OFF (set HACKCLUB_CLIENT_ID and HACKCLUB_CLIENT_SECRET), so nobody can sign in.');
     console.log(config.hackatime ? `Hackatime: on (${config.hackatime.url})` : 'Hackatime: off (HACKATIME_CLIENT_ID is not set), so hours can\'t be counted for ships.');
@@ -492,12 +535,7 @@ export function startServer(config = loadConfig()) {
     if (!config.adminToken) console.log('ADMIN_TOKEN is not set, so scripts/admin.mjs won\'t work (admins can still use /admin).');
   });
   const stop = () => {
-    stopSyncWorker();
-    server.close(() => {
-      db.close();
-      process.exit(0);
-    });
-    server.closeAllConnections();
+    site.close().catch((e) => console.error(e.message)).finally(() => process.exit(0));
   };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);

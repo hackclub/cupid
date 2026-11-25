@@ -2,8 +2,7 @@
 // exists (deploy/env.example lists every setting); variables already set in
 // the environment win.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -35,10 +34,7 @@ export function loadConfig(env = null) {
   }
   const port = int(env.PORT, 8787);
   const publicUrl = new URL(env.PUBLIC_URL || `http://localhost:${port}`);
-  const dataDir = resolve(ROOT, env.DATA_DIR || 'data');
-  mkdirSync(join(dataDir, 'games'), { recursive: true });
-  mkdirSync(join(dataDir, 'devlogs'), { recursive: true });
-  mkdirSync(join(dataDir, 'shop'), { recursive: true });
+  const production = env.NODE_ENV === 'production';
 
   // The player runs untrusted games. With PLAYER_URL (another host name for
   // this same server, e.g. https://play.cupid.example) it runs there, where
@@ -59,12 +55,12 @@ export function loadConfig(env = null) {
     publicOrigin: publicUrl.origin,
     playerOrigin,
     secureCookies: publicUrl.protocol === 'https:',
-    dataDir,
-    dbFile: join(dataDir, 'cupid.db'),
-    gamesDir: join(dataDir, 'games'),
-    devlogsDir: join(dataDir, 'devlogs'),
-    shopDir: join(dataDir, 'shop'),
+    production,
     publicDir: join(ROOT, 'public'),
+
+    // Everything is kept in PostgreSQL (src/db.js). Without DATABASE_URL,
+    // outside production, PGlite keeps it in platform/data/pg.
+    databaseUrl: env.DATABASE_URL || (production ? null : 'pglite:data/pg'),
 
     programName: env.PROGRAM_NAME || 'Cupid',
     editorUrl: env.EDITOR_URL || 'http://localhost:8765/',
@@ -82,7 +78,10 @@ export function loadConfig(env = null) {
     adminToken: env.ADMIN_TOKEN || '',
     // Slack ids of people who become admins when they sign in.
     adminSlackIds: list(env.ADMIN_SLACK_IDS),
-    secret: env.SECRET || readOrCreateSecret(dataDir),
+    // Signs and encrypts stored tokens, the addresses on orders and IP
+    // hashes. Required in production; otherwise made once and kept in the
+    // database (db.js, ensureSecret).
+    secret: env.SECRET || null,
 
     reportThreshold: Math.max(1, int(env.REPORT_THRESHOLD, 3)),
     maxGameBytes: int(env.MAX_GAME_BYTES, 25 * 1024 * 1024),
@@ -138,16 +137,39 @@ export function loadConfig(env = null) {
       yswsRecordId: env.AIRTABLE_YSWS_RECORD_ID || '',
       retryBaseMs: Math.max(10, int(env.AIRTABLE_RETRY_BASE_MS, 30_000)),
     } : null,
+
+    // Uploaded files go to Cloudflare R2 when these are set (src/r2.js),
+    // and into PostgreSQL otherwise (src/storage.js).
+    r2: R2_VARS.every((k) => env[k]) ? {
+      accountId: env.R2_ACCOUNT_ID,
+      accessKeyId: env.R2_ACCESS_KEY_ID,
+      secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+      bucket: env.R2_BUCKET,
+      // For tests and other S3-compatible stores; R2's own by default.
+      endpoint: (env.R2_ENDPOINT || `https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`).replace(/\/+$/, ''),
+      region: 'auto',
+    } : null,
+    r2Missing: R2_VARS.some((k) => env[k]) ? R2_VARS.filter((k) => !env[k]) : [],
   };
   return config;
 }
 
-// A random secret kept in the data folder, so a fresh install works without
-// setting SECRET. It salts IP hashes and encrypts stored tokens and addresses.
-function readOrCreateSecret(dataDir) {
-  const file = join(dataDir, 'secret');
-  if (existsSync(file)) return readFileSync(file, 'utf8').trim();
-  const secret = randomBytes(32).toString('base64url');
-  writeFileSync(file, `${secret}\n`, { mode: 0o600 });
-  return secret;
+const R2_VARS = ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET'];
+
+/** Settings the site can't start with, as messages (an empty list when all is well). */
+export function configProblems(config) {
+  const problems = [];
+  if (config.production && !config.databaseUrl) {
+    problems.push('DATABASE_URL is not set. In production the site keeps everything in PostgreSQL: set DATABASE_URL to postgres://user:password@host:5432/database.');
+  } else if (config.production && config.databaseUrl.startsWith('pglite:')) {
+    problems.push("DATABASE_URL points at PGlite, which keeps its data on this machine's disk. In production, point it at PostgreSQL (postgres://…).");
+  }
+  if (config.production && (!config.secret || config.secret.length < 32)) {
+    problems.push(`SECRET ${config.secret ? 'is too short' : 'is not set'}. In production it must be at least 32 characters (openssl rand -hex 32), and the same on every deploy: it encrypts stored tokens and the addresses on orders.`);
+  }
+  if (config.r2Missing.length) {
+    problems.push(`R2 is only partly set up: ${config.r2Missing.join(', ')} ${config.r2Missing.length === 1 ? 'is' : 'are'} missing. Set all of ${R2_VARS.join(', ')} to keep files in R2, or none of them to keep files in PostgreSQL.`);
+  }
+  return problems;
 }
+

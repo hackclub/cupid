@@ -22,7 +22,7 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import { HttpError, cookie, json, readCookie, readJson, redirect } from './http.js';
-import { db, rateLimit, randomCode, sha256 } from './db.js';
+import { db, isUniqueViolation, rateLimit, randomCode, sha256 } from './db.js';
 import { SESSION_COOKIE, SESSION_DAYS, accountView, createSession, ipHash, requireSameOrigin, requireUser } from './auth.js';
 import { sealJson, unsealJson } from './seal.js';
 import { cleanDisplayName, cleanUsername } from './validate.js';
@@ -161,8 +161,8 @@ const tokensFrom = (t) => ({
   expiresAt: Date.now() + (Number(t.expires_in) > 0 ? Number(t.expires_in) * 1000 - 86400_000 : 150 * 86400_000),
 });
 
-function storeTokens(config, userId, tokens) {
-  db.run('UPDATE users SET hackclub_token = ? WHERE id = ?', sealJson(config, 'hackclub-token', userId, tokens), userId);
+async function storeTokens(config, userId, tokens) {
+  await db.run('UPDATE users SET hackclub_token = $1 WHERE id = $2', sealJson(config, 'hackclub-token', userId, tokens), userId);
 }
 
 /**
@@ -188,7 +188,7 @@ export async function fetchIdentity(config, user) {
       throw new HttpError(502, "We couldn't reach Hack Club Auth just now. Please try again in a minute.");
     }
     tokens = { ...tokensFrom(t), refresh: t.refresh_token || tokens.refresh };
-    storeTokens(config, user.id, tokens);
+    await storeTokens(config, user.id, tokens);
   };
   try {
     if (tokens.expiresAt && tokens.expiresAt < Date.now()) await refresh();
@@ -200,7 +200,7 @@ export async function fetchIdentity(config, user) {
       await refresh();
       identity = await identityFor(config, tokens.access);
     }
-    noteVerification(config, user.id, identity);
+    await noteVerification(config, user.id, identity);
     return identity;
   } catch (e) {
     if (e instanceof HttpError) throw e;
@@ -211,13 +211,13 @@ export async function fetchIdentity(config, user) {
 }
 
 /** Keeps what Hack Club says about verification (and the Slack id, and the admin list). */
-function noteVerification(config, userId, identity) {
-  const eligible = identity.yswsEligible === null ? null : identity.yswsEligible ? 1 : 0;
-  db.run(`UPDATE users SET verification_status = COALESCE(?, verification_status), ysws_eligible = COALESCE(?, ysws_eligible),
-            slack_id = COALESCE(?, slack_id), hackclub_checked_at = ?, updated_at = ? WHERE id = ?`,
-  identity.verificationStatus, eligible, identity.slackId, Date.now(), Date.now(), userId);
+async function noteVerification(config, userId, identity) {
+  const now = Date.now();
+  await db.run(`UPDATE users SET verification_status = COALESCE($1, verification_status), ysws_eligible = COALESCE($2, ysws_eligible),
+                  slack_id = COALESCE($3, slack_id), hackclub_checked_at = $4, updated_at = $4 WHERE id = $5`,
+  identity.verificationStatus, identity.yswsEligible, identity.slackId, now, userId);
   if (identity.slackId && config.adminSlackIds.includes(identity.slackId)) {
-    db.run("UPDATE users SET role = 'admin' WHERE id = ? AND role != 'admin'", userId);
+    await db.run("UPDATE users SET role = 'admin' WHERE id = $1 AND role <> 'admin'", userId);
   }
 }
 
@@ -281,13 +281,13 @@ export async function callback(ctx) {
   }
 
   const clearFlow = cookie(config, FLOW_COOKIE, '', { maxAge: 0, path: '/auth/hackclub' });
-  const existing = db.get('SELECT * FROM users WHERE hackclub_id = ?', identity.id);
+  const existing = await db.get('SELECT * FROM users WHERE hackclub_id = $1', identity.id);
   if (existing) {
     if (existing.status !== 'active') return failed(ctx, 'A moderator has suspended this account.');
-    storeTokens(config, existing.id, tokens);
-    noteVerification(config, existing.id, identity);
-    noteAddress(ctx, existing.id);
-    const { token } = createSession(existing.id, 'web');
+    await storeTokens(config, existing.id, tokens);
+    await noteVerification(config, existing.id, identity);
+    await noteAddress(ctx, existing.id);
+    const { token } = await createSession(existing.id, 'web');
     const res = redirect(next, 302, { 'Set-Cookie': clearFlow });
     res.headers.append('Set-Cookie', cookie(config, SESSION_COOKIE, token, { maxAge: SESSION_DAYS.web * 86400 }));
     return res;
@@ -295,28 +295,27 @@ export async function callback(ctx) {
 
   // Someone new: they pick a username next. Only the sign-in itself waits.
   const pendingId = randomCode(24);
-  db.run('DELETE FROM pending_signups WHERE expires_at < ?', Date.now());
-  db.run(`INSERT INTO pending_signups (id_hash, hackclub_id, slack_id, verification_status, ysws_eligible, token, expires_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  sha256(pendingId), identity.id, identity.slackId, identity.verificationStatus,
-  identity.yswsEligible === null ? null : identity.yswsEligible ? 1 : 0,
+  await db.run('DELETE FROM pending_signups WHERE expires_at < $1', Date.now());
+  await db.run(`INSERT INTO pending_signups (id_hash, hackclub_id, slack_id, verification_status, ysws_eligible, token, expires_at)
+                VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+  sha256(pendingId), identity.id, identity.slackId, identity.verificationStatus, identity.yswsEligible,
   sealJson(config, 'pending-token', sha256(pendingId), tokens), Date.now() + PENDING_MS);
   const res = redirect(`/signup?next=${encodeURIComponent(next)}`, 302, { 'Set-Cookie': clearFlow });
   res.headers.append('Set-Cookie', cookie(config, PENDING_COOKIE, pendingId, { maxAge: PENDING_MS / 1000 }));
   return res;
 }
 
-function pendingSignup(ctx) {
+async function pendingSignup(ctx) {
   const id = readCookie(ctx.request, PENDING_COOKIE);
   if (!id || id.length > 64) return null;
-  const row = db.get('SELECT * FROM pending_signups WHERE id_hash = ?', sha256(id));
+  const row = await db.get('SELECT * FROM pending_signups WHERE id_hash = $1', sha256(id));
   if (!row || row.expires_at < Date.now()) return null;
   return row;
 }
 
 /** GET /api/auth/signup: whether a Hack Club sign-in waits for a username. (No suggested names: real names stay with Hack Club.) */
-export function signupState(ctx) {
-  const row = pendingSignup(ctx);
+export async function signupState(ctx) {
+  const row = await pendingSignup(ctx);
   return json({ pending: Boolean(row) });
 }
 
@@ -325,37 +324,39 @@ export async function signUp(ctx) {
   const { config } = ctx;
   requireSameOrigin(ctx);
   const body = await readJson(ctx.request);
-  const pending = pendingSignup(ctx);
+  const pending = await pendingSignup(ctx);
   if (!pending) throw new HttpError(400, 'Your sign-in with Hack Club has expired. Start again by clicking "Sign in with Hack Club".', { code: 'expired' });
   const username = cleanUsername(body.username);
   const displayName = cleanDisplayName(body.displayName, username);
-  if (db.get('SELECT id FROM users WHERE username = ?', username)) throw new HttpError(409, 'That username is taken. Try another one.', { field: 'username' });
-  rateLimit(`signup:ip:${ipHash(ctx)}`, config.signupLimit, 'made accounts');
-  checkAddress(ctx, 'make accounts');
+  const taken = () => new HttpError(409, 'That username is taken. Try another one.', { field: 'username' });
+  const already = () => new HttpError(409, 'There’s already an account here for that Hack Club account. Sign in with Hack Club instead.');
+  if (await db.get('SELECT id FROM users WHERE username = $1', username)) throw taken();
+  await rateLimit(`signup:ip:${ipHash(ctx)}`, config.signupLimit, 'made accounts');
+  await checkAddress(ctx, 'make accounts');
   const tokens = unsealJson(config, 'pending-token', pending.id_hash, pending.token);
   const now = Date.now();
   let user;
   try {
-    user = db.tx(() => {
-      if (db.get('SELECT id FROM users WHERE hackclub_id = ?', pending.hackclub_id)) {
-        throw new HttpError(409, 'There’s already an account here for that Hack Club account. Sign in with Hack Club instead.');
-      }
+    user = await db.tx(async () => {
+      if (await db.get('SELECT id FROM users WHERE hackclub_id = $1', pending.hackclub_id)) throw already();
       const role = pending.slack_id && config.adminSlackIds.includes(pending.slack_id) ? 'admin' : 'user';
-      const row = db.get(
+      const row = await db.get(
         `INSERT INTO users (username, display_name, hackclub_id, slack_id, verification_status, ysws_eligible, hackclub_checked_at, role, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
-        username, displayName, pending.hackclub_id, pending.slack_id, pending.verification_status, pending.ysws_eligible, now, role, now, now);
-      db.run('DELETE FROM pending_signups WHERE id_hash = ?', pending.id_hash);
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $7, $7) RETURNING *`,
+        username, displayName, pending.hackclub_id, pending.slack_id, pending.verification_status, pending.ysws_eligible, now, role);
+      await db.run('DELETE FROM pending_signups WHERE id_hash = $1', pending.id_hash);
       return row;
     });
   } catch (e) {
-    if (/UNIQUE/.test(e.message)) throw new HttpError(409, 'That username is taken. Try another one.', { field: 'username' });
+    // Two sign-ups at once: the unique constraints decide.
+    if (isUniqueViolation(e, 'users_hackclub_id_key')) throw already();
+    if (isUniqueViolation(e)) throw taken();
     throw e;
   }
-  if (tokens) storeTokens(config, user.id, tokens);
-  noteAddress(ctx, user.id);
-  const { token } = createSession(user.id, 'web');
-  const res = json({ user: accountView(user) }, 201, { 'Set-Cookie': cookie(config, SESSION_COOKIE, token, { maxAge: SESSION_DAYS.web * 86400 }) });
+  if (tokens) await storeTokens(config, user.id, tokens);
+  await noteAddress(ctx, user.id);
+  const { token } = await createSession(user.id, 'web');
+  const res = json({ user: await accountView(user) }, 201, { 'Set-Cookie': cookie(config, SESSION_COOKIE, token, { maxAge: SESSION_DAYS.web * 86400 }) });
   res.headers.append('Set-Cookie', cookie(config, PENDING_COOKIE, '', { maxAge: 0 }));
   return res;
 }
@@ -363,10 +364,10 @@ export async function signUp(ctx) {
 /** POST /api/account/hackclub/refresh: asks Hack Club again about verification (after someone got verified). */
 export async function refreshStatus(ctx) {
   const user = requireUser(ctx);
-  rateLimit(`hackclub-refresh:u:${user.id}`, 30, 'checked your verification');
+  await rateLimit(`hackclub-refresh:u:${user.id}`, 30, 'checked your verification');
   await fetchIdentity(ctx.config, user);
-  const fresh = db.get('SELECT * FROM users WHERE id = ?', user.id);
-  return json({ user: accountView(fresh) });
+  const fresh = await db.get('SELECT * FROM users WHERE id = $1', user.id);
+  return json({ user: await accountView(fresh) });
 }
 
 /** Account deletion: revokes the user's Hack Club token (best effort). */

@@ -4,9 +4,10 @@
 #   the site:    node platform/src/server.js          (port 8787, the default)
 #   the editor:  node platform/scripts/serve-editor.mjs (port 8080)
 #
-# Settings come from the environment (platform/deploy/env.example). Keep the
-# site's DATA_DIR (/data) on a persistent volume: it holds the database and
-# the game files.
+# Settings come from the environment (platform/deploy/env.example). The site
+# keeps nothing on the container's disk: its data is in PostgreSQL
+# (DATABASE_URL) and uploaded files in Cloudflare R2 (R2_*), or in
+# PostgreSQL until R2 is set up. No volume is needed.
 
 FROM emscripten/emsdk:6.0.13 AS engine
 WORKDIR /src
@@ -20,19 +21,19 @@ FROM node:24-slim
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=8787 \
-    DATA_DIR=/data \
     TRUST_PROXY=1
 WORKDIR /app
+# The site's dependencies (pg, and PGlite for development) first, so they're
+# cached until the lock file changes.
+COPY platform/package.json platform/package-lock.json platform/
+RUN cd platform && npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
 COPY platform platform
 COPY web/shared web/shared
 COPY --from=engine /src/dist dist
 RUN sh platform/scripts/copy-player.sh /app/dist \
  && node platform/scripts/precompress.mjs platform/public/player \
- && rm -rf platform/data-dev platform/dev/data-dev \
- && mkdir -p /data && chown node:node /data \
- && command -v setpriv
+ && rm -rf platform/data platform/data-dev platform/dev/data-dev
 EXPOSE 8787
-# The entrypoint gives the data volume to the "node" user and then runs the
-# command as "node", not as root (platform/deploy/entrypoint.sh).
-ENTRYPOINT ["/app/platform/deploy/entrypoint.sh"]
+# Runs as the unprivileged "node" user; it needs to write nowhere.
+USER node
 CMD ["node", "platform/src/server.js"]
