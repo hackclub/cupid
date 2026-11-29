@@ -16,6 +16,7 @@ import { FileTree, readDataTransfer } from './file-tree.js';
 import { initLayout } from './layout.js';
 import { BLANK, loadExampleIndex, loadTemplateFiles } from './templates.js';
 import { buildLove, buildWebExport, unzipToProjectFiles, slugify } from './exporter.js';
+import { withCupid } from './cupid-lib.js';
 import { createShareLink, readShareHash } from './share.js';
 import { checkProject } from './compat.js';
 import { AssetHost } from './asset-host.js';
@@ -50,7 +51,7 @@ let editor;
 let runner;
 let consolePanel;
 let tree;
-let assets; // the sprite, sound and music editors (asset-host.js)
+let assets; // the sprite, sound, music and scene editors (asset-host.js)
 let tracker; // Hackatime (hackatime.js)
 
 // ---------------------------------------------------------------------------
@@ -103,6 +104,7 @@ async function init() {
     exists: (p) => state.entries.get(p)?.kind === 'file',
     list: () => [...state.entries.values()].filter((e) => e.kind === 'file').map((e) => e.path),
     write: writeFromTool,
+    open: (p) => openFile(p, { focus: true }),
     setDirty: (p, dirty) => {
       if (dirty) state.dirty.add(p);
       else state.dirty.delete(p);
@@ -141,7 +143,7 @@ async function init() {
     const target = projects.find((p) => p.id === last) || projects[0];
     if (target) await openProject(target.id);
     else {
-      const p = await store.createProject('My First Game', BLANK.files);
+      const p = await store.createProject('My First Game', await loadTemplateFiles(BLANK));
       await openProject(p.id);
       consolePanel.info('Welcome to Cupid! Press F5 to run, or open the project menu to try the examples.');
     }
@@ -235,6 +237,9 @@ async function uniqueProjectName(base) {
 async function createFromTemplate(template, name) {
   const files = await loadTemplateFiles(template);
   const project = await store.createProject(await uniqueProjectName(name || template.name), files);
+  // An example can choose the files that open first (examples/index.json).
+  const open = (template.open || []).filter((p) => p in files);
+  if (open.length) await store.updateProject(project.id, { tabs: open, active: open[0] });
   await openProject(project.id);
   toast(`Created “${project.name}”`, { type: 'success' });
   return project;
@@ -954,7 +959,8 @@ async function run({ focus = settings.get('focusGameOnRun') } = {}) {
   state.hasRun = true;
   renderTabs();
   $('#game-title').textContent = state.project.name;
-  runner.run({ files }, { focus, query: runQuery() });
+  // require("cupid") works even when the project has no cupid.lua.
+  runner.run({ files: await withCupid(files) }, { focus, query: runQuery() });
   if (settings.get('compatCheck')) reportCompat(files);
   else setProblems([]);
 }
@@ -1153,7 +1159,7 @@ function commandList() {
       { id: 'nextTab', label: 'Next tab', keys: [[alt, ']']], run: () => cycleTab(1) },
       { id: 'prevTab', label: 'Previous tab', keys: [[alt, '[']], run: () => cycleTab(-1) },
       { id: 'import', label: 'Import files', icon: 'upload', run: () => importTarget('files', '') },
-      ...(assets?.tools || []).filter((t) => t.newAsset).map((t) => ({ id: `new-${t.id}`, label: `New ${t.newAsset.label.toLowerCase()}`, icon: { sprite: 'palette', sfx: 'volume', music: 'music' }[t.id] || 'plus', run: () => newAsset(t) })),
+      ...(assets?.tools || []).filter((t) => t.newAsset).map((t) => ({ id: `new-${t.id}`, label: `New ${t.newAsset.label.toLowerCase()}`, icon: { sprite: 'palette', sfx: 'volume', music: 'music', scene: 'scene' }[t.id] || 'plus', run: () => newAsset(t) })),
     ]],
     ['Project', [
       { id: 'projects', label: 'Open project', keys: [[m, 'O']], icon: 'folderOpen', run: openProjectsDialog },
@@ -1427,7 +1433,7 @@ function wireUi() {
 }
 
 // ---------------------------------------------------------------------------
-// Asset tools: new sprites, sounds and songs
+// Asset tools: new sprites, sounds, songs and scenes
 
 /** A tool wrote a file (its own, or a baked .wav next to it). */
 async function writeFromTool(path, data) {
@@ -1481,13 +1487,22 @@ async function newAsset(tool) {
 }
 
 // ---------------------------------------------------------------------------
-// The Cupid site: account, hearts, publishing, remixes, Hackatime
+// The Cupid site: account, coins, publishing, remixes, Hackatime
 
 const siteUrl = () => String(settings.get('platformUrl') || '').replace(/\/+$/, '');
 const openSite = (path) => window.open(`${siteUrl()}${path}`, '_blank', 'noopener');
-const HEARTS_KEY = 'cupid-editor.hearts';
-let ysws = null; // {hearts, verification, ships, ...} from /api/account/ysws
-let heartsBumpUntil = 0; // the hearts counter beats until then (new hearts)
+const COINS_KEY = 'cupid-editor.coins';
+let ysws = null; // {coins, verification, ships, ...} from /api/account/ysws
+let coinsBumpUntil = 0; // the coin counter pops until then (new coins)
+
+/** The coin balance. Older sites call the currency hearts. */
+const coinsOf = (data) => {
+  const n = Number(data?.coins ?? data?.hearts);
+  return Number.isFinite(n) ? n : null;
+};
+
+/** A small coin: the currency's icon (the heart stays Cupid's logo). */
+const coinIcon = () => h('span', { class: 'coin', 'aria-hidden': 'true' });
 
 function renderPublishButton() {
   const btn = $('#btn-publish');
@@ -1528,9 +1543,9 @@ function renderAccount() {
     area.replaceChildren(btn);
     return;
   }
-  const hearts = ysws?.hearts ?? user.hearts ?? 0;
-  const heartsEl = h('a', { class: `hearts ${Date.now() < heartsBumpUntil ? 'bump' : ''}`, href: `${siteUrl()}/account`, target: '_blank', rel: 'noopener', title: 'Your hearts: spend them in the shop' },
-    icon('heart', 14), h('span', { class: 'n' }, String(hearts)));
+  const coins = coinsOf(ysws) ?? coinsOf(user) ?? 0;
+  const coinsEl = h('a', { class: `coins ${Date.now() < coinsBumpUntil ? 'bump' : ''}`, href: `${siteUrl()}/account`, target: '_blank', rel: 'noopener', title: `You have ${coins} coin${coins === 1 ? '' : 's'}. Spend them in the shop.` },
+    coinIcon(), h('span', { class: 'n' }, String(coins)));
   const btn = h('button', { type: 'button', class: 'account-btn', 'aria-haspopup': 'menu', title: `Signed in as @${user.username}` },
     h('span', { class: 'avatar' }, (user.displayName || user.username || '?').slice(0, 1)),
     h('span', { class: 'account-name' }, user.displayName || user.username));
@@ -1541,16 +1556,16 @@ function renderAccount() {
       { heading: `@${user.username}${user.verified === false ? ' · not verified yet' : ''}` },
       p ? { label: 'This game\'s page (ship it here)', icon: 'rocket', action: () => window.open(p.url, '_blank', 'noopener') } : null,
       { label: 'Your games and ships', icon: 'user', shortcut: pending ? `${pending} in review` : undefined, action: () => openSite('/account') },
-      { label: `Shop · ${hearts} ♥`, icon: 'heart', action: () => openSite('/shop') },
+      { label: `Shop · ${coins} coin${coins === 1 ? '' : 's'}`, icon: 'coin', action: () => openSite('/shop') },
       { label: 'Settings for the Cupid site', icon: 'settings', action: () => showSettings('publish') },
       '-',
       { label: 'Sign out', icon: 'logOut', action: () => signOut() },
     ].filter(Boolean));
   });
-  area.replaceChildren(heartsEl, btn);
+  area.replaceChildren(coinsEl, btn);
 }
 
-/** Asks the site for the hearts balance and ships; celebrates new hearts. */
+/** Asks the site for the coin balance and ships; celebrates new coins. */
 let yswsTimer = 0;
 async function refreshYsws() {
   clearTimeout(yswsTimer);
@@ -1561,15 +1576,16 @@ async function refreshYsws() {
   } catch {
     return; // offline, or an older site: keep what we have
   }
-  const key = `${HEARTS_KEY}:${siteUrl()}:${account()?.username}`;
+  const key = `${COINS_KEY}:${siteUrl()}:${account()?.username}`;
   const before = LS.get(key, null);
-  const now = Number(ysws.hearts) || 0;
+  const now = coinsOf(ysws) ?? 0;
   LS.set(key, now);
   renderAccount();
   if (before !== null && now > Number(before)) {
-    heartsBumpUntil = Date.now() + 1500;
+    const got = now - Number(before);
+    coinsBumpUntil = Date.now() + 1500;
     renderAccount();
-    toast(`A reviewer approved your game, and you got ${now - before} hearts.`, { type: 'success', timeout: 6000 });
+    toast(`A reviewer approved your game, and you got ${got} coin${got === 1 ? '' : 's'}.`, { type: 'success', timeout: 6000 });
   }
 }
 
@@ -1609,10 +1625,10 @@ async function updateHackatimeStatus() {
   const el = $('#status-hackatime');
   if (!hackatimeKey()) {
     setHackatimeStatus('Hackatime is off', false);
-    el.title = 'Cupid counts only the hours that Hackatime tracks. Click to connect it.';
+    el.title = 'Cupid counts only the coding hours that Hackatime tracks. Click to connect it.';
     return;
   }
-  el.title = 'Time tracked today by Hackatime';
+  el.title = 'Time that Hackatime tracked today. Only coding time counts for Cupid ships.';
   setHackatimeStatus('Hackatime…');
   const r = await checkKey();
   if (r.ok) setHackatimeStatus(r.text);

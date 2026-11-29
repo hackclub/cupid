@@ -1,0 +1,14 @@
+{
+  "cupid": "scene",
+  "version": 1,
+  "background": "#41a6f6",
+  "objects": [
+    { "name": "cloud", "image": "sprites/cloud.png", "x": 150, "y": 80, "scale": 4, "rotation": 0, "flipX": false, "flipY": false, "animate": true, "script": "" },
+    { "name": "cloud2", "image": "sprites/cloud.png", "x": 560, "y": 120, "scale": 3, "rotation": 0, "flipX": true, "flipY": false, "animate": true, "script": "" },
+    { "name": "ground", "image": "sprites/ground.png", "x": 400, "y": 448, "scale": 8, "rotation": 0, "flipX": false, "flipY": false, "animate": true, "script": "" },
+    { "name": "heart", "image": "sprites/heart.png", "x": 300, "y": 300, "scale": 2, "rotation": 0, "flipX": false, "flipY": false, "animate": true, "script": "scripts/heart.lua" },
+    { "name": "heart2", "image": "sprites/heart.png", "x": 470, "y": 270, "scale": 2, "rotation": 0, "flipX": false, "flipY": false, "animate": true, "script": "scripts/heart.lua" },
+    { "name": "heart3", "image": "sprites/heart.png", "x": 640, "y": 310, "scale": 2, "rotation": 0, "flipX": false, "flipY": false, "animate": true, "script": "scripts/heart.lua" },
+    { "name": "player", "image": "sprites/hero.png", "x": 120, "y": 386, "scale": 3, "rotation": 0, "flipX": false, "flipY": false, "animate": true, "script": "scripts/player.lua" }
+  ]
+}

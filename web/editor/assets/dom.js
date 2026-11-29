@@ -1,4 +1,4 @@
-// Small DOM helpers shared by the three asset tools: an element builder,
+// Small DOM helpers shared by the asset tools: an element builder,
 // icons, the shared AudioContext, sliders with a value bubble, and "Copy Lua".
 
 /** h('div', {class: 'x', onclick}, child, 'text', ...) */
@@ -49,6 +49,8 @@ const PATHS = {
   copy: '<rect width="14" height="14" x="8" y="8"/><path d="M4 16V4h12"/>',
   trash: '<path d="M3 6h18M19 6v14H5V6M8 6V3h8v3"/>',
   left: '<path d="m15 18-6-6 6-6"/>',
+  up: '<path d="m18 15-6-6-6 6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
   right: '<path d="m9 18 6-6-6-6"/>',
   play: '<polygon points="6 3 20 12 6 21 6 3" fill="currentColor"/>',
   stop: '<rect width="14" height="14" x="5" y="5" fill="currentColor"/>',

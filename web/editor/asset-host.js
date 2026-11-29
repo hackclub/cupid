@@ -1,5 +1,5 @@
-// Opens project files in the asset tools (assets/: the sprite, sound effect
-// and music editors) instead of the code editor. Each open file gets its own
+// Opens project files in the asset tools (assets/: the sprite, sound effect,
+// music and scene editors) instead of the code editor. Each open file gets its own
 // tool instance, kept alive while its tab is open, so undo history and the
 // view survive switching tabs.
 //
@@ -17,6 +17,8 @@
 //   list()                      every file path in the project
 //   write(path, data, from)     Promise: writes a file and updates the tree
 //   setDirty(path, dirty)
+//   open(path)                  opens a file in its own tab (the scene editor
+//                               opens scripts in the code editor with it)
 // }
 
 import * as ui from './ui.js';
@@ -57,6 +59,7 @@ export class AssetHost {
       exists: (p) => app.exists(p),
       list: () => app.list(),
       write: (p, data) => app.write(p, data, path),
+      open: app.open ? (p) => app.open(p) : undefined,
       setDirty: (dirty) => {
         const e = this.open.get(path);
         if (!e || e.dirty === !!dirty) return;

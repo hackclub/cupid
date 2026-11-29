@@ -1,14 +1,18 @@
 // Cupid's lite asset tools: a sprite editor (PNG), a sound effect editor
-// (.sfx + baked .wav) and a music editor (.song + baked .wav). Everything
-// they write is a file LÖVE loads as it is: images with newImage, sounds
-// with newSource.
+// (.sfx + baked .wav), a music editor (.song + baked .wav) and a scene
+// editor (.scene). The first three write files that LÖVE loads as they are:
+// images with newImage, sounds with newSource. cupid.lua loads scenes with
+// cupid.scene.go("name").
 //
 // Each tool:
 //   { id, label, icon (inline SVG string), match(path), newAsset: {label, folder, ext, create(base)}, open(host) }
 // host:
-//   { path, read(p), write(p, data), exists(p), setDirty(bool), toast(msg, opts), ui, list?() }
+//   { path, read(p), write(p, data), exists(p), setDirty(bool), toast(msg, opts), ui, list?(), open?(p) }
 //   list() (optional) returns every file path in the project; the music
-//   editor uses it to offer .sfx files for sound effect instruments.
+//   editor uses it to offer .sfx files for sound effect instruments, and
+//   the scene editor to list the images.
+//   open(p) (optional) opens a file in the editor; the scene editor opens
+//   an object's script with it.
 // instance (from open):
 //   { el, save(), focus(), resize(), dispose() }
 
@@ -21,6 +25,8 @@ import { encodeWav } from './wav.js';
 import { renderSfx, renderSong, SFX_RATE, SONG_RATE } from './synth.js';
 import { PRESET, sfxText } from './sfx-params.js';
 import { defaultSong, songText } from './song.js';
+import { SceneEditor } from './scene.js';
+import { defaultScene, sceneText } from './scene-format.js';
 
 const sprite = {
   id: 'sprite',
@@ -78,7 +84,21 @@ const music = {
   open: (host) => new MusicEditor(host),
 };
 
-export const assetTools = [sprite, sfx, music];
+const scene = {
+  id: 'scene',
+  label: 'Scene editor',
+  icon: svg('<rect width="18" height="14" x="3" y="5"/><circle cx="8.5" cy="10.5" r="1.5" fill="currentColor"/><path d="M13 9h4v6h-4z" fill="currentColor"/>'),
+  match: (path) => /\.scene$/i.test(path),
+  newAsset: {
+    label: 'Scene',
+    folder: 'scenes',
+    ext: '.scene',
+    create: (base) => ({ [`${base}.scene`]: sceneText(defaultScene()) }),
+  },
+  open: (host) => new SceneEditor(host),
+};
+
+export const assetTools = [sprite, sfx, music, scene];
 
 /** The tool that opens a path, or null. */
 export function assetToolFor(path) {

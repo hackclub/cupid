@@ -1,5 +1,6 @@
-// Tests for the asset tools' DOM-free parts: WAV, PNG, the synthesizer and
-// the song model.   node web/editor/assets/assets.test.mjs
+// Tests for the asset tools' DOM-free parts: WAV, PNG, the synthesizer, the
+// song model, the scene format and the cupid.lua preloading.
+//   node web/editor/assets/assets.test.mjs
 
 import assert from 'node:assert/strict';
 import { encodeWav, decodeWav } from './wav.js';
@@ -7,6 +8,10 @@ import { encodePNG, encodePNGSync, readPngInfo, readSpriteMeta, spriteMetaText }
 import { renderSfx, renderSong, renderDrum, renderPreview, checksum, songSeconds, SFX_RATE, SONG_RATE, DRUMS } from './synth.js';
 import { PRESETS, seededRandom, mutate, parseSfx, sfxText, newSfxParams, SFX_DEFAULTS } from './sfx-params.js';
 import { defaultSong, normalizeSong, parseSong, songText } from './song.js';
+import {
+  parseScene, sceneText, defaultScene, normalizeScene, normalizeColor, uniqueName, nameFromImage, stageSize,
+  scriptPathFor, luaIdent, scriptTemplate, pointInObject, objectAt, objectCorners, moveInOrder,
+} from './scene-format.js';
 
 let passed = 0;
 async function test(name, fn) {
@@ -229,6 +234,7 @@ await test('each tool matches its files and makes new assets LÖVE can load', ()
   assert.equal(assetToolFor('sprites/a.PNG').id, 'sprite');
   assert.equal(assetToolFor('sfx/a.sfx').id, 'sfx');
   assert.equal(assetToolFor('music/a.song').id, 'music');
+  assert.equal(assetToolFor('scenes/a.scene').id, 'scene');
   assert.equal(assetToolFor('main.lua'), null);
   for (const t of assetTools) {
     assert.match(t.icon, /^<svg/);
@@ -236,11 +242,161 @@ await test('each tool matches its files and makes new assets LÖVE can load', ()
     const paths = Object.keys(out);
     assert.ok(paths.includes(`${t.newAsset.folder}/x${t.newAsset.ext}`), paths.join());
     if (t.id === 'sprite') assert.equal(readPngInfo(out['sprites/x.png']).width, 32);
-    if (t.id !== 'sprite') {
+    if (t.id === 'scene') assert.deepEqual(parseScene(out['scenes/x.scene']), defaultScene());
+    if (t.id === 'sfx' || t.id === 'music') {
       const wav = decodeWav(out[`${t.newAsset.folder}/x.wav`]);
       assert.equal(wav.sampleRate, t.id === 'sfx' ? 44100 : 22050);
       assert.ok(peak(wav.samples) > 0.05);
     }
   }
 });
+
+console.log('scene format');
+const sample = {
+  cupid: 'scene', version: 1, background: '#41a6f6',
+  objects: [
+    { name: 'ground', image: 'sprites/ground.png', x: 400, y: 448, scale: 8, rotation: 0, flipX: false, flipY: false, animate: true, script: '' },
+    { name: 'player', image: 'sprites/hero.png', x: 120.5, y: 386, scale: 3, rotation: -12.25, flipX: true, flipY: false, animate: true, script: 'scripts/player.lua', speed: 200 },
+  ],
+};
+await test('an empty file is an empty scene; text that is not JSON throws a helpful error', () => {
+  assert.deepEqual(parseScene(''), defaultScene());
+  assert.deepEqual(parseScene('  \n'), defaultScene());
+  assert.throws(() => parseScene('{"objects": ['), /isn't valid JSON/);
+  assert.throws(() => parseScene('[1, 2]'), /one JSON object/);
+});
+await test('serialize -> parse round trip keeps everything, extra keys too', () => {
+  const text = sceneText(sample);
+  assert.deepEqual(parseScene(text), sample);
+  assert.equal(sceneText(parseScene(text)), text, 'the text is stable');
+  assert.equal(JSON.stringify(JSON.parse(text)), JSON.stringify(sample), 'it is plain JSON in a fixed key order');
+});
+await test('one object per line, keys in a fixed order, a newline at the end', () => {
+  const lines = sceneText(sample).split('\n');
+  const objLines = lines.filter((l) => l.trim().startsWith('{ "name"'));
+  assert.equal(objLines.length, 2);
+  assert.match(objLines[0], /^ {4}\{ "name": "ground", "image": "sprites\/ground.png", "x": 400, "y": 448, "scale": 8, "rotation": 0, "flipX": false, "flipY": false, "animate": true, "script": "" \},$/);
+  assert.ok(sceneText(sample).endsWith('}\n'));
+  assert.equal(sceneText(defaultScene()), '{\n  "cupid": "scene",\n  "version": 1,\n  "background": "#1a1c2c",\n  "objects": []\n}\n');
+});
+await test('normalizing fills in defaults, fixes bad values and makes names unique', () => {
+  const s = normalizeScene({ background: 'nope', objects: [
+    { image: 'sprites/Big Boss.png', x: 'left', scale: 0, flipX: 'yes' },
+    { name: 'bigBoss', image: 'sprites/b.png', x: 1.23456, rotation: 10.555 },
+    { name: '  bigBoss  ' },
+    'not an object',
+  ] });
+  assert.equal(s.background, '#1a1c2c');
+  assert.equal(s.objects.length, 3);
+  assert.deepEqual(s.objects.map((o) => o.name), ['bigBoss', 'bigBoss2', 'bigBoss3']);
+  assert.equal(s.objects[0].x, 0);
+  assert.equal(s.objects[0].scale, 1);
+  assert.equal(s.objects[0].flipX, false);
+  assert.equal(s.objects[0].animate, true);
+  assert.equal(s.objects[0].script, '');
+  assert.equal(s.objects[1].x, 1.23);
+  assert.equal(s.objects[1].rotation, 10.56);
+  assert.equal(normalizeColor('#ABC'), '#aabbcc');
+  assert.equal(normalizeColor('11223344'), '#112233');
+});
+await test('unique names count up from a trailing number', () => {
+  assert.equal(uniqueName('heart', ['player']), 'heart');
+  assert.equal(uniqueName('heart', ['heart']), 'heart2');
+  assert.equal(uniqueName('heart2', ['heart', 'heart2']), 'heart3');
+  assert.equal(uniqueName('', []), 'object');
+  assert.equal(nameFromImage('sprites/Hero Run.png'), 'heroRun');
+  assert.equal(nameFromImage('sprites/---.png'), 'object');
+});
+await test('the stage size comes from conf.lua, or is 800 x 600', () => {
+  assert.deepEqual(stageSize(''), { width: 800, height: 600 });
+  assert.deepEqual(stageSize('function love.conf(t)\n  t.window.width = 1024\n  t.window.height = 576\nend'), { width: 1024, height: 576 });
+  assert.deepEqual(stageSize('-- t.window.width = 320\nfunction love.conf(c) c.window.height = 240 end'), { width: 800, height: 240 });
+  assert.deepEqual(stageSize('t.window = { width = 640, height = 360 }'), { width: 640, height: 360 });
+});
+await test('Add script makes a Lua file that returns a table of callbacks', () => {
+  assert.equal(scriptPathFor('player'), 'scripts/player.lua');
+  assert.equal(scriptPathFor('Big Boss!'), 'scripts/Big-Boss.lua');
+  assert.equal(luaIdent('big boss'), 'bigBoss');
+  assert.equal(luaIdent('2fast'), 'object_2fast');
+  assert.equal(luaIdent('end'), 'end_');
+  const lua = scriptTemplate('big boss', 'scenes/main.scene');
+  assert.match(lua, /^-- The script for "big boss" in scenes\/main.scene\./);
+  assert.match(lua, /local bigBoss = \{\}/);
+  for (const fn of ['load(self)', 'update(self, dt)', 'clicked(self, x, y, button)', 'keypressed(self, key)']) assert.ok(lua.includes(`function bigBoss.${fn}`), fn);
+  assert.match(lua, /\nreturn bigBoss\n$/);
+});
+await test('hit tests follow rotation and pick the front object', () => {
+  const size = { width: 20, height: 10 };
+  const o = { x: 100, y: 100, scale: 2, rotation: 90 };
+  // Turned 90 degrees, the 40 x 20 box stands up: 20 wide, 40 tall.
+  assert.ok(pointInObject(o, size, 100, 118));
+  assert.ok(!pointInObject(o, size, 118, 100));
+  const c = objectCorners({ x: 0, y: 0, scale: 1, rotation: 0 }, size);
+  assert.deepEqual(c, [[-10, -5], [10, -5], [10, 5], [-10, 5]]);
+  const scene = { objects: [{ name: 'back', x: 0, y: 0, scale: 1, rotation: 0 }, { name: 'front', x: 5, y: 0, scale: 1, rotation: 0 }] };
+  assert.equal(objectAt(scene, () => size, 4, 0).name, 'front');
+  assert.equal(objectAt(scene, () => size, -9, 0).name, 'back');
+  assert.equal(objectAt(scene, () => size, 50, 50), null);
+  assert.equal(moveInOrder(scene, scene.objects[1], 1), false);
+  assert.equal(moveInOrder(scene, scene.objects[1], -1), true);
+  assert.deepEqual(scene.objects.map((x) => x.name), ['front', 'back']);
+});
+
+console.log('examples');
+{
+  const fs = await import('node:fs');
+  const examples = new URL('../../examples/', import.meta.url);
+  const index = JSON.parse(fs.readFileSync(new URL('index.json', examples), 'utf8'));
+  await test('every file that an example lists exists, and its scenes are valid', () => {
+    for (const ex of index) {
+      for (const p of [...ex.files, ...(ex.open || [])]) assert.ok(fs.existsSync(new URL(`${ex.id}/${p}`, examples)), `${ex.id}/${p}`);
+      for (const p of (ex.open || [])) assert.ok(ex.files.includes(p), `${ex.id}: ${p} opens but isn't in files`);
+      for (const p of ex.files.filter((f) => f.endsWith('.scene'))) {
+        const text = fs.readFileSync(new URL(`${ex.id}/${p}`, examples), 'utf8');
+        const scene = parseScene(text);
+        assert.equal(sceneText(scene), text, `${ex.id}/${p} is saved the way the scene editor saves it`);
+        for (const o of scene.objects) {
+          assert.ok(ex.files.includes(o.image), `${ex.id}/${p}: ${o.name}'s image ${o.image}`);
+          if (o.script) assert.ok(ex.files.includes(o.script), `${ex.id}/${p}: ${o.name}'s script ${o.script}`);
+        }
+      }
+    }
+  });
+}
+
+console.log('cupid.lua');
+{
+  const fs = await import('node:fs');
+  const lib = new URL('../lua/cupid.lua', import.meta.url);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    assert.equal(String(url), String(lib));
+    return new Response(fs.readFileSync(lib, 'utf8'));
+  };
+  const { withCupid, needsCupid } = await import('../cupid-lib.js');
+  await test('running and exporting add cupid.lua, but never replace the project\'s own', async () => {
+    const added = await withCupid({ 'main.lua': 'x' });
+    assert.match(added['cupid.lua'], /^-- cupid\.lua: Cupid's helper library/);
+    assert.match(added['cupid.lua'], /\nreturn cupid\n$/);
+    const own = { 'main.lua': 'x', 'cupid.lua': '-- mine' };
+    assert.equal(await withCupid(own), own);
+    assert.equal(needsCupid({ 'cupid/init.lua': '' }), false);
+  });
+  globalThis.fetch = realFetch;
+  await test('cupid.lua has the functions that the editor completes (love-docs.js)', async () => {
+    const { CUPID_DOCS } = await import('../love-docs.js');
+    const src = fs.readFileSync(lib, 'utf8');
+    for (const [name, doc] of Object.entries(CUPID_DOCS)) {
+      if (!doc) continue;
+      const short = name.replace(/^cupid\./, '');
+      const [group, fn] = short.includes('.') ? short.split('.') : [null, short];
+      const local = { scene: 'scene', input: 'input', ease: 'ease', json: 'json' }[group];
+      const defined = local
+        ? new RegExp(`function (?:cupid\\.)?${group}\\.${fn}\\(|function ${local}\\.${fn}\\(`).test(src)
+        : new RegExp(`function cupid\\.${fn}\\(`).test(src);
+      assert.ok(defined, `${name} isn't defined in cupid.lua`);
+    }
+  });
+}
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

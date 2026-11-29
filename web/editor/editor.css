@@ -6,10 +6,10 @@
  * sidebar, panel headers) sits on --bg, the editor and console on --surface.
  * Borders only show in high-contrast mode (--hc-border).
  *
- * Color has jobs: pink is Cupid (the brand, publishing, hearts), green runs
- * the game, yellow is shipping, blue is focus and "on", red is errors. The
- * asset tools each get their own color too (sprite violet, sound orange,
- * music teal).
+ * Color has jobs: pink is Cupid (the brand, publishing), green runs the
+ * game, yellow is shipping and coins, blue is focus and "on", red is
+ * errors. The asset tools each get their own color too (sprite violet,
+ * sound orange, music teal, scene blue).
  */
 
 :root {
@@ -393,22 +393,31 @@ kbd {
 
 /* The account area at the right of the top bar (account.js / publish). */
 .account-area { display: flex; align-items: center; gap: 4px; }
-.hearts {
+.coins {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 32px;
   padding: 0 10px;
-  background: var(--tint-pink);
-  color: var(--tint-pink-fg);
+  background: var(--tint-yellow);
+  color: var(--tint-yellow-fg);
   font: 800 13px/1 var(--font-mono);
   text-decoration: none;
   border: var(--line) solid var(--hc-border);
   transition: transform var(--t-fast) var(--ease-snap);
 }
-.hearts:hover { background: color-mix(in srgb, var(--tint-pink) 85%, var(--fg)); }
-.hearts .icon { color: var(--pink); }
-.hearts.bump .icon { animation: heartbeat 700ms var(--ease-out); }
+.coins:hover { background: color-mix(in srgb, var(--tint-yellow) 85%, var(--fg)); }
+.coins.bump .coin { animation: c-pop var(--t-slow) var(--ease-out); }
+/* The currency: a small flat coin with a darker rim. */
+.coin {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--yellow);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--yellow) 55%, var(--ink));
+}
 .account-btn {
   display: inline-flex;
   align-items: center;
@@ -572,6 +581,7 @@ kbd {
 .tree-row[data-asset="image"] > .icon:not(.twisty) { color: var(--violet); }
 .tree-row[data-asset="audio"] > .icon:not(.twisty), .tree-row[data-asset="sfx"] > .icon:not(.twisty) { color: var(--orange); }
 .tree-row[data-asset="song"] > .icon:not(.twisty) { color: var(--teal); }
+.tree-row[data-asset="scene"] > .icon:not(.twisty) { color: var(--blue); }
 .tree-row[data-asset="lua"] > .icon:not(.twisty) { color: var(--accent-2); }
 .tree-row.active[data-asset] > .icon:not(.twisty) { color: var(--bg); }
 .tree-row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
@@ -584,7 +594,7 @@ kbd {
 .tree-empty .hint { font-size: 12px; color: var(--fg-subtle); }
 
 /* "New asset" buttons at the top of the sidebar: one color block per tool. */
-.asset-new-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 8px 8px 2px; }
+.asset-new-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 8px 8px 2px; }
 .asset-new {
   display: flex;
   flex-direction: column;
@@ -606,6 +616,7 @@ kbd {
 .asset-new[data-tool="sprite"] { --tint: var(--tint-violet); --tint-fg: var(--tint-violet-fg); }
 .asset-new[data-tool="sfx"] { --tint: var(--tint-orange); --tint-fg: var(--tint-orange-fg); }
 .asset-new[data-tool="music"] { --tint: var(--tint-green); --tint-fg: var(--tint-green-fg); }
+.asset-new[data-tool="scene"] { --tint: var(--tint-blue); --tint-fg: var(--tint-blue-fg); }
 
 .sidebar-footer {
   flex: none;
@@ -668,6 +679,7 @@ kbd {
 .tab[data-asset="image"] { --tab-color: var(--violet); }
 .tab[data-asset="sfx"], .tab[data-asset="audio"] { --tab-color: var(--orange); }
 .tab[data-asset="song"] { --tab-color: var(--teal); }
+.tab[data-asset="scene"] { --tab-color: var(--blue); }
 .tab:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
 .tab .tab-name { overflow: hidden; text-overflow: ellipsis; }
 .tab .tab-dir { color: var(--fg-subtle); font-size: 11.5px; }
@@ -1153,7 +1165,7 @@ kbd {
   .run-controls #btn-restart, .run-controls #btn-pause { display: none; }
   .run-controls .run-btn .label { display: none; }
   .run-controls .run-btn { padding: 0 9px; }
-  #btn-help, .hearts { display: none; }
+  #btn-help, .coins { display: none; }
   #console-filter { width: 80px; }
 }
 

@@ -4,7 +4,7 @@ const TEXT_EXT = new Set([
   'lua', 'txt', 'md', 'markdown', 'json', 'glsl', 'frag', 'vert', 'fs', 'vs', 'shader', 'hlsl', 'conf', 'cfg', 'ini',
   'csv', 'tsv', 'xml', 'tmx', 'tsx', 'tsj', 'tmj', 'ldtk', 'yaml', 'yml', 'toml', 'html', 'htm', 'css', 'js', 'mjs',
   'fnt', 'svg', 'gitignore', 'editorconfig', 'license', 'fnl', 'moon', 'atlas', 'log', 'po', 'lst', 'sh', 'bat',
-  'sfx', 'song', // the sound and music editors' files (JSON)
+  'sfx', 'song', 'scene', // the sound, music and scene editors' files (JSON)
 ]);
 
 const IMAGE_MIME = {
@@ -92,16 +92,18 @@ export function languageLabel(path, data) {
   if (lang === 'json') return 'JSON';
   if (extOf(path) === 'sfx') return 'Sound effect';
   if (extOf(path) === 'song') return 'Song';
+  if (extOf(path) === 'scene') return 'Scene';
   const kind = kindOf(path, data);
   return { text: 'Plain text', image: 'Image', audio: 'Audio', font: 'Font', binary: 'Binary' }[kind];
 }
 
-/** Which kind of asset a file is, for colors in the tree and tabs: lua | image | sfx | song | audio | '' */
+/** Which kind of asset a file is, for colors in the tree and tabs: lua | image | sfx | song | scene | audio | '' */
 export function assetKind(path) {
   const ext = extOf(path);
   if (ext === 'lua') return 'lua';
   if (ext === 'sfx') return 'sfx';
   if (ext === 'song') return 'song';
+  if (ext === 'scene') return 'scene';
   if (IMAGE_MIME[ext]) return 'image';
   if (AUDIO_MIME[ext]) return 'audio';
   return '';
@@ -111,6 +113,7 @@ export function iconFor(path, data) {
   const ext = extOf(path);
   if (ext === 'sfx') return 'volume';
   if (ext === 'song') return 'music';
+  if (ext === 'scene') return 'scene';
   if (ext === 'png') return 'palette';
   const lang = languageOf(path);
   if (lang) return 'code';

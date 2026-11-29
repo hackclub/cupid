@@ -290,14 +290,14 @@ function buildSections(shortcutGroups) {
     },
     {
       id: 'publish', label: 'Cupid site', icon: 'rocket', rows: [
-        { key: 'platformUrl', label: 'Site address', desc: 'Publish sends your games to this site. You ship your games there for hearts, and remix links come from there too.', keywords: 'ysws publishing platform server', control: () => textControl('platformUrl', 'http://localhost:8787') },
+        { key: 'platformUrl', label: 'Site address', desc: 'Publish sends your games to this site. You ship your games there for coins, and remix links come from there too.', keywords: 'ysws publishing platform server', control: () => textControl('platformUrl', 'http://localhost:8787') },
         { label: 'Account', desc: 'Sign in with Hack Club to publish your games, post devlogs and ship.', keywords: 'sign in hack club login', control: () => accountControl() },
       ],
     },
     {
       id: 'hackatime', label: 'Hackatime', icon: 'clock', rows: [
-        { key: 'hackatimeKey', label: 'Hackatime', desc: h('span', {}, h('a', { href: 'https://hackatime.hackclub.com', target: '_blank', rel: 'noopener' }, 'Hackatime'), ' tracks your hours for Cupid. Press Connect Hackatime to get your key through your Cupid account in one click, or paste the key from your ', h('a', { href: 'https://hackatime.hackclub.com/my/settings', target: '_blank', rel: 'noopener' }, 'Hackatime settings'), '. Your key is saved in this browser.'), keywords: 'wakatime time tracking hack club hours api key', control: () => hackatimeKeyControl() },
-        { key: 'hackatimeArt', label: 'Count art and music', desc: 'When you work in the editors for sprites, sound effects and music, Hackatime counts that time as designing. Reviewers see your coding time and your designing time separately.', keywords: 'sprite sound music designing', control: () => switchControl('hackatimeArt') },
+        { key: 'hackatimeKey', label: 'Hackatime', desc: h('span', {}, h('a', { href: 'https://hackatime.hackclub.com', target: '_blank', rel: 'noopener' }, 'Hackatime'), ' tracks your coding hours for Cupid. Press Connect Hackatime to get your key through your Cupid account in one click, or paste the key from your ', h('a', { href: 'https://hackatime.hackclub.com/my/settings', target: '_blank', rel: 'noopener' }, 'Hackatime settings'), '. Your key is saved in this browser.'), keywords: 'wakatime time tracking hack club hours api key', control: () => hackatimeKeyControl() },
+        { key: 'hackatimeArt', label: 'Send design time to Hackatime', desc: 'When you work in the scene, sprite, sound effect and music editors, Hackatime records that time as designing. Only coding time counts toward your hours for Cupid ships.', keywords: 'scene sprite sound music designing art', control: () => switchControl('hackatimeArt') },
       ],
     },
     {

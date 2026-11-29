@@ -18,7 +18,7 @@
 //     (<editor>#remix=<id>). Call rememberRemix(newProjectId, id) after
 //     creating it so its first publish records the remix.
 //
-// Shipping (asking for review, to earn hearts) happens on the site, on the
+// Shipping (asking for review, to earn coins) happens on the site, on the
 // game's page: the dialog links there when it's done.
 
 import { h, icon, openDialog, confirmDialog, showMenu, toast, formatBytes } from './ui.js';
@@ -125,7 +125,7 @@ function signInBody(base, onSignedIn) {
     }
   });
   return h('div', { class: 'signin-card' },
-    h('p', {}, `Your games are kept on ${hostOf(base)}, under your account. Sign in with your Hack Club account to publish your game, post devlogs and ship your game for hearts.`),
+    h('p', {}, `Your games are kept on ${hostOf(base)}, under your account. Sign in with your Hack Club account to publish your game, post devlogs and ship your game for coins.`),
     btn,
     h('p', { style: { fontSize: '12px' } }, 'Don\'t have an account yet? You can make one in the window that opens. It\'s free.'),
     err);
@@ -234,7 +234,7 @@ export async function publishDialog({ project, files, screenshot, platformUrl } 
       h('ol', { class: 'publish-steps' },
         h('li', {}, h('span', { class: 'n' }, '1'), h('span', {}, 'Post a devlog on the game\'s page. Say what you made since last time, and add a screenshot.')),
         h('li', {}, h('span', { class: 'n' }, '2'), h('span', {}, 'When the game is playable and you have tracked enough time, press Ship on the game\'s page.')),
-        h('li', {}, h('span', { class: 'n' }, '3'), h('span', {}, 'A reviewer plays your game. For each hour that the reviewer approves, you get hearts to spend in the shop.')))));
+        h('li', {}, h('span', { class: 'n' }, '3'), h('span', {}, 'A reviewer plays your game. For each hour of coding that the reviewer approves, you get coins to spend in the shop.')))));
     setActions([{ label: 'Close', value: 'done', ghost: true }, { label: 'Open the game\'s page', value: 'open', primary: true, submit: true }]);
   }
 

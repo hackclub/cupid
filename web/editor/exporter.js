@@ -5,6 +5,7 @@
 // with the browser's DecompressionStream.
 
 import { classifyBytes } from './file-types.js';
+import { withCupid } from './cupid-lib.js';
 
 const FFLATE_URL = 'https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js';
 let fflatePromise = null;
@@ -175,8 +176,9 @@ export async function unzipToProjectFiles(bytes) {
   return files;
 }
 
+/** A .love file. It gets cupid.lua when the project has none (cupid-lib.js). */
 export async function buildLove(files) {
-  return zipFiles(files);
+  return zipFiles(await withCupid(files));
 }
 
 const WEB_ASSETS = ['player.html', 'player.js', 'player.css', 'love.mjs', 'love.wasm'];

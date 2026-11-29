@@ -256,3 +256,39 @@ export const METHOD_DOCS = {
   'Transform:rotate': ['angle', 'Applies a rotation.'],
   'Transform:scale': ['sx, sy?', 'Applies a scale.'],
 };
+
+/**
+ * cupid.lua, Cupid's helper library (lua/cupid.lua): 'cupid.name' or
+ * 'cupid.group.name' -> [signature, summary]. Keep it in step with the file.
+ */
+export const CUPID_DOCS = {
+  'cupid.update': ['dt', 'Call it in love.update. It reads input, runs tweens and timers, and runs every object\'s update.'],
+  'cupid.draw': ['', 'Call it in love.draw. It fills the screen with the scene\'s background and draws its objects.'],
+  'cupid.drawObject': ['object', 'Draws one object\'s sprite.'],
+  'cupid.sprite': ['path', 'Loads an image once, with its animation frames from the sprite editor.'],
+  'cupid.overlaps': ['a, b', 'True when two objects touch (the boxes around their sprites).'],
+  'cupid.pointInside': ['object, x, y', 'True when the point is on the object.'],
+  'cupid.rectsOverlap': ['ax, ay, aw, ah, bx, by, bw, bh', 'True when two rectangles overlap (x and y at the top left).'],
+  'cupid.circlesOverlap': ['ax, ay, ar, bx, by, br', 'True when two circles overlap (x and y in the middle).'],
+  'cupid.bounds': ['object', 'The box around an object: left, top, width, height.'],
+  'cupid.tween': ['target, seconds, goal, easing?, onDone?', 'Changes numbers in target smoothly, e.g. cupid.tween(self, 0.5, {x = 300}, "outQuad").'],
+  'cupid.after': ['seconds, fn', 'Calls fn once after some seconds.'],
+  'cupid.every': ['seconds, fn, count?', 'Calls fn every few seconds. It stops when fn returns false.'],
+  'cupid.cancel': ['handle', 'Stops a tween or a timer.'],
+  'cupid.scene': null, 'cupid.input': null, 'cupid.ease': null, 'cupid.json': null,
+  'cupid.scene.go': ['name', 'Changes to another scene: "level2" loads scenes/level2.scene.'],
+  'cupid.scene.restart': ['', 'Starts the scene again from the beginning.'],
+  'cupid.scene.get': ['name', 'The object with this name, or nil.'],
+  'cupid.scene.all': ['prefix?', 'The objects whose names start with prefix ("heart" finds heart2 too).'],
+  'cupid.scene.spawn': ['object', 'Adds an object (or a copy of one) in front of the others.'],
+  'cupid.scene.remove': ['object', 'Takes an object out of the scene.'],
+  'cupid.scene.current': null, 'cupid.scene.objects': null, 'cupid.scene.background': null,
+  'cupid.input.bind': ['name, keys', 'Gives an action its keys: cupid.input.bind("jump", {"space", "pad:a"}).'],
+  'cupid.input.down': ['name', 'True while the action is held down.'],
+  'cupid.input.pressed': ['name', 'True in the frame that the action starts.'],
+  'cupid.input.released': ['name', 'True in the frame that the action stops.'],
+  'cupid.input.axis': ['negative, positive', '-1, 0 or 1, e.g. cupid.input.axis("left", "right").'],
+  'cupid.json.decode': ['text', 'Reads JSON text into a Lua value.'],
+  ...Object.fromEntries(['linear', 'inQuad', 'outQuad', 'inOutQuad', 'inCubic', 'outCubic', 'inOutCubic', 'inSine', 'outSine', 'inOutSine', 'inBack', 'outBack', 'outElastic', 'outBounce']
+    .map((n) => [`cupid.ease.${n}`, ['t', `An easing for cupid.tween: pass "${n}".`]])),
+};

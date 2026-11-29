@@ -11,7 +11,7 @@ const toast = (msg, opts = {}) => { status(`[${opts.type || 'info'}] ${msg}`); c
 
 function seed() {
   for (const t of assetTools) {
-    const base = `${t.newAsset.folder}/${t.id === 'sprite' ? 'hero' : t.id === 'sfx' ? 'coin' : 'theme'}`;
+    const base = `${t.newAsset.folder}/${{ sprite: 'hero', sfx: 'coin', scene: 'main' }[t.id] || 'theme'}`;
     for (const [p, data] of Object.entries(t.newAsset.create(base))) files.set(p, data);
   }
 }
