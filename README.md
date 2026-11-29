@@ -3,19 +3,19 @@
 Cupid is a Hack Club **You Ship, We Ship** (YSWS) for making games. This repository also has the tools that you
 use to make them. You make a [LÖVE](https://love2d.org) 12 game in one browser tab: you write the Lua, draw the
 sprites, and make the sound effects and the music. Then you publish the game, post devlogs and **ship** it. A
-reviewer plays it, and for every hour that the reviewer approves, you get **hearts** (♥) to spend in the shop.
-[Hackatime](https://hackatime.hackclub.com) tracks your hours.
+reviewer plays it, and for every hour of coding that the reviewer approves, you get **coins** to spend in the
+shop. [Hackatime](https://hackatime.hackclub.com) tracks your hours.
 
 Cupid is for a wide audience. Coders are welcome, and so are artists and musicians who would rather draw a walk
-cycle or write a loop than write a physics engine. When you work in the sprite, sound and music editors, that
-time counts too.
+cycle or write a loop than write a physics engine. The sprite, sound and music editors help you make the game
+look and sound the way that you want, but only the time that you spend coding counts toward your ships.
 
 Cupid has three parts:
 
 | Part | Where | What it is |
 | --- | --- | --- |
 | The editor | `web/editor/` | Cupid's browser editor for LÖVE 12. It has simple tools for art and sound (see below), publishing, sign-in with Hack Club, and Hackatime |
-| The site | `platform/` | The YSWS site: games, devlogs, ships and reviews, hearts, the shop and the admin pages. It also syncs with Hack Club's YSWS database. See [platform/README.md](platform/README.md) |
+| The site | `platform/` | The YSWS site: games, likes, comments, devlogs, ships and reviews, coins, the shop and the admin pages. It also syncs with Hack Club's YSWS database. See [platform/README.md](platform/README.md) |
 | The engine | `love/`, `deps/`, `web/player/` | The real LÖVE 12 engine, compiled to WebAssembly, with a JIT compiler for Lua. The rest of this README is about the engine |
 
 ## Trying it all on your computer
@@ -58,16 +58,22 @@ node tools/platform-tests/test.mjs
 
 ## The editor's asset tools
 
-These are simple tools for art and sound, in `web/editor/assets/`. Every file that they save is a file that LÖVE
-can load as it is, so games don't need a helper library.
+These are simple tools for art, sound and scenes, in `web/editor/assets/`. The sprite, sound and music tools save
+files that LÖVE can load as they are. Scenes need the helper library, `cupid.lua`, which every project gets.
 
 | Tool | Opens | Saves | In the game |
 | --- | --- | --- | --- |
 | Sprite editor | `.png` | The PNG. The frames of an animation are in a horizontal strip. The number of frames and their speed are stored in a `cupid` text chunk, which LÖVE ignores | `love.graphics.newImage("sprites/hero.png")` and quads |
 | Sound effect editor | `.sfx` | The `.sfx` file (its settings, as JSON) and a `.wav` file next to it | `love.audio.newSource("sfx/jump.wav", "static")` |
+| Scene editor | `.scene` | JSON: a background color and a list of objects, back to front. Each object has a name, a sprite, a position, a scale, a rotation, flips and an optional script (`scripts/<name>.lua`). You drag sprites onto the stage and place them anywhere; it isn't a tilemap tool | `cupid.scene.go("main")`, then `cupid.update(dt)` and `cupid.draw()` |
 | Music editor | `.song` | The `.song` file and a `.wav` file next to it. The music editor is a step sequencer. A song has up to 4 channels, with patterns and an arrangement. Each channel plays a synth, a drum kit or `.sfx` sounds. The `.wav` file loops without a gap | `love.audio.newSource("music/theme.wav", "stream")` |
 
-- To make a new sprite, sound effect or song, press one of the three colored buttons at the top of the file panel.
+- To make a new sprite, scene, sound effect or song, press one of the four colored buttons at the top of the file panel.
+- `cupid.lua` (in `web/editor/lua/`) has scenes, collision, input actions and tweens. The editor adds it to every
+  project and every exported `.love`, but it never replaces a project's own copy. The **Scene starter** template
+  shows the whole flow.
+- Only time spent writing code counts toward a ship's hours. Time in these tools is sent to Hackatime as
+  "designing", which doesn't count.
 - Each tool has a **Copy Lua** button. It copies the code that you need to use the asset.
 - A synthesizer written in JavaScript makes the sounds. It works like the synthesizer in smitten.
 - The **Heart Catcher** template uses all three tools.
@@ -81,9 +87,9 @@ can load as it is, so games don't need a helper library.
    After that, the editor sends heartbeats to Hackatime while you type, paint or compose. The status bar shows
    your total for today.
 3. On the game's page on the site, post **devlogs** and press **Ship**. To ship, your Hack Club account must be
-   verified, and you need at least `SHIP_MIN_HOURS` (1 hour) of new tracked time, a thumbnail and a description.
-4. A reviewer plays the exact version that you shipped and approves the hours. You get `HEARTS_PER_HOUR` (10)
-   hearts for each hour, plus any bonus. The editor shows your hearts in the top bar, and it shows a message when
+   verified, and you need at least `SHIP_MIN_HOURS` (1 hour) of new coding time, a thumbnail and a description.
+4. A reviewer plays the exact version that you shipped and approves the hours. You get `COINS_PER_HOUR` (10)
+   coins for each hour, plus any bonus. The editor shows your coins in the top bar, and it shows a message when
    you get new ones.
 
 See [platform/README.md](platform/README.md) for the rules, the settings, how to set up Hack Club Auth, Hackatime

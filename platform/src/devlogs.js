@@ -1,12 +1,12 @@
 // Devlogs: short updates on a game, with an optional screenshot. Each one
 // records the hours Hackatime had tracked for the game when it was posted,
 // so the timeline shows how the time went. On the game's page, newest
-// first, and on /devlogs for everyone's.
+// first, and on /devlogs for everyone's once the gallery is open (games.js).
 
 import { HttpError, json, readJson } from './http.js';
 import { db, nextId, rateLimit } from './db.js';
-import { currentUser, hasRole, isAdminToken, requireUser } from './auth.js';
-import { getRow, isStaff, ownedRow, visibleRow } from './games.js';
+import { avatarUrl, currentUser, hasRole, isAdminToken, requireUser } from './auth.js';
+import { galleryState, getRow, isAdmin, isStaff, ownedRow, visibleRow } from './games.js';
 import { checkAddress } from './bans.js';
 import { save, serveFile, storeWith, sweepSoon } from './storage.js';
 import { LIMITS, cleanText, inspectImage } from './validate.js';
@@ -14,6 +14,7 @@ import { LIMITS, cleanText, inspectImage } from './validate.js';
 const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 
 function view(row, origin) {
+  const author = row.username ? { username: row.username, displayName: row.display_name, avatar: avatarUrl(row, origin) } : null;
   return {
     id: row.id,
     gameId: row.game_id,
@@ -22,12 +23,12 @@ function view(row, origin) {
     gameVersion: row.game_version,
     hours: row.hackatime_seconds != null ? Math.round((row.hackatime_seconds / 3600) * 10) / 10 : null,
     createdAt: row.created_at,
-    author: row.username ? { username: row.username, displayName: row.display_name } : null,
+    author,
     game: row.game_title ? { id: row.game_id, title: row.game_title, thumbnail: row.has_thumbnail ? `${origin}/api/games/${row.game_id}/thumbnail.png?v=${row.version}` : null } : undefined,
   };
 }
 
-const SELECT = `SELECT d.*, u.username, u.display_name, g.title AS game_title, g.has_thumbnail, g.version
+const SELECT = `SELECT d.*, u.username, u.display_name, u.avatar, g.title AS game_title, g.has_thumbnail, g.version
   FROM devlogs d JOIN users u ON u.id = d.user_id JOIN games g ON g.id = d.game_id`;
 
 /** GET /api/games/<id>/devlogs */
@@ -37,12 +38,17 @@ export async function listGameDevlogs(ctx, id) {
   return json({ devlogs: rows.map((r) => view(r, ctx.origin)) });
 }
 
-/** GET /api/devlogs?cursor=: everyone's, newest first (public games only). */
+/**
+ * GET /api/devlogs?cursor=: everyone's, newest first (public games only).
+ * Empty while the gallery is closed, except for admins; `gallery` says which.
+ */
 export async function listDevlogs(ctx) {
   const limit = Math.min(40, Math.max(1, Number.parseInt(ctx.url.searchParams.get('limit'), 10) || 20));
   const offset = Math.min(10000, Math.max(0, Number.parseInt(ctx.url.searchParams.get('cursor'), 10) || 0));
+  const gallery = await galleryState(ctx.config);
+  if (!gallery.open && !isAdmin(ctx)) return json({ devlogs: [], next: null, gallery });
   const rows = await db.all(`${SELECT} WHERE g.status = 'public' AND u.status = 'active' ORDER BY d.created_at DESC, d.id DESC LIMIT $1 OFFSET $2`, limit + 1, offset);
-  return json({ devlogs: rows.slice(0, limit).map((r) => view(r, ctx.origin)), next: rows.length > limit ? String(offset + limit) : null });
+  return json({ devlogs: rows.slice(0, limit).map((r) => view(r, ctx.origin)), next: rows.length > limit ? String(offset + limit) : null, gallery });
 }
 
 /**

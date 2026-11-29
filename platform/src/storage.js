@@ -1,9 +1,9 @@
 // Files: a game's .love and thumbnail, the .love kept for each ship (so
-// reviewers play exactly what was shipped), devlog screenshots and shop
-// pictures. Nothing is written to the server's disk.
+// reviewers play exactly what was shipped), devlog screenshots, shop
+// pictures and avatars. Nothing is written to the server's disk.
 //
 // Every file has a row in `files` (its key, kind, size, type and SHA-256,
-// and the game, ship, devlog or shop item it belongs to), whichever backend
+// and the game, ship, devlog, shop item or account it belongs to), whichever backend
 // holds the bytes, so listing and 304s never touch them:
 //   - Cloudflare R2 (src/r2.js), when R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
 //     R2_SECRET_ACCESS_KEY and R2_BUCKET are set. The bucket stays private:
@@ -27,7 +27,7 @@ import { HttpError } from './http.js';
 import { background, db } from './db.js';
 import { r2Client } from './r2.js';
 
-const OWNER = { source: 'game_id', thumbnail: 'game_id', ship: 'ship_id', devlog: 'devlog_id', shop: 'shop_item_id' };
+const OWNER = { source: 'game_id', thumbnail: 'game_id', ship: 'ship_id', devlog: 'devlog_id', shop: 'shop_item_id', avatar: 'user_id' };
 // PostgreSQL files are read this much at a time when they're sent.
 const CHUNK = 1024 * 1024;
 const SWEEP_MS = 60_000;
@@ -76,6 +76,7 @@ function keyFor(kind, ownerId, sha, ext) {
   if (kind === 'ship') return `ships/${ownerId}.love`;
   if (kind === 'devlog') return `devlogs/${ownerId}.${ext}`;
   if (kind === 'shop') return `shop/${ownerId}-${h}.${ext}`;
+  if (kind === 'avatar') return `avatars/${ownerId}-${h}.png`;
   throw new Error(`storage: unknown kind ${kind}`);
 }
 

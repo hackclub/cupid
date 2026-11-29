@@ -1,9 +1,10 @@
-// Your account, kept short: hearts in one line, a note about what's left
+// Your account, kept short: coins in one line, a note about what's left
 // to set up (only when something is), your games with the state of their
-// latest ship, orders when there are some, and the rest under Settings.
+// latest ship, orders when there are some, and the rest (your avatar among
+// it) under Settings.
 
 import {
-  $, h, api, send, accountDetails, siteConfig, toast, dialog, busy, countTo, showHearts,
+  $, h, api, send, accountDetails, siteConfig, toast, dialog, busy, countTo, showCoins, showAvatar, coin, avatar,
   hoursText, timeAgo, statusChip, chip, editorUrl, showError, signInUrl,
 } from './site.js';
 
@@ -26,9 +27,9 @@ function section(title, ...children) {
 }
 
 /** One line: the balance, the shop, and the history behind a toggle. */
-function heartsLine(ledger) {
+function coinsLine(ledger) {
   const num = h('span', { class: 'n', 'data-value': '0' }, '0');
-  setTimeout(() => countTo(num, ledger.hearts, { from: 0, ms: 700 }), 120);
+  setTimeout(() => countTo(num, ledger.coins, { from: 0, ms: 700 }), 120);
   const rows = ledger.entries.slice(0, 20).map((e) => h('tr', {},
     h('td', {}, timeAgo(e.createdAt)),
     h('td', {}, REASONS[e.reason] || e.reason),
@@ -38,8 +39,8 @@ function heartsLine(ledger) {
     ? h('details', { class: 'acct-more' }, h('summary', {}, 'History'),
       h('div', { class: 'table-wrap' }, h('table', { class: 'data' }, h('tbody', {}, rows))))
     : null;
-  return h('section', { class: 'acct-hearts c-in', id: 'hearts' },
-    h('p', {}, h('span', { class: 'heart' }, '♥ '), num, ` heart${ledger.hearts === 1 ? '' : 's'}. You get ${config.ysws.heartsPerHour} for every approved hour. `,
+  return h('section', { class: 'acct-coins c-in', id: 'coins' },
+    h('p', {}, coin(), ' ', num, ` coin${ledger.coins === 1 ? '' : 's'}. You get ${config.ysws.coinsPerHour} for every hour of coding that a reviewer approves. `,
       h('a', { href: '/shop' }, 'Go to the shop')),
     history);
 }
@@ -103,11 +104,69 @@ function gamesSection(games, ships) {
 function ordersSection(orders) {
   if (!orders.length) return null;
   return section('Orders', h('div', { class: 'list' }, orders.map((o) => h('div', { class: 'list-row' },
-    h('div', {}, h('div', { class: 'title' }, o.itemName), h('div', { class: 'meta' }, `${timeAgo(o.createdAt)} · ${o.price} ♥${o.note ? ` · ${o.note}` : ''}`)),
+    h('div', {}, h('div', { class: 'title' }, o.itemName), h('div', { class: 'meta' }, `${timeAgo(o.createdAt)} · ${o.price} coins${o.note ? ` · ${o.note}` : ''}`)),
     statusChip(o.status)))));
 }
 
-/** Display name, Hackatime, where you're signed in, and deleting the account: folded away. */
+/**
+ * Makes a square PNG of size×size from a picture: the middle of it, cut to a
+ * square. Small pictures (pixel art) are scaled up without blurring.
+ */
+async function squarePng(file, size = 128) {
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error('This browser can’t open that picture. Try a PNG or JPEG file.');
+  }
+  const side = Math.min(bitmap.width, bitmap.height);
+  const canvas = h('canvas', { width: String(size), height: String(size) });
+  const g = canvas.getContext('2d');
+  g.imageSmoothingEnabled = side > size;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, size, size);
+  bitmap.close?.();
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('That picture couldn’t be turned into an avatar.'))), 'image/png'));
+}
+
+/** Your avatar: upload a picture (cut to a square in the browser), or go back to the letter. */
+function avatarSetting() {
+  const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', hidden: true, 'aria-label': 'Pick a picture for your avatar' });
+  const pick = h('button', { type: 'button', class: 'c-btn small' }, user.avatar ? 'Change the picture' : 'Upload a picture');
+  const remove = user.avatar ? h('button', { type: 'button', class: 'c-btn small ghost' }, 'Remove it') : null;
+  const changed = (url) => {
+    user = { ...user, avatar: url };
+    showAvatar(user);
+    el.replaceWith(avatarSetting());
+  };
+  pick.addEventListener('click', () => file.click());
+  file.addEventListener('change', async () => {
+    const f = file.files[0];
+    file.value = '';
+    if (!f) return;
+    try {
+      const r = await busy(pick, async () => api('/api/account/avatar', { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: await squarePng(f) }));
+      toast('Your avatar is saved.', 'good');
+      changed(r.avatar);
+    } catch (e) {
+      toast(e.message, 'bad');
+    }
+  });
+  remove?.addEventListener('click', async () => {
+    try {
+      await busy(remove, () => send('/api/account/avatar', undefined, 'DELETE'));
+      changed(null);
+    } catch (e) {
+      toast(e.message, 'bad');
+    }
+  });
+  const el = h('div', { class: 'avatar-edit' }, avatar(user, true),
+    h('div', {}, h('p', {}, 'Your avatar shows next to your name on your profile, your games and your comments.'),
+      h('div', { class: 'row mt-8' }, pick, remove, file)));
+  return el;
+}
+
+/** Avatar, display name, Hackatime, where you're signed in, and deleting the account: folded away. */
 function settingsSection(sessions) {
   const name = h('form', { class: 'row', novalidate: true },
     h('div', { class: 'field grow' }, h('label', { for: 'dn' }, 'Display name'),
@@ -125,7 +184,7 @@ function settingsSection(sessions) {
     }
   });
 
-  const parts = [name, h('p', { class: 'fine' }, `Your username is @${user.username}. `, h('a', { href: `/u/${user.username}` }, 'See your profile'))];
+  const parts = [avatarSetting(), name, h('p', { class: 'fine' }, `Your username is @${user.username}. `, h('a', { href: `/u/${user.username}` }, 'See your profile'))];
 
   if (user.hackatime) {
     const off = h('button', { type: 'button', class: 'c-btn small ghost' }, 'Disconnect');
@@ -158,7 +217,7 @@ function settingsSection(sessions) {
   del.addEventListener('click', async () => {
     const done = await dialog({
       title: 'Delete your account?',
-      body: [h('p', {}, 'Your games, devlogs, hearts and ship history will be deleted for good. Games with approved ships stay in the YSWS records that Hack Club keeps. Type your username to confirm.'),
+      body: [h('p', {}, 'Your games, devlogs, comments, coins and ship history will be deleted for good. Games with approved ships stay in the YSWS records that Hack Club keeps. Type your username to confirm.'),
         h('input', { class: 'c-input wide', name: 'confirm', autocomplete: 'off', placeholder: user.username }),
         h('span', { class: 'error', 'data-error-for': 'confirm' }), h('p', { class: 'error', 'data-error-for': 'form' })],
       actions: [{ label: 'Keep it', value: null }, { label: 'Delete everything', value: true, danger: true, submit: true }],
@@ -185,13 +244,13 @@ async function render() {
   const [ledger, { games }, { ships }, { orders }, { sessions }] = await Promise.all([
     api('/api/account/ledger'), api('/api/account/games'), api('/api/account/ships'), api('/api/account/orders'), api('/api/account/sessions'),
   ]);
-  showHearts(ledger.hearts);
+  showCoins(ledger.coins);
   const head = $('#account-head');
   const signout = h('button', { type: 'button', class: 'c-btn small ghost' }, 'Sign out');
   signout.addEventListener('click', async () => { await send('/api/auth/signout').catch(() => {}); location.href = '/'; });
   head.replaceChildren(h('h1', {}, `Hi, ${user.displayName}`), signout);
   root.replaceChildren(...[
-    heartsLine(ledger),
+    coinsLine(ledger),
     setupNote(),
     gamesSection(games, ships),
     ordersSection(orders),

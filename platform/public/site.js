@@ -1,4 +1,4 @@
-// Shared by every page: helpers, the header (account, hearts, staff
+// Shared by every page: helpers, the header (account, coins, staff
 // links), the footer's theme and contrast switches, toasts, dialogs and
 // the little heart bursts.
 
@@ -39,6 +39,7 @@ const ICONS = {
   image: '<rect x="3" y="4" width="18" height="16"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   arrow: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
+  heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.6 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
 };
 
 export function icon(name, size = 16) {
@@ -66,6 +67,19 @@ export function formatCount(n) {
 }
 
 export const plays = (n) => `${formatCount(n)} play${n === 1 ? '' : 's'}`;
+export const likes = (n) => `${formatCount(n)} like${n === 1 ? '' : 's'}`;
+
+/** The coin that goes before an amount of coins. */
+export const coin = () => h('span', { class: 'coin', 'aria-hidden': 'true' });
+
+/** What the gallery's pages say while it's closed ({opensAt} from /api/config or a list). */
+export function galleryText(gallery) {
+  const n = gallery?.opensAt ?? 2;
+  return `The gallery opens once ${n} game${n === 1 ? ' has' : 's have'} shipped.`;
+}
+
+/** An amount of coins: the coin, the number, and the word for screen readers. */
+export const coins = (n) => [coin(), ` ${formatCount(n)}`, h('span', { class: 'sr-only' }, ` coin${n === 1 ? '' : 's'}`)];
 
 export function hoursText(h) {
   if (h == null) return '–';
@@ -99,7 +113,9 @@ export function shadeOf(text) {
   return hash % 6;
 }
 
+/** Someone's avatar: their picture when they uploaded one, otherwise their first letter on a color. */
 export function avatar(user, big = false) {
+  if (user?.avatar) return h('img', { class: `avatar${big ? ' big' : ''}`, src: user.avatar, alt: '', loading: 'lazy', decoding: 'async' });
   const name = user?.displayName || user?.username || '?';
   const letter = [...(name.match(/[\p{L}\p{N}]/u)?.[0] || '?')][0];
   return h('span', { class: `avatar shade-${shadeOf(user?.username || name)}${big ? ' big' : ''}`, 'aria-hidden': 'true' }, letter);
@@ -133,6 +149,7 @@ export function statusChip(status) {
 /** A game's card in a grid. */
 export function card(game, { showOwner = true } = {}) {
   const meta = [h('span', {}, plays(game.plays))];
+  if (game.likes > 0) meta.push(h('span', { 'aria-hidden': 'true' }, '·'), h('span', { class: 'like-count' }, likes(game.likes)));
   if (game.hackatime?.seconds) meta.push(h('span', { 'aria-hidden': 'true' }, '·'), h('span', {}, hoursText(game.hackatime.seconds / 3600)));
   if (showOwner && game.owner) meta.unshift(h('span', {}, game.owner.displayName), h('span', { 'aria-hidden': 'true' }, '·'));
   const thumb = thumbnail(game);
@@ -377,15 +394,15 @@ export function counter(input, max) {
 // ---------------------------------------------------------------------------
 // The header
 
-const HEARTS_KEY = 'cupid.hearts-seen';
+const COINS_KEY = 'cupid.coins-seen';
 
-/** Shows the hearts balance in the header, counting up from what this browser saw last. */
-export function showHearts(n, { celebrate = false } = {}) {
-  const chip = $('#hearts-chip');
+/** Shows the coins balance in the header, counting up from what this browser saw last. */
+export function showCoins(n, { celebrate = false } = {}) {
+  const chip = $('#coins-chip');
   if (!chip) return;
   const num = chip.querySelector('.n');
   let seen = null;
-  try { seen = Number(localStorage.getItem(HEARTS_KEY)); } catch { /* none */ }
+  try { seen = Number(localStorage.getItem(COINS_KEY)); } catch { /* none */ }
   const from = Number.isFinite(seen) && seen !== null ? seen : n;
   countTo(num, n, { from });
   if (from !== n || celebrate) {
@@ -394,7 +411,12 @@ export function showHearts(n, { celebrate = false } = {}) {
     chip.classList.add('bump');
     if (n > from) burst(chip, 8);
   }
-  try { localStorage.setItem(HEARTS_KEY, String(n)); } catch { /* fine */ }
+  try { localStorage.setItem(COINS_KEY, String(n)); } catch { /* fine */ }
+}
+
+/** Puts a new avatar in the header's account link (after it changed on the account page). */
+export function showAvatar(user) {
+  document.querySelector('.account-link .avatar')?.replaceWith(avatar(user));
 }
 
 for (const a of document.querySelectorAll('[data-editor-link]')) a.href = editorUrl();
@@ -409,8 +431,8 @@ if (slot && !('noAccountLink' in document.body.dataset)) {
   account().then((user) => {
     const items = [];
     if (user) {
-      items.push(h('a', { class: 'hearts-chip', id: 'hearts-chip', href: '/account#hearts', title: 'Your hearts' },
-        h('span', { class: 'heart', 'aria-hidden': 'true' }, '♥'), h('span', { class: 'n', 'data-value': '0' }, '0'), h('span', { class: 'sr-only' }, 'hearts')));
+      items.push(h('a', { class: 'coins-chip', id: 'coins-chip', href: '/account#coins', title: 'Your coins' },
+        coin(), h('span', { class: 'n', 'data-value': '0' }, '0'), h('span', { class: 'sr-only' }, 'coins')));
       items.push(h('a', { class: 'account-link', href: '/account', title: `Signed in as @${user.username}` }, avatar(user), h('span', {}, user.displayName)));
       for (const a of document.querySelectorAll('[data-role]')) {
         const rank = { reviewer: 1, admin: 2 };
@@ -420,7 +442,7 @@ if (slot && !('noAccountLink' in document.body.dataset)) {
       items.push(h('a', { class: 'c-btn small ink', href: signInUrl() }, 'Sign in'));
     }
     slot.replaceWith(...items);
-    if (user) showHearts(user.hearts);
+    if (user) showCoins(user.coins);
   });
 } else if (slot) slot.remove();
 

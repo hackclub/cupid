@@ -106,8 +106,8 @@ async function main() {
       h('strong', {}, user.displayName), ` (@${user.username}).`),
     h('ul', {},
       h('li', {}, 'It can publish, update and remove your games, and post devlogs.'),
-      h('li', {}, 'It can see your hearts and your ships.'),
-      h('li', {}, "It can't ship, spend hearts or change your account."),
+      h('li', {}, 'It can see your coins and your ships.'),
+      h('li', {}, "It can't ship, spend coins or change your account."),
       h('li', {}, 'You can sign it out any time on your account page.')),
     h('p', { class: 'fine' }, 'Only allow this if you just clicked Sign in in the editor yourself. ', switchUser),
     h('div', { class: 'row end mt-16' }, cancelButton, allowButton));

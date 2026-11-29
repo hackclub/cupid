@@ -7,7 +7,7 @@ import { db } from './db.js';
 import { ROLES, ipHashOf, lockUser, publicUser, requireRole, verificationOf } from './auth.js';
 import { DEFAULT_BAN_DAYS, addressesOf, banAddresses, listAddressBans, unbanAddresses } from './bans.js';
 import { getRow, publicGame, removeGame } from './games.js';
-import { deleteUser } from './account.js';
+import { deleteUser, removeAvatar } from './account.js';
 import { addEntry, balanceOf } from './ledger.js';
 import { logAction } from './log.js';
 import { runSyncOnce } from './airtable.js';
@@ -39,10 +39,11 @@ export async function adminStats(ctx) {
     (SELECT COUNT(*) FROM ships WHERE status = 'pending') AS ships_pending,
     (SELECT COUNT(*) FROM ships WHERE status = 'approved') AS ships_approved,
     (SELECT COALESCE(SUM(approved_seconds), 0) FROM ships WHERE status = 'approved') AS seconds_approved,
-    (SELECT COALESCE(SUM(delta), 0) FROM ledger WHERE reason IN ('ship', 'bonus', 'adjust') AND delta > 0) AS hearts_out,
-    (SELECT COALESCE(SUM(delta), 0) FROM ledger WHERE reason IN ('order', 'refund')) AS hearts_spent,
+    (SELECT COALESCE(SUM(delta), 0) FROM ledger WHERE reason IN ('ship', 'bonus', 'adjust') AND delta > 0) AS coins_out,
+    (SELECT COALESCE(SUM(delta), 0) FROM ledger WHERE reason IN ('order', 'refund')) AS coins_spent,
     (SELECT COUNT(*) FROM orders WHERE status = 'pending') AS orders_pending,
     (SELECT COUNT(DISTINCT game_id) FROM reports WHERE NOT resolved) AS reports_open,
+    (SELECT COUNT(*) FROM comments WHERE status = 'hidden' OR id IN (SELECT comment_id FROM comment_reports WHERE NOT resolved)) AS comments_reported,
     (SELECT COUNT(*) FROM sync_queue WHERE status = 'waiting') AS sync_waiting,
     (SELECT COUNT(*) FROM sync_queue WHERE status = 'failed') AS sync_failed,
     (SELECT COUNT(*) FROM files) AS files,
@@ -59,10 +60,11 @@ export async function adminStats(ctx) {
     shipsPending: n.ships_pending,
     shipsApproved: n.ships_approved,
     hoursApproved: Math.round((n.seconds_approved / 3600) * 10) / 10,
-    heartsOut: n.hearts_out,
-    heartsSpent: -n.hearts_spent,
+    coinsOut: n.coins_out,
+    coinsSpent: -n.coins_spent,
     ordersPending: n.orders_pending,
     reportsOpen: n.reports_open,
+    commentsReported: n.comments_reported,
     syncWaiting: n.sync_waiting,
     syncFailed: n.sync_failed,
     airtable: Boolean(ctx.config.airtable),
@@ -80,9 +82,45 @@ export async function adminStats(ctx) {
 }
 
 // ---------------------------------------------------------------------------
-// Games and reports
+// Games, comments and reports
 
-/** Games that are hidden or have open reports, with their reports, most reported first. */
+const reportView = (r) => ({ reason: r.reason, note: r.note, reporter: r.reporter.startsWith('u:') ? 'account' : 'visitor', createdAt: r.created_at });
+
+/**
+ * Comments that are hidden or have open reports, with their reports, most
+ * reported first (at most 200).
+ */
+async function reportedComments() {
+  const comments = await db.all(
+    `SELECT c.*, u.username, u.display_name, u.status AS user_status, g.title AS game_title,
+       COUNT(r.id) AS open_reports, MAX(r.created_at) AS last_report
+     FROM comments c
+     JOIN users u ON u.id = c.user_id
+     JOIN games g ON g.id = c.game_id
+     LEFT JOIN comment_reports r ON r.comment_id = c.id AND NOT r.resolved
+     GROUP BY c.id, u.id, g.id
+     HAVING c.status <> 'public' OR COUNT(r.id) > 0
+     ORDER BY open_reports DESC, last_report DESC NULLS LAST
+     LIMIT 200`);
+  const reports = comments.length ? await db.all(`SELECT comment_id, reason, note, reporter, created_at FROM comment_reports
+    WHERE comment_id = ANY($1::bigint[]) AND NOT resolved ORDER BY created_at DESC`, comments.map((c) => c.id)) : [];
+  return comments.map((c) => ({
+    id: c.id,
+    gameId: c.game_id,
+    gameTitle: c.game_title,
+    body: c.body,
+    author: { username: c.username, displayName: c.display_name, status: c.user_status },
+    status: c.status,
+    createdAt: c.created_at,
+    openReports: c.open_reports,
+    reports: reports.filter((r) => r.comment_id === c.id).slice(0, 50).map(reportView),
+  }));
+}
+
+/**
+ * Games that are hidden or have open reports, with their reports, most
+ * reported first; and the same for comments: {games, comments}.
+ */
 export async function adminReports(ctx) {
   requireAdmin(ctx);
   const games = await db.all(
@@ -104,10 +142,24 @@ export async function adminReports(ctx) {
       status: g.status,
       hiddenBy: g.hidden_by,
       openReports: g.open_reports,
-      reports: reports.filter((r) => r.game_id === g.id).slice(0, 50)
-        .map((r) => ({ reason: r.reason, note: r.note, reporter: r.reporter.startsWith('u:') ? 'account' : 'visitor', createdAt: r.created_at })),
+      reports: reports.filter((r) => r.game_id === g.id).slice(0, 50).map(reportView),
     })),
+    comments: await reportedComments(),
   });
+}
+
+/** POST /api/admin/comments/<id>/restore: shows a hidden comment again and closes its open reports. */
+export async function adminRestoreComment(ctx, id) {
+  const { actor } = requireAdmin(ctx);
+  const done = await db.tx(async () => {
+    const row = await db.get("UPDATE comments SET status = 'public' WHERE id = $1 RETURNING id", Number(id));
+    if (!row) return null;
+    await db.run('UPDATE comment_reports SET resolved = true WHERE comment_id = $1 AND NOT resolved', row.id);
+    await logAction(actor, 'restore-comment', `comment:${row.id}`);
+    return row;
+  });
+  if (!done) throw new HttpError(404, 'That comment doesn’t exist.');
+  return json({ id: done.id, status: 'public' });
 }
 
 export async function adminHide(ctx, id) {
@@ -141,10 +193,10 @@ export async function adminDelete(ctx, id) {
 // ---------------------------------------------------------------------------
 // Accounts
 
-// A user's row for admins, with their hearts (u.hearts, from the query).
-function userRow(u) {
+// A user's row for admins, with their coins (u.coins, from the query).
+function userRow(u, origin) {
   return {
-    ...publicUser(u),
+    ...publicUser(u, origin),
     role: u.role,
     status: u.status,
     banReason: u.ban_reason,
@@ -152,12 +204,12 @@ function userRow(u) {
     slackId: u.slack_id,
     hackatime: Boolean(u.hackatime_id),
     hackatimeTrust: u.hackatime_trust || null,
-    hearts: u.hearts,
+    coins: u.coins,
     createdAt: u.created_at,
   };
 }
 
-const WITH_HEARTS = 'SELECT u.*, (SELECT COALESCE(SUM(delta), 0) FROM ledger l WHERE l.user_id = u.id) AS hearts FROM users u';
+const WITH_COINS = 'SELECT u.*, (SELECT COALESCE(SUM(delta), 0) FROM ledger l WHERE l.user_id = u.id) AS coins FROM users u';
 
 /** GET /api/admin/users?q=&role=: search by username, display name or Slack id (any case). */
 export async function adminUsers(ctx) {
@@ -174,23 +226,23 @@ export async function adminUsers(ctx) {
     binds.push(role);
     where.push(`u.role = $${binds.length}`);
   }
-  const rows = await db.all(`${WITH_HEARTS} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY u.created_at DESC LIMIT 100`, ...binds);
-  return json({ users: rows.map(userRow) });
+  const rows = await db.all(`${WITH_COINS} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY u.created_at DESC LIMIT 100`, ...binds);
+  return json({ users: rows.map((u) => userRow(u, ctx.origin)) });
 }
 
-/** An account, for admins: status, role, hearts, games (hidden ones too), ships. */
+/** An account, for admins: status, role, coins, games (hidden ones too), ships. */
 export async function adminUser(ctx, username) {
   requireAdmin(ctx);
   const user = await requireAccount(username);
-  const full = await db.get(`${WITH_HEARTS} WHERE u.id = $1`, user.id);
+  const full = await db.get(`${WITH_COINS} WHERE u.id = $1`, user.id);
   const games = await db.all(`SELECT g.*, $1::text AS owner_username, $2::text AS owner_name, $3::text AS owner_status FROM games g
     WHERE owner_id = $4 ORDER BY created_at DESC`, user.username, user.display_name, user.status, user.id);
-  const ships = await db.all('SELECT id, game_id, title, status, new_seconds, approved_seconds, hearts, flag, created_at FROM ships WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50', user.id);
+  const ships = await db.all('SELECT id, game_id, title, status, new_seconds, approved_seconds, coins, flag, created_at FROM ships WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50', user.id);
   return json({
-    user: { ...userRow(full), sessions: (await db.get('SELECT COUNT(*) AS n FROM sessions WHERE user_id = $1', user.id)).n },
+    user: { ...userRow(full, ctx.origin), sessions: (await db.get('SELECT COUNT(*) AS n FROM sessions WHERE user_id = $1', user.id)).n },
     games: games.map((g) => ({ ...publicGame(g, ctx.origin), status: g.status, hiddenBy: g.hidden_by })),
     ships: ships
-      .map((s) => ({ id: s.id, gameId: s.game_id, gameTitle: s.title, status: s.status, hours: Math.round((s.new_seconds / 3600) * 10) / 10, approvedHours: s.approved_seconds != null ? Math.round((s.approved_seconds / 3600) * 10) / 10 : null, hearts: s.hearts, flag: s.flag || null, createdAt: s.created_at })),
+      .map((s) => ({ id: s.id, gameId: s.game_id, gameTitle: s.title, status: s.status, hours: Math.round((s.new_seconds / 3600) * 10) / 10, approvedHours: s.approved_seconds != null ? Math.round((s.approved_seconds / 3600) * 10) / 10 : null, coins: s.coins, flag: s.flag || null, createdAt: s.created_at })),
   });
 }
 
@@ -256,24 +308,33 @@ export async function adminDeleteUser(ctx, username) {
   return json({ username: user.username, deleted: true });
 }
 
-/** POST /api/admin/users/<name>/hearts {delta, note}: a correction, with a reason the person sees. */
-export async function adminAdjustHearts(ctx, username) {
+/** POST /api/admin/users/<name>/coins {delta, note}: a correction, with a reason the person sees. */
+export async function adminAdjustCoins(ctx, username) {
   const { actor } = requireAdmin(ctx);
   const user = await requireAccount(username);
   const body = await readJson(ctx.request);
   const delta = Number(body.delta);
-  if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 100000) throw new HttpError(422, 'Give a whole number of hearts (not 0).', { field: 'delta' });
+  if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 100000) throw new HttpError(422, 'Give a whole number of coins (not 0).', { field: 'delta' });
   const note = String(body.note || '').trim().slice(0, 300);
-  if (!note) throw new HttpError(422, 'Give a reason. The person will see it in their hearts history.', { field: 'note' });
+  if (!note) throw new HttpError(422, 'Give a reason. The person will see it in the history of their coins.', { field: 'note' });
   // With the person's row locked, like an order, so a correction and an
   // order at the same moment don't both count on the old balance.
-  const hearts = await db.tx(async () => {
+  const coins = await db.tx(async () => {
     await lockUser(user.id);
     await addEntry(user.id, delta, 'adjust', { note, actor });
-    await logAction(actor, 'hearts', `user:${user.username}`, `${delta > 0 ? '+' : ''}${delta}: ${note}`);
+    await logAction(actor, 'coins', `user:${user.username}`, `${delta > 0 ? '+' : ''}${delta}: ${note}`);
     return balanceOf(user.id);
   });
-  return json({ username: user.username, hearts });
+  return json({ username: user.username, coins });
+}
+
+/** DELETE /api/admin/users/<name>/avatar: takes someone's avatar down (logged). */
+export async function adminRemoveAvatar(ctx, username) {
+  const { actor } = requireAdmin(ctx);
+  const user = await requireAccount(username);
+  const removed = await removeAvatar(user.id);
+  if (removed) await logAction(actor, 'remove-avatar', `user:${user.username}`);
+  return json({ username: user.username, avatar: null, removed });
 }
 
 function banDays(days) {

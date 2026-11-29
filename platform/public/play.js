@@ -1,6 +1,7 @@
 // A game's page: the game in the player (behind a cover until Play), its
-// devlogs and ships as one timeline, and, for its owner, shipping, posting
-// devlogs and the game's settings (Hackatime projects, repository).
+// like button, its devlogs and ships as one timeline, its comments, and, for
+// its owner, shipping, posting devlogs and the game's settings (Hackatime
+// projects, repository).
 //
 // The player runs in a sandboxed iframe. Without PLAYER_URL it has no
 // origin of its own (no allow-same-origin): the game can't use the site's
@@ -9,7 +10,7 @@
 
 import {
   $, h, icon, api, send, account, accountDetails, siteConfig, editorUrl, playerOrigin, toast, dialog, burst, busy, counter,
-  plays, hoursText, timeAgo, statusChip, chip, lightbox, showError,
+  plays, likes, formatCount, hoursText, timeAgo, statusChip, chip, lightbox, showError, avatar, signInUrl,
 } from './site.js';
 
 const id = location.pathname.split('/')[2];
@@ -65,7 +66,50 @@ function renderStage() {
   const source = h('a', { class: 'c-btn small', href: `/play/${game.id}/source` }, icon('code', 14), 'Source');
   const report = h('button', { type: 'button', class: 'c-btn small ghost' }, 'Report');
   report.addEventListener('click', reportGame);
-  $('#stage-bar').replaceChildren(h('div', { class: 'row' }, fullscreen, remix, source), report);
+  $('#stage-bar').replaceChildren(h('div', { class: 'row' }, likeButton(), fullscreen, remix, source), report);
+}
+
+// ---------------------------------------------------------------------------
+// Likes: one per person, never on your own game. Likes don't earn coins.
+
+function likeButton() {
+  if (game.yours) return h('span', { class: 'like-count' }, icon('heart', 14), ` ${likes(game.likes)}`);
+  const count = h('span', { class: 'count' }, formatCount(game.likes));
+  const button = h('button', { type: 'button', class: 'c-btn small like-btn', 'aria-pressed': String(Boolean(game.liked)) },
+    icon('heart', 14), h('span', {}, 'Like'), count);
+  const show = (liked, n) => {
+    game.liked = liked;
+    game.likes = Math.max(0, n);
+    button.setAttribute('aria-pressed', String(liked));
+    count.textContent = formatCount(game.likes);
+  };
+  let sending = false;
+  button.addEventListener('click', async () => {
+    if (!me) {
+      location.href = signInUrl();
+      return;
+    }
+    if (sending) return;
+    sending = true;
+    const was = [Boolean(game.liked), game.likes];
+    const want = !was[0];
+    show(want, was[1] + (want ? 1 : -1));
+    button.classList.remove('pop');
+    if (want) {
+      void button.offsetWidth;
+      button.classList.add('pop');
+    }
+    try {
+      const r = await send(`/api/games/${game.id}/like`, { liked: want });
+      show(r.liked, r.likes);
+    } catch (e) {
+      show(...was);
+      toast(e.message, 'bad');
+    } finally {
+      sending = false;
+    }
+  });
+  return button;
 }
 
 // ---------------------------------------------------------------------------
@@ -75,7 +119,7 @@ function renderHead() {
   $('#game-head').replaceChildren(...[
     game.status === 'hidden' ? h('div', { class: 'row mb-8' }, chip('Hidden', 'bad')) : null,
     h('h1', {}, game.title),
-    h('p', { class: 'by' }, 'by ', game.owner ? h('a', { href: `/u/${game.owner.username}` }, game.owner.displayName) : 'someone',
+    h('p', { class: 'by' }, game.owner ? avatar(game.owner) : null, 'by ', game.owner ? h('a', { href: `/u/${game.owner.username}` }, game.owner.displayName) : 'someone',
       ` · ${plays(game.plays)} · updated ${timeAgo(game.updatedAt)}`),
   ].filter(Boolean));
   document.title = `${game.title} · Cupid`;
@@ -130,11 +174,11 @@ async function shipBox() {
   if (last?.status === 'rejected') {
     parts.push(h('div', { class: 'notice bad mt-8' }, h('b', {}, 'Your last ship needs changes: '), last.feedback || ''));
   } else if (last?.status === 'approved') {
-    parts.push(h('p', { class: 'fine' }, `Your last ship was approved for ${hoursText(last.approvedHours)}, and you got ${last.hearts} ♥. Keep making the game better and ship it again.`));
+    parts.push(h('p', { class: 'fine' }, `Your last ship was approved for ${hoursText(last.approvedHours)}, and you got ${last.coins} coins. Keep making the game better and ship it again.`));
   }
 
   const meter = h('div', { class: `meter${newH >= min ? ' full' : ''}`, role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(min), 'aria-valuenow': String(Math.round(newH * 10) / 10) }, h('i'));
-  parts.push(meter, h('p', { class: 'fine' }, `${hoursText(newH)} of new time. A ship needs ${min} h.`));
+  parts.push(meter, h('p', { class: 'fine' }, `${hoursText(newH)} of new time. A ship needs ${min} h of coding time. Time in the art, sound and music tools doesn’t count.`));
   setTimeout(() => { meter.firstChild.style.width = `${Math.min(100, (newH / Math.max(min, 0.01)) * 100)}%`; }, 60);
 
   const verified = user.verification === 'verified';
@@ -335,7 +379,7 @@ function devlogEntry(d) {
 
 function shipEntry(s) {
   const text = s.status === 'approved'
-    ? `Shipped and approved for ${hoursText(s.approvedHours)}${s.hearts != null && game.yours ? ` (+${s.hearts} ♥)` : ''}.`
+    ? `Shipped and approved for ${hoursText(s.approvedHours)}.${s.coins != null && game.yours ? ` You got ${s.coins} coins.` : ''}`
     : s.status === 'pending' ? `Shipped with ${hoursText(s.hours)}, waiting for review.` : 'Shipped, and it needs changes.';
   const body = h('div', { class: 'entry-body' }, h('p', {}, h('b', {}, text)));
   if (s.feedback && game.yours) body.append(h('p', { class: 'prose mt-8 muted' }, `“${s.feedback}” — ${s.reviewer || 'a reviewer'}`));
@@ -359,21 +403,111 @@ async function loadTimeline() {
 }
 
 // ---------------------------------------------------------------------------
+// Comments: newest first, a page at a time. Everything people write goes
+// in as text (h() never parses it as HTML).
+
+const COMMENT_MAX = 1000;
+
+function commentEl(c) {
+  const profile = `/u/${encodeURIComponent(c.author.username)}`;
+  const actions = [];
+  const el = h('article', { class: 'comment' });
+  if (c.canDelete) {
+    const del = h('button', { type: 'button', class: 'c-btn small ghost' }, 'Delete');
+    del.addEventListener('click', async () => {
+      const ok = await dialog({ title: 'Delete this comment?', body: [h('p', {}, 'You can’t undo this.')], actions: [{ label: 'Keep it', value: false }, { label: 'Delete', value: true, danger: true }] });
+      if (!ok) return;
+      try {
+        await send(`/api/comments/${c.id}`, undefined, 'DELETE');
+        el.remove();
+      } catch (e) {
+        toast(e.message, 'bad');
+      }
+    });
+    actions.push(del);
+  }
+  if (me && !c.yours) {
+    const report = h('button', { type: 'button', class: 'c-btn small ghost' }, 'Report');
+    report.addEventListener('click', () => reportDialog('Report this comment', `/api/comments/${c.id}/report`));
+    actions.push(report);
+  }
+  el.append(
+    h('a', { href: profile, tabindex: '-1', 'aria-hidden': 'true' }, avatar(c.author)),
+    h('div', {},
+      h('div', { class: 'comment-head' }, h('a', { href: profile }, c.author.displayName),
+        h('time', { datetime: new Date(c.createdAt).toISOString() }, timeAgo(c.createdAt))),
+      h('p', { class: 'comment-body' }, c.body),
+      actions.length ? h('div', { class: 'comment-actions' }, actions) : null));
+  return el;
+}
+
+/** The form for a new comment, or a line that says why there's none. */
+function commentForm(list) {
+  if (!me) return h('p', { class: 'fine mb-8' }, h('a', { href: signInUrl() }, 'Sign in'), ' to write a comment.');
+  if (me.hackatimeBanned) return h('p', { class: 'fine mb-8' }, 'Hackatime has banned your account, so you can’t comment here.');
+  if (game.status === 'hidden') return h('p', { class: 'fine mb-8' }, 'This game is hidden right now, so nobody can comment on it.');
+  const text = h('textarea', { class: 'c-input area', name: 'body', maxlength: String(COMMENT_MAX), placeholder: 'What do you think of this game?', 'aria-label': 'Your comment' });
+  const post = h('button', { type: 'submit', class: 'c-btn small primary' }, 'Post comment');
+  const form = h('form', { class: 'comment-form', novalidate: true },
+    text, h('span', { class: 'error', 'data-error-for': 'body' }),
+    h('div', { class: 'row' }, counter(text, COMMENT_MAX), post),
+    h('p', { class: 'error', 'data-error-for': 'form' }));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const { comment } = await busy(post, () => send(`/api/games/${game.id}/comments`, { body: text.value }));
+      text.value = '';
+      text.dispatchEvent(new Event('input'));
+      list.querySelector('[data-empty]')?.remove();
+      list.prepend(commentEl(comment));
+    } catch (err) {
+      showError(form, err);
+    }
+  });
+  return form;
+}
+
+function commentsSection() {
+  const list = h('div', { class: 'comments', id: 'comments' });
+  const more = h('button', { type: 'button', class: 'c-btn small', hidden: true }, 'Show older comments');
+  let cursor = null;
+  const load = async () => {
+    const p = new URLSearchParams({ limit: '20' });
+    if (cursor) p.set('cursor', cursor);
+    try {
+      const data = await api(`/api/games/${game.id}/comments?${p}`);
+      list.append(...data.comments.map(commentEl));
+      cursor = data.next;
+      more.hidden = !cursor;
+      if (!list.children.length) list.append(h('p', { class: 'muted', 'data-empty': '' }, 'No comments yet.'));
+    } catch (e) {
+      list.append(h('div', { class: 'notice bad' }, e.message));
+    }
+  };
+  more.addEventListener('click', () => busy(more, load));
+  load();
+  return h('section', { class: 'box mt-16', 'aria-labelledby': 'comments-title' },
+    h('h2', { id: 'comments-title' }, 'Comments'), commentForm(list), list, h('div', { class: 'row center mt-16' }, more));
+}
+
+// ---------------------------------------------------------------------------
 // Reporting
 
-async function reportGame() {
+async function reportDialog(title, path) {
   const select = h('select', { class: 'c-input wide', name: 'reason', required: true },
     h('option', { value: '' }, 'Pick a reason'), config.reportReasons.map((r) => h('option', { value: r.id }, r.label)));
   const note = h('textarea', { class: 'c-input area wide', name: 'note', maxlength: '500', placeholder: 'Anything else we should know? (optional)' });
   const res = await dialog({
-    title: 'Report this game',
+    title,
     body: [h('p', { class: 'muted' }, 'Moderators look at every report. Thanks for keeping Cupid nice.'),
       h('div', { class: 'field' }, select, h('span', { class: 'error', 'data-error-for': 'reason' })), note, h('p', { class: 'error', 'data-error-for': 'form' })],
     actions: [{ label: 'Cancel', value: null }, { label: 'Send report', value: true, primary: true, submit: true }],
-    onSubmit: (form) => send(`/api/games/${game.id}/report`, { reason: form.reason.value, note: form.note.value }),
+    onSubmit: (form) => send(path, { reason: form.reason.value, note: form.note.value }),
   });
   if (res) toast('Thanks. A moderator will look at it.', 'good');
 }
+
+const reportGame = () => reportDialog('Report this game', `/api/games/${game.id}/report`);
 
 // ---------------------------------------------------------------------------
 
@@ -389,6 +523,7 @@ async function main() {
   renderSide();
   if (game.yours) $('#composer').replaceChildren(composer());
   loadTimeline();
+  $('#timeline').closest('section').after(commentsSection());
 }
 
 main();

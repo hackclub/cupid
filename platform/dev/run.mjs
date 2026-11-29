@@ -54,6 +54,9 @@ const env = {
   AIRTABLE_RETRY_BASE_MS: '2000',
   GITHUB_API_URL: gh.url,
   SPONSOR_NAME: process.env.SPONSOR_NAME || 'Orpheus (a stand-in)',
+  // The gallery is open from the start here, so the examples show. Set
+  // GALLERY_OPENS_AT=2 to see it closed, as it is on a new site.
+  GALLERY_OPENS_AT: process.env.GALLERY_OPENS_AT || '0',
 };
 const server = spawn(process.execPath, [join(ROOT, 'src', 'server.js')], { env, stdio: 'inherit' });
 

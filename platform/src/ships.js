@@ -6,17 +6,17 @@
 // Rules (README.md, "The rules"): signed in on the site, verified and
 // YSWS-eligible with Hack Club, not banned by Hackatime, the game public
 // with a thumbnail, a description and a public code repository (with a
-// README), at least SHIP_MIN_HOURS of new time, and no other ship of the
-// game waiting.
+// README), at least SHIP_MIN_HOURS of new coding time, and no other ship of
+// the game waiting.
 //
 // Reviewers (and admins) work through the queue oldest first. Opening a
 // ship claims it for REVIEW_CLAIM_MINUTES so two reviewers don't do the
-// same one. The hours start at the tracked time with the caps applied (AI
-// coding counts a third, art at most 30%: src/hours.js); approving other
-// hours takes a reason. Approving also takes the game's specific technical
-// features, for the YSWS database's record (src/airtable.js), adds hearts
-// (hours × HEARTS_PER_HOUR, plus an optional bonus) to the ledger, and
-// queues the ship for that database. Rejecting needs feedback; the owner
+// same one. The hours start at the tracked time with the caps applied (only
+// coding counts: art and sound time doesn't, and AI coding counts a third:
+// src/hours.js); approving other hours takes a reason. Approving also takes
+// the game's specific technical features, for the YSWS database's record
+// (src/airtable.js), adds coins (hours × COINS_PER_HOUR, plus an optional
+// bonus) to the ledger, and queues the ship for that database. Rejecting needs feedback; the owner
 // can fix things and ship again.
 
 import { HttpError, json, readJson, readOptionalJson, withPublicCors } from './http.js';
@@ -31,7 +31,7 @@ import { logAction } from './log.js';
 import { LIMITS, cleanText } from './validate.js';
 import { syncStatusOf } from './airtable.js';
 import { checkRepo, fewCommits, githubRepo } from './github.js';
-import { cappedSeconds, hoursDown, hoursOf as hours } from './hours.js';
+import { AI_SHARE, cappedSeconds, hoursDown, hoursOf as hours } from './hours.js';
 
 const SURVEY_MAX = 500;
 const FEATURES_MAX = 1000;
@@ -60,8 +60,8 @@ export function shipView(s, origin, { full = false } = {}) {
     hours: hours(s.new_seconds),
     trackedHours: hours(s.tracked_seconds),
     approvedHours: s.approved_seconds != null ? hours(s.approved_seconds) : null,
-    hearts: s.hearts ?? null,
-    bonusHearts: s.bonus_hearts ?? null,
+    coins: s.coins ?? null,
+    bonusCoins: s.bonus_coins ?? null,
     feedback: s.feedback || null,
     note: s.note || '',
     reviewer: s.reviewer_name || null,
@@ -165,10 +165,14 @@ export async function shipGame(ctx, id) {
   const game = await getRow(id);
   if (!game) throw new HttpError(404, "This game doesn't exist, or it was deleted.");
   const newSeconds = stats.seconds;
+  const categories = stats.categories || {};
+  // Only coding counts, so the smallest ship is measured in coding time.
+  const counted = cappedSeconds(newSeconds, categories);
   const need = Math.round(config.ysws.shipMinHours * 3600);
-  if (newSeconds < need) {
-    throw new HttpError(409, `This ship has ${hours(newSeconds)} h of new time, but a ship needs at least ${config.ysws.shipMinHours} h. Keep going!`, {
-      code: 'not-enough-hours', newHours: hours(newSeconds), minHours: config.ysws.shipMinHours,
+  if (counted < need) {
+    const art = counted < newSeconds ? ' Time in the art, sound and music tools doesn’t count.' : '';
+    throw new HttpError(409, `This ship has ${hours(counted)} h of new coding time, but a ship needs at least ${config.ysws.shipMinHours} h.${art} Keep going!`, {
+      code: 'not-enough-hours', newHours: hours(newSeconds), countedHours: hours(counted), minHours: config.ysws.shipMinHours,
     });
   }
 
@@ -192,7 +196,6 @@ export async function shipGame(ctx, id) {
   if (!source) throw new HttpError(409, "This game's file is missing. Publish it again from the editor.", { code: 'no-file' });
   const shipId = await nextId('ships');
   const copy = await stageCopy(source, 'ship', shipId);
-  const categories = stats.categories || {};
   let ship;
   try {
     ship = await db.tx(async () => {
@@ -200,7 +203,7 @@ export async function shipGame(ctx, id) {
           since_at, categories, category_breakdown, capped_seconds, ranges, hackatime_user, repo_url, repo_commits, created_at)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING *`,
       shipId, id, user.id, game.version, game.title, stats.allTime, newSeconds, JSON.stringify(stats.projects), note, JSON.stringify(survey), nps,
-      stats.since, JSON.stringify(categories), JSON.stringify(stats.perProject || {}), cappedSeconds(newSeconds, categories),
+      stats.since, JSON.stringify(categories), JSON.stringify(stats.perProject || {}), counted,
       JSON.stringify(projectRanges(stats, now)), fresh.hackatime_id, game.github_url, repo.checked ? repo.commits : null, now);
       await save(copy);
       return s;
@@ -282,8 +285,8 @@ export async function reviewQueue(ctx) {
     })),
     counts: { pending: counts.pending || 0, approved: counts.approved || 0, rejected: counts.rejected || 0, today: counts.today || 0 },
     airtable: Boolean(ctx.config.airtable),
-    heartsPerHour: ctx.config.ysws.heartsPerHour,
-    maxBonusHearts: ctx.config.ysws.maxBonusHearts,
+    coinsPerHour: ctx.config.ysws.coinsPerHour,
+    maxBonusCoins: ctx.config.ysws.maxBonusCoins,
   });
 }
 
@@ -361,7 +364,7 @@ export async function reviewShip(ctx, id) {
     } : null,
     hoursError: liveError,
     devlogCount,
-    rules: { artShare: 0.3, aiShare: 1 / 3 },
+    rules: { designingCounts: false, aiShare: AI_SHARE },
     history: history.map((s) => shipView(s, ctx.origin)),
     otherShips: otherGames.map((s) => ({ ...shipView(s, ctx.origin), gameTitle: s.current_title })),
     devlogs: devlogs.map((d) => ({
@@ -369,8 +372,8 @@ export async function reviewShip(ctx, id) {
       hours: d.hackatime_seconds != null ? hours(d.hackatime_seconds) : null, gameVersion: d.game_version, createdAt: d.created_at,
     })),
     sync: await syncStatusOf(ship.id),
-    heartsPerHour: config.ysws.heartsPerHour,
-    maxBonusHearts: config.ysws.maxBonusHearts,
+    coinsPerHour: config.ysws.coinsPerHour,
+    maxBonusCoins: config.ysws.maxBonusCoins,
   });
 }
 
@@ -444,11 +447,11 @@ export async function approveShip(ctx, id) {
     throw new HttpError(422, `You approved less than the ${suggested} h that the rules allow for this ship. Say why in the justification: what you saw, and what you didn’t count.`, { field: 'justification' });
   }
   if (approvedHours > suggested + 0.05 && !justification) {
-    throw new HttpError(422, `That’s more than the ${suggested} h that the rules allow for this ship (AI coding counts a third, and art at most 30%). To approve more, say why in the justification.`, { field: 'justification' });
+    throw new HttpError(422, `That’s more than the ${suggested} h that the rules allow for this ship (only coding counts: art and sound time doesn’t, and AI coding counts a third). To approve more, say why in the justification.`, { field: 'justification' });
   }
   const bonus = body.bonus === undefined || body.bonus === '' || body.bonus === null ? 0 : Number(body.bonus);
-  if (!Number.isInteger(bonus) || bonus < 0 || bonus > config.ysws.maxBonusHearts) {
-    throw new HttpError(422, `The bonus must be a whole number of hearts from 0 to ${config.ysws.maxBonusHearts}.`, { field: 'bonus' });
+  if (!Number.isInteger(bonus) || bonus < 0 || bonus > config.ysws.maxBonusCoins) {
+    throw new HttpError(422, `The bonus must be a whole number of coins from 0 to ${config.ysws.maxBonusCoins}.`, { field: 'bonus' });
   }
   const features = cleanText('features', body.features, FEATURES_MAX, { label: 'list of technical features', required: true, words: false });
   if ([...features].length < 12) {
@@ -456,15 +459,15 @@ export async function approveShip(ctx, id) {
   }
   const additional = cleanText('additional', body.additional, LIMITS.feedback, { label: 'additional justification', words: false });
   const feedback = cleanText('feedback', body.feedback, LIMITS.feedback, { label: 'feedback', words: false });
-  const fromHours = Math.round(approvedHours * config.ysws.heartsPerHour);
+  const fromHours = Math.round(approvedHours * config.ysws.coinsPerHour);
   const total = fromHours + bonus;
   const approvedSeconds = Math.round(approvedHours * 3600);
   const now = Date.now();
-  // One transaction: the ship's decision, the game's totals, the hearts,
+  // One transaction: the ship's decision, the game's totals, the coins,
   // the YSWS job and the log, all or nothing, once.
   const decided = await db.tx(async () => {
     const row = await db.get(`UPDATE ships SET status = 'approved', reviewer_id = $1, reviewer_name = $2, reviewed_at = $3, approved_seconds = $4,
-        justification = $5, feedback = $6, hearts = $7, bonus_hearts = $8, features = $10, additional = $11, claimed_by = NULL, claimed_until = NULL
+        justification = $5, feedback = $6, coins = $7, bonus_coins = $8, features = $10, additional = $11, claimed_by = NULL, claimed_until = NULL
       WHERE id = $9 AND ${decidable(1, now)} RETURNING *`,
     user?.id ?? null, nameOf(user), now, approvedSeconds, justification || null, feedback || null, total, bonus, ship.id, features, additional || null);
     if (!row) throw await whyNot(ship.id, user);
@@ -473,10 +476,10 @@ export async function approveShip(ctx, id) {
     if (fromHours > 0) await addEntry(row.user_id, fromHours, 'ship', { ref: `ship:${row.id}`, note: `${approvedHours} h approved for “${row.title}”`, actor });
     if (bonus > 0) await addEntry(row.user_id, bonus, 'bonus', { ref: `ship:${row.id}`, note: `Bonus for “${row.title}”`, actor });
     await db.run('INSERT INTO sync_queue (ship_id, next_at, created_at, updated_at) VALUES ($1, $2, $2, $2)', row.id, now);
-    await logAction(actor, 'approve', `ship:${row.id}`, `${approvedHours} h, ${total} hearts${bonus ? ` (${bonus} bonus)` : ''}`);
+    await logAction(actor, 'approve', `ship:${row.id}`, `${approvedHours} h, ${total} coins${bonus ? ` (${bonus} bonus)` : ''}`);
     return row;
   });
-  return json({ ship: shipView(decided, ctx.origin, { full: true }), hearts: total });
+  return json({ ship: shipView(decided, ctx.origin, { full: true }), coins: total });
 }
 
 /** POST /api/review/ships/<id>/reject {feedback}: feedback is required, so the owner knows what to fix. */

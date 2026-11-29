@@ -1,8 +1,9 @@
-// Admin: the numbers, people (roles, bans, hearts), the shop, orders (with
-// shipping addresses), reported games, the YSWS database sync and the log.
+// Admin: the numbers, people (roles, bans, coins, avatars), the shop, orders
+// (with shipping addresses), reported games and comments, the YSWS database
+// sync and the log.
 
 import {
-  $, $$, h, icon, api, send, account, toast, dialog, busy, timeAgo, chip, statusChip, hoursText, signInUrl,
+  $, $$, h, icon, api, send, account, toast, dialog, busy, timeAgo, chip, statusChip, hoursText, signInUrl, avatar, coins,
 } from './site.js';
 
 const body = $('#admin-body');
@@ -20,8 +21,8 @@ async function overview() {
   const tiles = [
     [s.users, 'people'], [s.verified, 'verified'], [s.games, 'games'], [s.devlogs, 'devlogs'],
     [s.shipsPending, 'ships waiting', '/review'], [s.shipsApproved, 'ships approved'], [hoursText(s.hoursApproved), 'approved'],
-    [s.heartsOut, 'hearts given'], [s.heartsSpent, 'hearts spent'], [s.ordersPending, 'orders to send', '#orders'],
-    [s.reportsOpen, 'reported games', '#reports'], [`${s.syncWaiting}/${s.syncFailed}`, 'sync waiting / failed', '#sync'],
+    [s.coinsOut, 'coins given'], [s.coinsSpent, 'coins spent'], [s.ordersPending, 'orders to send', '#orders'],
+    [s.reportsOpen, 'reported games', '#reports'], [s.commentsReported || 0, 'reported comments', '#reports'], [`${s.syncWaiting}/${s.syncFailed}`, 'sync waiting / failed', '#sync'],
     [s.nps?.score == null ? '–' : `${s.nps.score > 0 ? '+' : ''}${s.nps.score}`, `NPS (9–10 minus 0–6), from ${s.nps?.answers || 0} answer${s.nps?.answers === 1 ? '' : 's'}`],
     [s.shipsFlagged || 0, 'ships taken out of the queue (Hackatime bans)'],
   ];
@@ -39,7 +40,7 @@ async function people() {
   const load = async () => {
     const p = new URLSearchParams({ q: search.value.trim(), role: role.value });
     const { users } = await api(`/api/admin/users?${p}`);
-    out.replaceChildren(table(['Who', 'Role', 'Hack Club', 'Hearts', 'Status', ''], users.map((u) => {
+    out.replaceChildren(table(['Who', 'Role', 'Hack Club', 'Coins', 'Status', ''], users.map((u) => {
       const sel = h('select', { class: 'c-input', 'aria-label': `Role of ${u.username}` }, ['user', 'reviewer', 'admin'].map((r) => h('option', { value: r, selected: r === u.role }, r)));
       sel.addEventListener('change', async () => {
         try {
@@ -67,27 +68,38 @@ async function people() {
         });
         if (ok) load();
       });
-      const hearts = h('button', { type: 'button', class: 'c-btn small' }, '♥ ±');
-      hearts.addEventListener('click', async () => {
+      const change = h('button', { type: 'button', class: 'c-btn small' }, 'Coins ±');
+      change.addEventListener('click', async () => {
         const ok = await dialog({
-          title: `Change @${u.username}'s hearts`,
-          body: [h('p', { class: 'muted' }, `They have ${u.hearts} ♥. They will see the reason in their history.`),
+          title: `Change @${u.username}'s coins`,
+          body: [h('p', { class: 'muted' }, `They have ${u.coins} coins. They will see the reason in their history.`),
             h('input', { class: 'c-input wide', name: 'delta', type: 'number', step: '1', placeholder: 'e.g. 25 or -10' }), h('span', { class: 'error', 'data-error-for': 'delta' }),
             h('input', { class: 'c-input wide', name: 'note', placeholder: 'Reason' }), h('span', { class: 'error', 'data-error-for': 'note' }),
             h('p', { class: 'error', 'data-error-for': 'form' })],
           actions: [{ label: 'Cancel', value: null }, { label: 'Change', value: true, primary: true, submit: true }],
-          onSubmit: (form) => send(`/api/admin/users/${encodeURIComponent(u.username)}/hearts`, { delta: Number(form.delta.value), note: form.note.value }),
+          onSubmit: (form) => send(`/api/admin/users/${encodeURIComponent(u.username)}/coins`, { delta: Number(form.delta.value), note: form.note.value }),
         });
         if (ok) load();
       });
+      let removeAvatar = null;
+      if (u.avatar) {
+        removeAvatar = h('button', { type: 'button', class: 'c-btn small' }, 'Remove avatar');
+        removeAvatar.addEventListener('click', async () => {
+          const ok = await dialog({ title: `Remove @${u.username}'s avatar?`, body: [h('p', {}, 'They will get the letter avatar back. They can upload a new picture.')], actions: [{ label: 'Cancel', value: false }, { label: 'Remove it', value: true, danger: true }] });
+          if (!ok) return;
+          await send(`/api/admin/users/${encodeURIComponent(u.username)}/avatar`, undefined, 'DELETE').catch((e) => toast(e.message, 'bad'));
+          load();
+        });
+      }
       return h('tr', {},
-        h('td', {}, h('a', { href: `/u/${u.username}` }, h('b', {}, u.displayName)), h('div', { class: 'fine' }, `@${u.username}${u.slackId ? ` · ${u.slackId}` : ''} · ${timeAgo(u.createdAt)}`)),
+        h('td', {}, h('div', { class: 'row' }, avatar(u), h('div', {}, h('a', { href: `/u/${u.username}` }, h('b', {}, u.displayName)),
+          h('div', { class: 'fine' }, `@${u.username}${u.slackId ? ` · ${u.slackId}` : ''} · ${timeAgo(u.createdAt)}`)))),
         h('td', {}, sel),
         h('td', {}, chip(u.verification, u.verification === 'verified' ? 'green' : u.verification === 'ineligible' ? 'bad' : 'yellow')),
-        h('td', { class: 'mono' }, `${u.hearts} ♥`),
+        h('td', { class: 'mono' }, coins(u.coins)),
         h('td', {}, u.status === 'banned' ? chip('Banned', 'bad') : chip('Active', 'green'),
           u.hackatimeTrust === 'red' ? chip('Hackatime ban', 'bad') : u.hackatimeTrust === 'yellow' ? chip('Hackatime: yellow', 'yellow') : null),
-        h('td', {}, h('div', { class: 'row' }, hearts, ban)));
+        h('td', {}, h('div', { class: 'row' }, change, removeAvatar, ban)));
     })));
   };
   let t = 0;
@@ -102,8 +114,8 @@ function itemForm(item, colors, pricing) {
   const nodes = [
     f('name', 'Name', { value: item?.name || '', maxlength: '80' }),
     f('description', 'Description', { textarea: true, maxlength: '1000' }),
-    pricing ? h('p', { class: 'fine' }, `Programs spend about $${pricing.dollarsPerHour} on prizes for each approved hour, and an hour here is worth ${pricing.heartsPerHour} ♥. So price an item at about ${pricing.heartsPerDollar} ♥ for each dollar that it costs, with shipping.`) : null,
-    h('div', { class: 'row' }, f('price', 'Price ♥', { type: 'number', min: '1', value: item?.price ?? '' }), f('stock', 'Stock (leave empty for unlimited)', { type: 'number', min: '0', value: item?.stock ?? '' }), f('maxPerUser', 'Limit per person (leave empty for no limit)', { type: 'number', min: '0', value: item?.maxPerUser ?? '' })),
+    pricing ? h('p', { class: 'fine' }, `Programs spend about $${pricing.dollarsPerHour} on prizes for each approved hour, and an hour here is worth ${pricing.coinsPerHour} coins. So price an item at about ${pricing.coinsPerDollar} coins for each dollar that it costs, with shipping.`) : null,
+    h('div', { class: 'row' }, f('price', 'Price in coins', { type: 'number', min: '1', value: item?.price ?? '' }), f('stock', 'Stock (leave empty for unlimited)', { type: 'number', min: '0', value: item?.stock ?? '' }), f('maxPerUser', 'Limit per person (leave empty for no limit)', { type: 'number', min: '0', value: item?.maxPerUser ?? '' })),
     f('sku', 'SKU (for the warehouse)', { value: item?.sku || '', maxlength: '64' }),
     f('regions', 'Where it can be shipped (a note)', { value: item?.regions || '', maxlength: '200' }),
     f('imageUrl', 'Picture link (https), or upload one below', { value: item?.image && !item.image.startsWith(location.origin) ? item.image : '', type: 'url' }),
@@ -153,7 +165,7 @@ async function shop() {
         if (r) toast(r.deleted ? 'Removed.' : 'It has orders, so it was taken off sale instead.');
         render();
       });
-      return h('tr', {}, h('td', {}, h('b', {}, it.name), h('div', { class: 'fine' }, [it.sku ? `SKU ${it.sku}` : '', it.regions || ''].filter(Boolean).join(' · '))), h('td', { class: 'mono' }, `${it.price} ♥`),
+      return h('tr', {}, h('td', {}, h('b', {}, it.name), h('div', { class: 'fine' }, [it.sku ? `SKU ${it.sku}` : '', it.regions || ''].filter(Boolean).join(' · '))), h('td', { class: 'mono' }, coins(it.price)),
         h('td', {}, it.stock ?? '∞'), h('td', {}, String(it.ordered)), h('td', {}, it.active ? chip('On sale', 'green') : chip('Off sale', '')), h('td', {}, h('div', { class: 'row' }, e, del)));
     })) : h('div', { class: 'empty' }, h('h3', {}, 'No items yet'), h('p', { class: 'muted' }, 'Add the first thing that people can get.'))];
 }
@@ -166,7 +178,7 @@ async function orderDialog(id) {
   const note = h('input', { class: 'c-input wide', name: 'note', placeholder: 'A tracking number, or why it’s rejected (they will see this)' });
   const choice = await dialog({
     title: `Order #${order.id}: ${order.itemName}`,
-    body: [h('p', {}, `${order.user.displayName} (@${order.user.username}${order.user.slackId ? `, ${order.user.slackId}` : ''}) · ${order.price} ♥ · ${timeAgo(order.createdAt)} `, statusChip(order.status)),
+    body: [h('p', {}, `${order.user.displayName} (@${order.user.username}${order.user.slackId ? `, ${order.user.slackId}` : ''}) · ${order.price} coins · ${timeAgo(order.createdAt)} `, statusChip(order.status)),
       addressBlock, order.status === 'pending' ? note : (order.note ? h('p', {}, order.note) : null)],
     actions: order.status === 'pending'
       ? [{ label: 'Close', value: null }, { label: 'Reject and refund', value: 'reject', danger: true }, { label: 'Mark as sent', value: 'fulfil', primary: true }]
@@ -175,7 +187,7 @@ async function orderDialog(id) {
   if (!choice) return;
   try {
     await send(`/api/admin/orders/${order.id}/${choice}`, { note: note.value });
-    toast(choice === 'fulfil' ? 'Marked as sent.' : 'Rejected, and the hearts were refunded.', 'good');
+    toast(choice === 'fulfil' ? 'Marked as sent.' : 'Rejected, and the coins were refunded.', 'good');
   } catch (e) {
     toast(e.message, 'bad');
   }
@@ -192,7 +204,7 @@ async function orders() {
   // Theseus (Hack Club's fulfillment) takes the pending orders as a CSV file, with the addresses (the export goes in the log).
   const csv = h('a', { class: 'c-btn small', href: '/api/admin/orders.csv', download: '' }, icon('download', 14), `Download the pending orders for Theseus (CSV)`);
   return [h('div', { class: 'toolbar' }, tabs, h('div', { class: 'grow' }), counts.pending ? csv : null),
-    list.length ? table(['#', 'Item', 'Who', '♥', 'When', 'State', ''], list.map((o) => {
+    list.length ? table(['#', 'Item', 'Who', 'Coins', 'When', 'State', ''], list.map((o) => {
       const open = h('button', { type: 'button', class: 'c-btn small' }, 'Open');
       open.addEventListener('click', () => orderDialog(o.id));
       return h('tr', {}, h('td', { class: 'mono' }, String(o.id)), h('td', {}, h('b', {}, o.itemName), o.sku ? h('div', { class: 'fine mono' }, o.sku) : null), h('td', {}, h('a', { href: `/u/${o.user.username}` }, o.user.displayName)),
@@ -200,25 +212,41 @@ async function orders() {
     })) : h('div', { class: 'empty' }, h('h3', {}, 'No orders here'))];
 }
 
+const reportLine = (r) => h('div', { class: 'meta' }, `${r.reason}${r.note ? `: “${r.note}”` : ''} (${r.reporter}, ${timeAgo(r.createdAt)})`);
+
+function act(label, path, method = 'POST', cls = '') {
+  const b = h('button', { type: 'button', class: `c-btn small ${cls}` }, label);
+  b.addEventListener('click', async () => {
+    await busy(b, () => send(path, undefined, method)).catch((e) => toast(e.message, 'bad'));
+    render();
+  });
+  return b;
+}
+
+/** Reported or hidden comments: the text, who wrote it, on which game, and the reports. */
+function reportedComments(comments) {
+  if (!comments.length) return null;
+  return [h('h2', { class: 'mt-24 mb-8' }, 'Comments'), h('div', { class: 'list' }, comments.map((c) => h('div', { class: 'list-row' },
+    h('div', {},
+      h('div', { class: 'meta' }, h('a', { href: `/u/${c.author.username}` }, `@${c.author.username}`), ' on ', h('a', { href: `/play/${c.gameId}` }, c.gameTitle),
+        ` · ${timeAgo(c.createdAt)} · ${c.openReports} open report${c.openReports === 1 ? '' : 's'}${c.status === 'hidden' ? ' · hidden' : ''}`),
+      h('p', { class: 'prose' }, c.body),
+      c.reports.map(reportLine)),
+    h('div', { class: 'row' }, act(c.status === 'hidden' ? 'Show it again' : 'Keep it', `/api/admin/comments/${c.id}/restore`),
+      act('Delete', `/api/comments/${c.id}`, 'DELETE', 'danger')))))];
+}
+
 async function reports() {
-  const { games } = await api('/api/admin/reports');
-  if (!games.length) return [h('div', { class: 'empty' }, h('h3', {}, 'No reports'), h('p', { class: 'muted' }, 'No games are hidden or reported.'))];
-  return [h('div', { class: 'list' }, games.map((g) => {
-    const act = (label, path, method = 'POST', cls = '') => {
-      const b = h('button', { type: 'button', class: `c-btn small ${cls}` }, label);
-      b.addEventListener('click', async () => {
-        await busy(b, () => send(path, undefined, method)).catch((e) => toast(e.message, 'bad'));
-        render();
-      });
-      return b;
-    };
+  const { games, comments = [] } = await api('/api/admin/reports');
+  if (!games.length && !comments.length) return [h('div', { class: 'empty' }, h('h3', {}, 'No reports'), h('p', { class: 'muted' }, 'No games or comments are hidden or reported.'))];
+  return [games.length ? h('h2', { class: 'mb-8' }, 'Games') : null, games.length ? h('div', { class: 'list' }, games.map((g) => {
     return h('div', { class: 'list-row' },
       h('div', {}, h('div', { class: 'title' }, h('a', { href: `/play/${g.id}` }, g.title)),
         h('div', { class: 'meta' }, `${g.owner ? `@${g.owner.username}` : '–'} · ${g.openReports} open report${g.openReports === 1 ? '' : 's'}${g.hiddenBy ? ` · hidden by ${g.hiddenBy}` : ''}`),
-        g.reports.map((r) => h('div', { class: 'meta' }, `${r.reason}${r.note ? `: “${r.note}”` : ''} (${r.reporter}, ${timeAgo(r.createdAt)})`))),
+        g.reports.map(reportLine)),
       h('div', { class: 'row' }, g.status === 'public' ? act('Hide', `/api/admin/games/${g.id}/hide`) : null, act('Restore', `/api/admin/games/${g.id}/restore`),
         act('Delete', `/api/admin/games/${g.id}`, 'DELETE', 'danger')));
-  }))];
+  })) : null, reportedComments(comments)].flat().filter(Boolean);
 }
 
 async function sync() {

@@ -6,7 +6,7 @@
 
 import {
   $, h, icon, api, send, account, toast, burst, busy, counter, hoursText, timeAgo, statusChip, chip, playerOrigin,
-  showError, signInUrl, lightbox, copyButton,
+  showError, signInUrl, lightbox, copyButton, coins,
 } from './site.js';
 
 const queueEl = $('#queue');
@@ -72,7 +72,7 @@ function decisionForm(data) {
   const suggested = ship.suggestedHours;
   const form = h('form', { class: 'panel decide', novalidate: true });
   const hours = h('input', { class: 'c-input', name: 'hours', type: 'number', min: '0', max: '1000', step: '0.1', value: String(suggested), inputmode: 'decimal' });
-  const bonus = h('input', { class: 'c-input', name: 'bonus', type: 'number', min: '0', max: String(data.maxBonusHearts), step: '1', value: '0', inputmode: 'numeric' });
+  const bonus = h('input', { class: 'c-input', name: 'bonus', type: 'number', min: '0', max: String(data.maxBonusCoins), step: '1', value: '0', inputmode: 'numeric' });
   const justification = h('textarea', { class: 'c-input area wide', name: 'justification', maxlength: '2000' });
   const justLabel = h('label', {});
   const justHint = h('span', { class: 'hint' });
@@ -83,14 +83,14 @@ function decisionForm(data) {
   const total = h('b', { class: 'big-hours' }, '');
   const update = () => {
     const hrs = Number(hours.value) || 0;
-    const t = Math.round(hrs * data.heartsPerHour) + (Number(bonus.value) || 0);
-    total.textContent = `+${t} ♥`;
+    const t = Math.round(hrs * data.coinsPerHour) + (Number(bonus.value) || 0);
+    total.replaceChildren('+', ...coins(t));
     const less = hrs < suggested - 0.05;
     const more = hrs > suggested + 0.05;
     justField.hidden = !less && !more;
     justLabel.textContent = more ? 'Why more than the rules allow' : 'Deflation justification';
     justHint.textContent = more
-      ? `The rules allow ${hoursText(suggested)} for this ship (AI coding counts a third, and art at most 30%). Say why it deserves more.`
+      ? `The rules allow ${hoursText(suggested)} for this ship (only coding counts: art and sound time doesn’t, and AI coding counts a third). Say why it deserves more.`
       : `Why you approved fewer than ${hoursText(suggested)}: what you saw, and what you didn’t count. When in doubt, approve fewer hours.`;
   };
   hours.addEventListener('input', update);
@@ -102,7 +102,7 @@ function decisionForm(data) {
     h('h3', {}, 'Your decision'),
     h('div', { class: 'row' },
       h('div', { class: 'field' }, h('label', {}, 'Hours ', h('span', { class: 'subtle' }, `(the rules allow ${hoursText(suggested)})`)), hours, h('span', { class: 'error', 'data-error-for': 'hours' })),
-      h('div', { class: 'field' }, h('label', {}, 'Bonus ♥'), bonus, h('span', { class: 'error', 'data-error-for': 'bonus' })),
+      h('div', { class: 'field' }, h('label', {}, 'Bonus coins'), bonus, h('span', { class: 'error', 'data-error-for': 'bonus' })),
       h('div', { class: 'grow' }), total),
     justField,
     h('div', { class: 'field' }, h('label', {}, 'Specific technical features'),
@@ -122,7 +122,7 @@ function decisionForm(data) {
         hours: hours.value, bonus: bonus.value, justification: justification.value, features: features.value, additional: additional.value, feedback: feedback.value,
       }));
       burst(approve, 24);
-      toast(`Approved. ${data.owner?.displayName || 'The maker'} gets ${r.hearts} ♥.`, 'good');
+      toast(`Approved. ${data.owner?.displayName || 'The maker'} gets ${r.coins} coins.`, 'good');
       next();
     } catch (err) {
       showError(form, err);
@@ -153,7 +153,7 @@ function hoursPanel(data) {
     h('td', {}, h('b', {}, hoursText(hrs))),
     h('td', {}, live?.breakdown?.[name] != null ? hoursText(live.breakdown[name]) : '–')));
   const since = ship.since ? `Counted from ${day(ship.since)}, when the last approved ship was shipped, to ${day(ship.createdAt)}.` : `All the time tracked until ${day(ship.createdAt)}.`;
-  const split = 'coding' in c ? h('p', { class: 'mt-8' }, `${hoursText(c.coding || 0)} coding, ${hoursText(c.designing || 0)} art and sound (at most 30%), ${hoursText(c.ai || 0)} AI coding (counts a third). `,
+  const split = 'coding' in c ? h('p', { class: 'mt-8' }, `${hoursText(c.coding || 0)} coding, ${hoursText(c.designing || 0)} art and sound (doesn’t count), ${hoursText(c.ai || 0)} AI coding (counts a third). `,
     h('b', {}, `The caps allow ${hoursText(ship.suggestedHours)}.`)) : null;
   return h('section', { class: 'panel tint-blue' },
     h('div', { class: 'row between' },
@@ -163,7 +163,7 @@ function hoursPanel(data) {
     split,
     h('p', { class: 'fine mt-8' }, since),
     rows.length ? h('div', { class: 'table-wrap mt-16' }, h('table', { class: 'data' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'Hackatime project'), h('th', {}, 'Coding'), h('th', {}, 'Art and sound'), h('th', {}, 'AI coding'), h('th', {}, 'In all'), h('th', {}, 'In all, now'))),
+      h('thead', {}, h('tr', {}, h('th', {}, 'Hackatime project'), h('th', {}, 'Coding'), h('th', {}, 'Art and sound (doesn’t count)'), h('th', {}, 'AI coding'), h('th', {}, 'In all'), h('th', {}, 'In all, now'))),
       h('tbody', {}, rows))) : null,
     live ? h('p', { class: 'fine mt-8' }, `Now: ${hoursText(live.sinceLastApproved)} since the last approved ship (${hoursText(live.categories?.coding || 0)} coding, ${hoursText(live.categories?.designing || 0)} art and sound, ${hoursText(live.categories?.ai || 0)} AI coding).`) : null,
     data.hoursError ? h('p', { class: 'fine mt-8' }, `Couldn’t get the current hours from Hackatime: ${data.hoursError}`) : null);
@@ -228,7 +228,7 @@ async function open(id) {
   }
   if (ship.status === 'pending') parts.push(decisionForm(data));
   else {
-    parts.push(h('div', { class: 'panel' }, h('h3', {}, ship.status === 'approved' ? `Approved by ${ship.reviewer} for ${hoursText(ship.approvedHours)} (+${ship.hearts} ♥)` : `Sent back by ${ship.reviewer}`),
+    parts.push(h('div', { class: 'panel' }, h('h3', {}, ship.status === 'approved' ? `Approved by ${ship.reviewer} for ${hoursText(ship.approvedHours)} (${ship.coins} coins)` : `Sent back by ${ship.reviewer}`),
       ship.feedback ? h('p', { class: 'prose mt-8' }, ship.feedback) : null,
       ship.features ? h('p', { class: 'fine mt-8' }, `Specific technical features: ${ship.features}`) : null,
       ship.justification ? h('p', { class: 'fine mt-8' }, `Justification: ${ship.justification}`) : null,

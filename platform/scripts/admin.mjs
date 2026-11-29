@@ -7,7 +7,8 @@
 //   node scripts/admin.mjs role <username> <user|reviewer|admin>
 //   node scripts/admin.mjs user <username>             an account, its games and ships
 //   node scripts/admin.mjs users [search]
-//   node scripts/admin.mjs hearts <username> <delta> <reason…>
+//   node scripts/admin.mjs coins <username> <delta> <reason…>
+//   node scripts/admin.mjs remove-avatar <username>
 //   node scripts/admin.mjs ban <username> [reason]     sign out, hide games, block sign-in
 //   node scripts/admin.mjs ban-network <username> [reason]  the account and the addresses it used (30 days)
 //   node scripts/admin.mjs unban <username>
@@ -15,10 +16,12 @@
 //   node scripts/admin.mjs ban-ip <address> [reason]   no new accounts, publishing or reports from it (30 days)
 //   node scripts/admin.mjs unban-ip <address>
 //   node scripts/admin.mjs ip-bans                     address bans in force (as hashes)
-//   node scripts/admin.mjs reports                     hidden and reported games
+//   node scripts/admin.mjs reports                     hidden and reported games and comments
 //   node scripts/admin.mjs hide <game id>
 //   node scripts/admin.mjs restore <game id>           make it public, close its reports
 //   node scripts/admin.mjs delete <game id>
+//   node scripts/admin.mjs restore-comment <comment id>  show it again, close its reports
+//   node scripts/admin.mjs delete-comment <comment id>
 //   node scripts/admin.mjs orders [pending|fulfilled|rejected|all]
 //   node scripts/admin.mjs sync                        the YSWS database queue
 //   node scripts/admin.mjs sync-retry <job id>
@@ -37,7 +40,8 @@ const COMMANDS = {
   role: ['POST', (name) => `/api/admin/users/${u(name)}/role`, () => ({ role: rest[0] })],
   user: ['GET', (name) => `/api/admin/users/${u(name)}`],
   users: ['GET', (q) => `/api/admin/users?q=${u(q || '')}`, null, null, true],
-  hearts: ['POST', (name) => `/api/admin/users/${u(name)}/hearts`, () => ({ delta: Number(rest[0]), note: rest.slice(1).join(' ') })],
+  coins: ['POST', (name) => `/api/admin/users/${u(name)}/coins`, () => ({ delta: Number(rest[0]), note: rest.slice(1).join(' ') })],
+  'remove-avatar': ['DELETE', (name) => `/api/admin/users/${u(name)}/avatar`],
   ban: ['POST', (name) => `/api/admin/users/${u(name)}/ban`, () => ({ reason: rest.join(' ') })],
   'ban-network': ['POST', (name) => `/api/admin/users/${u(name)}/ban`, () => ({ reason: rest.join(' '), addresses: true })],
   unban: ['POST', (name) => `/api/admin/users/${u(name)}/unban`],
@@ -49,6 +53,8 @@ const COMMANDS = {
   hide: ['POST', (id) => `/api/admin/games/${id}/hide`],
   restore: ['POST', (id) => `/api/admin/games/${id}/restore`],
   delete: ['DELETE', (id) => `/api/admin/games/${id}`],
+  'restore-comment': ['POST', (id) => `/api/admin/comments/${u(id)}/restore`],
+  'delete-comment': ['DELETE', (id) => `/api/comments/${u(id)}`],
   orders: ['GET', (s) => `/api/admin/orders?status=${u(s || 'pending')}`, null, null, true],
   sync: ['GET', () => '/api/admin/sync', null, null, true],
   'sync-retry': ['POST', (id) => `/api/admin/sync/${id}/retry`],

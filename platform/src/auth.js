@@ -9,7 +9,7 @@
 //   - an editor token: Authorization: Bearer <token>, which the editor gets
 //     through the sign-in popup (account.js). It can publish, update and
 //     delete the account's games and read the account's YSWS status, but
-//     not change the account, ship, review or spend hearts.
+//     not change the account, ship, review or spend coins.
 //
 // Roles (users.role): 'user', 'reviewer' (the review queue) and 'admin'
 // (everything, /admin). ADMIN_TOKEN, as a bearer token, acts as an admin
@@ -109,7 +109,7 @@ export function auth(ctx) {
 
 /**
  * Locks a user's row until the transaction ends (FOR NO KEY UPDATE, which
- * still lets other rows refer to it), so that work on one person's hearts or
+ * still lets other rows refer to it), so that work on one person's coins or
  * Hackatime projects happens one request at a time. Returns false if the
  * account is gone. Inside db.tx().
  */
@@ -163,8 +163,16 @@ export function requireRole(ctx, role) {
 
 export const hasRole = (user, role) => Boolean(user && (RANK[user.role] ?? 0) >= RANK[role]);
 
-export function publicUser(u) {
-  return { username: u.username, displayName: u.display_name };
+/**
+ * A user's avatar link (origin: the site's), or null for the letter
+ * avatar. u.avatar is the start of its SHA-256, so a new picture gets a new link.
+ */
+export function avatarUrl(u, origin = '') {
+  return u?.avatar && u.username ? `${origin}/api/users/${encodeURIComponent(u.username)}/avatar.png?v=${u.avatar}` : null;
+}
+
+export function publicUser(u, origin = '') {
+  return { username: u.username, displayName: u.display_name, avatar: avatarUrl(u, origin) };
 }
 
 /** 'verified' | 'pending' | 'unverified' | 'ineligible', from what Hack Club Auth last said. */
@@ -182,10 +190,11 @@ export function isEligible(config, u) {
 }
 
 /** What the account's owner (the site, or their editor) sees of their account. */
-export async function accountView(u) {
+export async function accountView(u, origin = '') {
   return {
     username: u.username,
     displayName: u.display_name,
+    avatar: avatarUrl(u, origin),
     hackclub: Boolean(u.hackclub_id),
     hackatime: Boolean(u.hackatime_id),
     verified: u.verification_status === 'verified',
@@ -194,7 +203,7 @@ export async function accountView(u) {
     // Hackatime banned the account: no shipping or ordering here.
     hackatimeBanned: u.hackatime_trust === 'red',
     role: u.role,
-    hearts: await balanceOf(u.id),
+    coins: await balanceOf(u.id),
     createdAt: u.created_at,
   };
 }

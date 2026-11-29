@@ -1,16 +1,19 @@
-// The signed-in account: who you are, your hearts, ships and orders,
-// settings, signing out, deleting it, public profiles, and the editor's
-// sign-in. Signing in and up is Hack Club's (hackclub.js).
+// The signed-in account: who you are, your coins, ships and orders,
+// settings (with the avatar), signing out, deleting it, public profiles and
+// avatars, and the editor's sign-in. Signing in and up is Hack Club's
+// (hackclub.js).
 
 import { createHash } from 'node:crypto';
 import { HttpError, cookie, decodePart, json, readJson } from './http.js';
 import { db, rateLimit, randomCode, safeEqual, sha256 } from './db.js';
 import {
-  SESSION_COOKIE, SESSION_DAYS, accountView, auth, createSession, ipHash, isEligible, publicUser, requireSameOrigin, requireUser, verificationOf,
+  SESSION_COOKIE, SESSION_DAYS, accountView, auth, avatarUrl, createSession, ipHash, isEligible, lockUser, publicUser, requireSameOrigin, requireUser,
+  verificationOf,
 } from './auth.js';
-import { cleanDisplayName } from './validate.js';
+import { LIMITS, cleanDisplayName, inspectAvatar } from './validate.js';
 import { SELECT_GAME, publicGame } from './games.js';
-import { sweepSoon } from './storage.js';
+import { checkAddress } from './bans.js';
+import { save, serveFile, storeWith, sweepSoon } from './storage.js';
 import { projectsOf, forgetUser as forgetHackatime } from './hackatime.js';
 import { forgetUser as forgetHackclub } from './hackclub.js';
 import { balanceOf, entriesOf } from './ledger.js';
@@ -40,7 +43,7 @@ export async function me(ctx) {
   const a = auth(ctx);
   if (!a && ctx.badToken) requireUser(ctx, { editor: true });
   if (!a) return json({ user: null });
-  return json({ user: await accountView(a.user), via: a.via, eligible: isEligible(ctx.config, a.user) });
+  return json({ user: await accountView(a.user, ctx.origin), via: a.via, eligible: isEligible(ctx.config, a.user) });
 }
 
 export async function updateAccount(ctx) {
@@ -48,7 +51,73 @@ export async function updateAccount(ctx) {
   const body = await readJson(ctx.request);
   const displayName = cleanDisplayName(body.displayName, user.username);
   await db.run('UPDATE users SET display_name = $1, updated_at = $2 WHERE id = $3', displayName, Date.now(), user.id);
-  return json({ user: await accountView({ ...user, display_name: displayName }) });
+  return json({ user: await accountView({ ...user, display_name: displayName }, ctx.origin) });
+}
+
+// ---------------------------------------------------------------------------
+// Avatars: a square PNG that the account page makes (cropped and resized to
+// 128×128 in the browser). The server checks that it's a real PNG of at most
+// 256×256 pixels and 100 KB, and keeps it with the other files (R2 or
+// PostgreSQL). Without one, pages show the letter avatar. Avatars are only
+// for the site's pages: the player's host never serves them, and other
+// origins can't load them (Cross-Origin-Resource-Policy).
+
+/** PUT /api/account/avatar: the PNG as the body. Answers {avatar} (its link). */
+export async function putAvatar(ctx) {
+  const user = requireUser(ctx);
+  await checkAddress(ctx, 'change your avatar');
+  await rateLimit(`avatar:u:${user.id}`, ctx.config.avatarLimit, 'changed your avatar');
+  const tooBig = () => new HttpError(413, `The avatar is too big. It can be at most ${LIMITS.avatarBytes / 1024} KB.`, { field: 'avatar' });
+  if (Number(ctx.request.headers.get('Content-Length') || 0) > LIMITS.avatarBytes) throw tooBig();
+  let bytes;
+  try {
+    bytes = new Uint8Array(await ctx.request.arrayBuffer());
+  } catch {
+    if (ctx.bodyTooBig) throw tooBig();
+    throw new HttpError(400, 'The avatar couldn’t be read.', { field: 'avatar' });
+  }
+  inspectAvatar(bytes);
+  const version = await storeWith([['avatar', user.id, bytes, 'image/png']], async ([file]) => {
+    if (!await lockUser(user.id)) throw new HttpError(401, 'You need to sign in first.', { code: 'sign-in' });
+    await save(file);
+    const v = file.sha256.slice(0, 16);
+    await db.run('UPDATE users SET avatar = $1, updated_at = $2 WHERE id = $3', v, Date.now(), user.id);
+    return v;
+  });
+  return json({ avatar: avatarUrl({ username: user.username, avatar: version }, ctx.origin) });
+}
+
+/** Removes a user's avatar (the account page, or an admin): its file goes too. */
+export async function removeAvatar(userId) {
+  const res = await db.tx(async () => {
+    await db.run("DELETE FROM files WHERE user_id = $1 AND kind = 'avatar'", userId);
+    return db.run('UPDATE users SET avatar = NULL, updated_at = $1 WHERE id = $2 AND avatar IS NOT NULL', Date.now(), userId);
+  });
+  sweepSoon();
+  return res.rowCount > 0;
+}
+
+/** DELETE /api/account/avatar: back to the letter avatar. */
+export async function deleteAvatar(ctx) {
+  const user = requireUser(ctx);
+  await rateLimit(`avatar:u:${user.id}`, ctx.config.avatarLimit, 'changed your avatar');
+  await removeAvatar(user.id);
+  return json({ avatar: null });
+}
+
+/** GET /api/users/<username>/avatar.png: the PNG, with an ETag and an hour of caching. */
+export async function getAvatar(ctx, username) {
+  const name = decodePart(username);
+  const user = name === null ? null : await findUser(name);
+  const none = () => new HttpError(404, 'This person has no avatar.');
+  if (!user || user.status !== 'active' || !user.avatar) throw none();
+  const res = await serveFile('avatar', user.id, ctx.request, {
+    'Content-Type': 'image/png',
+    'Cache-Control': 'public, max-age=3600',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+  });
+  if (!res) throw none();
+  return res;
 }
 
 /** Deletes the account and all its games. Takes the username, typed, to confirm. */
@@ -64,7 +133,7 @@ export async function deleteAccount(ctx) {
 
 /**
  * Removes a user, and with them (foreign keys) their games, devlogs, ships,
- * files, sessions, ledger and orders; then deletes their R2 objects and
+ * files (the avatar too), sessions, ledger, orders, likes and comments; then deletes their R2 objects and
  * revokes their tokens (best effort). unlessOrdersPending: refuse while an
  * order waits to be sent, checked with the account's row locked, so an
  * order placed at the same moment either lands first (and stops this) or
@@ -137,10 +206,10 @@ export async function claimGames(ctx) {
   return json({ claimed: [], owned: [], failed: games.map((g) => ({ id: String(g?.id || ''), reason: 'missing' })) });
 }
 
-/** GET /api/account/ledger: your hearts, row by row. */
+/** GET /api/account/ledger: your coins, row by row. */
 export async function myLedger(ctx) {
   const user = requireUser(ctx, { editor: true });
-  return json({ hearts: await balanceOf(user.id), entries: await entriesOf(user.id, 200) });
+  return json({ coins: await balanceOf(user.id), entries: await entriesOf(user.id, 200) });
 }
 
 export async function myShips(ctx) {
@@ -155,25 +224,29 @@ export async function myOrders(ctx) {
 
 /**
  * GET /api/account/ysws (editor or session): the editor's YSWS panel.
- * {hearts, verification, ships, minHours, heartsPerHour}
+ * {coins, verification, ships, minHours, coinsPerHour}
  */
 export async function myYsws(ctx) {
   const user = requireUser(ctx, { editor: true });
   return json({
-    hearts: await balanceOf(user.id),
+    coins: await balanceOf(user.id),
     verification: verificationOf(user),
     eligible: isEligible(ctx.config, user),
     hackatime: Boolean(user.hackatime_id),
     ships: (await shipsOf(user.id, ctx.origin, 50)).map((s) => ({
-      id: s.id, gameId: s.gameId, gameTitle: s.gameTitle, status: s.status, hours: s.approvedHours ?? s.hours, hearts: s.hearts, createdAt: s.createdAt,
+      id: s.id, gameId: s.gameId, gameTitle: s.gameTitle, status: s.status, hours: s.approvedHours ?? s.hours, coins: s.coins, createdAt: s.createdAt,
     })),
     minHours: ctx.config.ysws.shipMinHours,
-    heartsPerHour: ctx.config.ysws.heartsPerHour,
+    coinsPerHour: ctx.config.ysws.coinsPerHour,
     siteUrl: ctx.origin,
   });
 }
 
-/** A public profile: {user: {username, displayName, createdAt, games, ships}}. Its games come from /api/games?user=. */
+/**
+ * A public profile: {user: {username, displayName, avatar, createdAt, games,
+ * devlogs, ships, hours, likes, role}}. likes: on all of their public games.
+ * Its games come from /api/games?user=.
+ */
 export async function getProfile(ctx, username) {
   const name = decodePart(username);
   const user = name === null ? null : await findUser(name);
@@ -181,14 +254,16 @@ export async function getProfile(ctx, username) {
   const games = (await db.get("SELECT COUNT(*) AS n FROM games WHERE owner_id = $1 AND status = 'public'", user.id)).n;
   const shipped = await db.get("SELECT COUNT(*) AS n, COALESCE(SUM(approved_seconds), 0) AS s FROM ships WHERE user_id = $1 AND status = 'approved'", user.id);
   const devlogs = (await db.get('SELECT COUNT(*) AS n FROM devlogs WHERE user_id = $1', user.id)).n;
+  const likes = (await db.get("SELECT COALESCE(SUM(likes), 0) AS n FROM games WHERE owner_id = $1 AND status = 'public'", user.id)).n;
   return json({
     user: {
-      ...publicUser(user),
+      ...publicUser(user, ctx.origin),
       createdAt: user.created_at,
       games,
       devlogs,
       ships: shipped.n,
       hours: Math.round((shipped.s / 3600) * 10) / 10,
+      likes,
       role: user.role === 'user' ? null : user.role,
     },
   });
@@ -241,7 +316,7 @@ export async function editorToken(ctx) {
   const user = await db.get("SELECT * FROM users WHERE id = $1 AND status = 'active'", row.user_id);
   if (!user) throw invalid;
   const { token } = await createSession(user.id, 'editor', row.origin);
-  return json({ token, user: await accountView(user), expiresInDays: SESSION_DAYS.editor });
+  return json({ token, user: await accountView(user, ctx.origin), expiresInDays: SESSION_DAYS.editor });
 }
 
 /** Signs the editor out: revokes the token it sends. */

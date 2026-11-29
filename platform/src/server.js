@@ -8,8 +8,8 @@
 //   /play/<id>/source       its source, for anyone (the YSWS "Code URL")
 //   /u/<username>           someone's games
 //   /devlogs                everyone's devlogs
-//   /shop                   spend hearts
-//   /account                your hearts, ships, orders, Hackatime, sign-ins
+//   /shop                   spend coins
+//   /account                your coins, ships, orders, Hackatime, sign-ins, avatar
 //   /review                 the ship queue (reviewers)
 //   /admin                  users, shop, orders, reports, the YSWS sync (admins)
 //   /signin /signup         Sign in with Hack Club, and picking a username
@@ -38,8 +38,9 @@ import { loadAuth } from './auth.js';
 import { COMPRESSIBLE, encodedFile, encodedText } from './compress.js';
 import {
   getConfig, listGames, publishGame, getGame, updateGame, patchGame, deleteGame,
-  getGameFile, getThumbnail, countPlay, reportGame, uploadLimit, getSource, getSourceFile,
+  getGameFile, getThumbnail, countPlay, likeGame, reportGame, uploadLimit, getSource, getSourceFile,
 } from './games.js';
+import { listComments, postComment, deleteComment, reportComment } from './comments.js';
 import { listGameDevlogs, listDevlogs, postDevlog, deleteDevlog, getDevlogImage } from './devlogs.js';
 import { shipGame, listGameShips, getShipFile, reviewQueue, reviewShip, claimShip, releaseShip, approveShip, rejectShip } from './ships.js';
 import {
@@ -48,16 +49,17 @@ import {
 } from './shop.js';
 import {
   signOut, me, updateAccount, deleteAccount, listSessions, revokeSession, revokeOtherSessions, myGames, claimGames,
-  myLedger, myShips, myOrders, myYsws, getProfile, editorCode, editorToken, revokeEditorToken,
+  myLedger, myShips, myOrders, myYsws, getProfile, editorCode, editorToken, revokeEditorToken, putAvatar, deleteAvatar, getAvatar,
 } from './account.js';
 import * as hackclub from './hackclub.js';
 import * as hackatime from './hackatime.js';
 import {
   adminStats, adminReports, adminHide, adminRestore, adminDelete, adminUsers, adminUser, adminSetRole,
-  adminBan, adminUnban, adminDeleteUser, adminAdjustHearts, adminBanAddress, adminUnbanAddress, adminAddressBans,
-  adminLog, adminSync, adminSyncRetry, adminRequestInfo,
+  adminBan, adminUnban, adminDeleteUser, adminAdjustCoins, adminRemoveAvatar, adminBanAddress, adminUnbanAddress, adminAddressBans,
+  adminLog, adminSync, adminSyncRetry, adminRequestInfo, adminRestoreComment,
 } from './admin.js';
 import { startSyncWorker, stopSyncWorker } from './airtable.js';
+import { LIMITS } from './validate.js';
 
 const ID = `(${ID_PATTERN})`;
 const NAME = '([^/]{1,60})';
@@ -78,6 +80,11 @@ const API = [
   ['GET', new RegExp(`^/api/games/${ID}/source/file$`), getSourceFile],
   ['POST', new RegExp(`^/api/games/${ID}/play$`), countPlay],
   ['POST', new RegExp(`^/api/games/${ID}/report$`), reportGame],
+  ['POST', new RegExp(`^/api/games/${ID}/like$`), likeGame],
+  ['GET', new RegExp(`^/api/games/${ID}/comments$`), listComments],
+  ['POST', new RegExp(`^/api/games/${ID}/comments$`), postComment],
+  ['DELETE', new RegExp(`^/api/comments/${NUM}$`), deleteComment],
+  ['POST', new RegExp(`^/api/comments/${NUM}/report$`), reportComment],
   ['GET', new RegExp(`^/api/games/${ID}/devlogs$`), listGameDevlogs],
   ['POST', new RegExp(`^/api/games/${ID}/devlogs$`), postDevlog],
   ['GET', new RegExp(`^/api/games/${ID}/ships$`), listGameShips],
@@ -88,6 +95,7 @@ const API = [
   ['DELETE', new RegExp(`^/api/devlogs/${NUM}$`), deleteDevlog],
   ['GET', new RegExp(`^/api/devlogs/${NUM}/image\\.(?:png|jpg|gif|webp)$`), getDevlogImage],
   ['GET', new RegExp(`^/api/users/${NAME}$`), getProfile],
+  ['GET', new RegExp(`^/api/users/${NAME}/avatar\\.png$`), getAvatar],
 
   ['GET', /^\/api\/shop$/, listShop],
   ['GET', new RegExp(`^/api/shop/items/${NUM}/image\\.(?:png|jpg|gif|webp)$`), getItemImage],
@@ -103,6 +111,8 @@ const API = [
   ['GET', /^\/api\/account$/, me],
   ['PATCH', /^\/api\/account$/, updateAccount],
   ['DELETE', /^\/api\/account$/, deleteAccount],
+  ['PUT', /^\/api\/account\/avatar$/, putAvatar],
+  ['DELETE', /^\/api\/account\/avatar$/, deleteAvatar],
   ['GET', /^\/api\/account\/sessions$/, listSessions],
   ['POST', /^\/api\/account\/sessions\/revoke-others$/, revokeOtherSessions],
   ['DELETE', new RegExp(`^/api/account/sessions/${SESSION}$`), revokeSession],
@@ -134,12 +144,14 @@ const API = [
   ['POST', new RegExp(`^/api/admin/games/${ID}/hide$`), adminHide],
   ['POST', new RegExp(`^/api/admin/games/${ID}/restore$`), adminRestore],
   ['DELETE', new RegExp(`^/api/admin/games/${ID}$`), adminDelete],
+  ['POST', new RegExp(`^/api/admin/comments/${NUM}/restore$`), adminRestoreComment],
   ['GET', /^\/api\/admin\/users$/, adminUsers],
   ['GET', new RegExp(`^/api/admin/users/${NAME}$`), adminUser],
   ['POST', new RegExp(`^/api/admin/users/${NAME}/role$`), adminSetRole],
   ['POST', new RegExp(`^/api/admin/users/${NAME}/ban$`), adminBan],
   ['POST', new RegExp(`^/api/admin/users/${NAME}/unban$`), adminUnban],
-  ['POST', new RegExp(`^/api/admin/users/${NAME}/hearts$`), adminAdjustHearts],
+  ['POST', new RegExp(`^/api/admin/users/${NAME}/coins$`), adminAdjustCoins],
+  ['DELETE', new RegExp(`^/api/admin/users/${NAME}/avatar$`), adminRemoveAvatar],
   ['DELETE', new RegExp(`^/api/admin/users/${NAME}$`), adminDeleteUser],
   ['GET', /^\/api\/admin\/shop$/, adminShop],
   ['POST', /^\/api\/admin\/shop\/items$/, adminCreateItem],
@@ -443,6 +455,7 @@ function bodyLimit(config, method, path) {
   if ((method === 'POST' && path === '/api/games') || (method === 'PUT' && /^\/api\/games\/[^/]+$/.test(path))) return uploadLimit(config);
   if (method === 'POST' && /^\/api\/games\/[^/]+\/devlogs$/.test(path)) return config.maxDevlogImageBytes + 64 * 1024;
   if (method === 'PUT' && /^\/api\/admin\/shop\/items\/\d+\/image$/.test(path)) return 2 * 1024 * 1024 + 1024;
+  if (method === 'PUT' && path === '/api/account/avatar') return LIMITS.avatarBytes + 1024;
   return 64 * 1024;
 }
 

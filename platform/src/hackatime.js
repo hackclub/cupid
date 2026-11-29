@@ -26,8 +26,9 @@
 // and sound) and AI coding comes from the same endpoint, one category at a
 // time (filter_by_category with total_seconds=true): its features don't
 // include categories. Each answer's trust_factor.trust_level is kept on the
-// account: red means Hackatime banned it (no shipping or ordering here, and
-// its waiting ships leave the queue); reviewers see a warning for yellow.
+// account: red means Hackatime banned it (no shipping, ordering or
+// commenting here, and its waiting ships leave the queue); reviewers see a
+// warning for yellow.
 
 import { createHash, randomBytes } from 'node:crypto';
 import { HttpError, cookie, json, readCookie, redirect } from './http.js';

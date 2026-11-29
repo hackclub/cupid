@@ -98,20 +98,29 @@ export function loadConfig(env = null) {
     reportLimit: int(env.REPORT_LIMIT_PER_HOUR, 20),
     signupLimit: int(env.SIGNUP_LIMIT_PER_HOUR, 5),
     devlogLimit: int(env.DEVLOG_LIMIT_PER_HOUR, 10),
+    commentLimit: int(env.COMMENT_LIMIT_PER_HOUR, 30),
+    likeLimit: int(env.LIKE_LIMIT_PER_HOUR, 120),
+    avatarLimit: int(env.AVATAR_LIMIT_PER_HOUR, 10),
     shipLimit: int(env.SHIP_LIMIT_PER_HOUR, 5),
     orderLimit: int(env.ORDER_LIMIT_PER_HOUR, 10),
 
     // The YSWS rules (README.md, "The rules").
     ysws: {
       shipMinHours: Math.max(0, num(env.SHIP_MIN_HOURS, 1)),
-      heartsPerHour: Math.max(0, num(env.HEARTS_PER_HOUR, 10)),
-      maxBonusHearts: Math.max(0, int(env.MAX_BONUS_HEARTS, 100)),
+      // Coins were called hearts: the old names still work.
+      coinsPerHour: Math.max(0, num(env.COINS_PER_HOUR || env.HEARTS_PER_HOUR, 10)),
+      maxBonusCoins: Math.max(0, int(env.MAX_BONUS_COINS || env.MAX_BONUS_HEARTS, 100)),
       // How long a reviewer holds a ship they opened, so two don't review it at once.
       claimMinutes: Math.max(1, int(env.REVIEW_CLAIM_MINUTES, 20)),
       // Optional: the first day that counts (YYYY-MM-DD), sent to Hackatime.
       hoursSince: /^\d{4}-\d{2}-\d{2}$/.test(env.HOURS_SINCE || '') ? env.HOURS_SINCE : null,
       requireEligible: !/^(0|false|no|off)$/i.test(String(env.REQUIRE_YSWS_ELIGIBLE ?? 'on')),
     },
+
+    // The gallery (the public list of games and the devlogs feed) opens once
+    // this many ships are approved. Until then those lists are empty, and
+    // games and profiles work by direct link.
+    galleryOpensAt: Math.max(0, int(env.GALLERY_OPENS_AT, 2)),
 
     // "Sign in with Hack Club" (https://auth.hackclub.com/docs/oidc-guide):
     // the only way in. Without the client id and secret nobody can sign in.

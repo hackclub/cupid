@@ -1,7 +1,7 @@
-// The shop: things to spend hearts on. Admins manage the items (admin
-// pages, below). Ordering takes the hearts right away (the ledger); an
+// The shop: things to spend coins on. Admins manage the items (admin
+// pages, below). Ordering takes the coins right away (the ledger); an
 // admin then fulfils the order (sends it, maybe with a tracking note) or
-// rejects it, which gives the hearts back.
+// rejects it, which gives the coins back.
 //
 // Only verified, YSWS-eligible people can order. The shipping address is
 // fetched from Hack Club Auth when ordering and sealed onto the order: the
@@ -53,7 +53,7 @@ export function orderView(row) {
   };
 }
 
-/** GET /api/shop: the items on sale, and (signed in) your hearts and what you ordered of each. */
+/** GET /api/shop: the items on sale, and (signed in) your coins and what you ordered of each. */
 export async function listShop(ctx) {
   const user = currentUser(ctx);
   const items = (await db.all('SELECT * FROM shop_items WHERE active ORDER BY sort ASC, price ASC, id ASC')).map((r) => itemView(r, ctx.origin));
@@ -62,7 +62,7 @@ export async function listShop(ctx) {
     const mine = Object.fromEntries((await db.all("SELECT item_id, COUNT(*) AS n FROM orders WHERE user_id = $1 AND status <> 'rejected' GROUP BY item_id", user.id))
       .map((r) => [r.item_id, r.n]));
     out.me = {
-      hearts: await balanceOf(user.id), eligible: isEligible(ctx.config, user), verification: verificationOf(user), ordered: mine,
+      coins: await balanceOf(user.id), eligible: isEligible(ctx.config, user), verification: verificationOf(user), ordered: mine,
       hackatimeBanned: user.hackatime_trust === 'red',
     };
   }
@@ -87,8 +87,8 @@ export async function orderItem(ctx, id) {
   await rateLimit(`order:u:${user.id}`, config.orderLimit, 'ordered');
   // Cheap checks first, so nobody waits on Hack Club for an order that can't
   // happen. They're asked again, for real, in the transaction below.
-  const hearts = await balanceOf(user.id);
-  if (hearts < item.price) throw new HttpError(409, `That costs ${item.price} ♥, but you only have ${hearts} ♥.`, { code: 'not-enough-hearts', balance: hearts });
+  const coins = await balanceOf(user.id);
+  if (coins < item.price) throw new HttpError(409, `That costs ${item.price} coins, but you only have ${coins}.`, { code: 'not-enough-coins', balance: coins });
   if (item.stock !== null && item.stock <= 0) throw new HttpError(409, 'That one is sold out.', { code: 'sold-out' });
   // Hackatime's word on the account, asked now when it's connected.
   if (await trustLevel(config, user) === 'red') throw bannedError();
@@ -108,7 +108,7 @@ export async function orderItem(ctx, id) {
   };
 
   // The order for real, in one transaction that locks the person's row
-  // (so their orders, on any pod, go one at a time and each sees the hearts
+  // (so their orders, on any pod, go one at a time and each sees the coins
   // the one before spent) and then the item's row (so its stock and the
   // limit per person are counted one order at a time). Stock can't go below
   // zero (a CHECK), and the decrement only matches while there's some left.
@@ -131,7 +131,7 @@ export async function orderItem(ctx, id) {
     }
     return row;
   });
-  return json({ order: orderView(order), hearts: await balanceOf(user.id) }, 201);
+  return json({ order: orderView(order), coins: await balanceOf(user.id) }, 201);
 }
 
 // ---------------------------------------------------------------------------
@@ -144,7 +144,7 @@ function cleanItem(body, partial) {
   if (!partial || has('description')) out.description = cleanText('description', body.description, LIMITS.itemDescription, { label: 'description', words: false });
   if (!partial || has('price')) {
     const p = Number(body.price);
-    if (!Number.isInteger(p) || p < 1 || p > 1_000_000) throw new HttpError(422, 'The price must be a whole number of hearts, and at least 1.', { field: 'price' });
+    if (!Number.isInteger(p) || p < 1 || p > 1_000_000) throw new HttpError(422, 'The price must be a whole number of coins, and at least 1.', { field: 'price' });
     out.price = p;
   }
   const optInt = (k, field, label) => {
@@ -176,12 +176,12 @@ export async function adminShop(ctx) {
 
 /**
  * How to price items: programs spend about $5 on prizes for each approved
- * hour, so with HEARTS_PER_HOUR hearts an hour, a dollar of cost (shipping
- * included) is worth HEARTS_PER_HOUR / 5 hearts.
+ * hour, so with COINS_PER_HOUR coins an hour, a dollar of cost (shipping
+ * included) is worth COINS_PER_HOUR / 5 coins.
  */
 export function pricingOf(config) {
   const dollarsPerHour = 5;
-  return { dollarsPerHour, heartsPerHour: config.ysws.heartsPerHour, heartsPerDollar: Math.round((config.ysws.heartsPerHour / dollarsPerHour) * 100) / 100 };
+  return { dollarsPerHour, coinsPerHour: config.ysws.coinsPerHour, coinsPerDollar: Math.round((config.ysws.coinsPerHour / dollarsPerHour) * 100) / 100 };
 }
 
 export async function adminCreateItem(ctx) {

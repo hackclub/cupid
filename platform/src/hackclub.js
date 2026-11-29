@@ -356,7 +356,7 @@ export async function signUp(ctx) {
   if (tokens) await storeTokens(config, user.id, tokens);
   await noteAddress(ctx, user.id);
   const { token } = await createSession(user.id, 'web');
-  const res = json({ user: await accountView(user) }, 201, { 'Set-Cookie': cookie(config, SESSION_COOKIE, token, { maxAge: SESSION_DAYS.web * 86400 }) });
+  const res = json({ user: await accountView(user, ctx.origin) }, 201, { 'Set-Cookie': cookie(config, SESSION_COOKIE, token, { maxAge: SESSION_DAYS.web * 86400 }) });
   res.headers.append('Set-Cookie', cookie(config, PENDING_COOKIE, '', { maxAge: 0 }));
   return res;
 }
@@ -367,7 +367,7 @@ export async function refreshStatus(ctx) {
   await rateLimit(`hackclub-refresh:u:${user.id}`, 30, 'checked your verification');
   await fetchIdentity(ctx.config, user);
   const fresh = await db.get('SELECT * FROM users WHERE id = $1', user.id);
-  return json({ user: await accountView(fresh) });
+  return json({ user: await accountView(fresh, ctx.origin) });
 }
 
 /** Account deletion: revokes the user's Hack Club token (best effort). */

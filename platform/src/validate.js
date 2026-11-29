@@ -1,7 +1,8 @@
 // Checks for what people publish and sign up with: titles, descriptions,
-// devlogs, usernames, display names, the word filter, images, links and
-// report reasons.
+// devlogs, comments, usernames, display names, the word filter, images,
+// avatars, links and report reasons.
 
+import { crc32 } from 'node:zlib';
 import blocked from '../config/blocked-words.json' with { type: 'json' };
 import { HttpError } from './http.js';
 
@@ -11,7 +12,10 @@ export const LIMITS = {
   description: 1000,
   note: 500,
   devlog: 2000,
+  comment: 1000,
   feedback: 2000,
+  avatarSide: 256,
+  avatarBytes: 100 * 1024,
   thumbnailSide: 4096,
   imageSide: 8192,
   itemName: 80,
@@ -116,7 +120,7 @@ function checkWords(field, text) {
 
 // Names that would look official, or clash with the site's own pages.
 const RESERVED = new Set([
-  'admin', 'administrator', 'mod', 'moderator', 'moderators', 'staff', 'support', 'help', 'cupid', 'official', 'hearts', 'shop', 'review', 'admin-team', 'devlogs', 'ysws',
+  'admin', 'administrator', 'mod', 'moderator', 'moderators', 'staff', 'support', 'help', 'cupid', 'official', 'hearts', 'coins', 'shop', 'review', 'admin-team', 'devlogs', 'ysws',
   'hackclub', 'hack-club', 'hack_club', 'root', 'system', 'api', 'play', 'player', 'account', 'settings',
   'signin', 'signup', 'signout', 'login', 'logout', 'register', 'recover', 'reset', 'auth', 'editor', 'u', 'source',
   'user', 'users', 'games', 'game', 'new', 'null', 'undefined', 'anonymous', 'everyone', 'nobody',
@@ -170,8 +174,56 @@ export function inspectPng(bytes) {
   return { width, height };
 }
 
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+// Bit depths each PNG color type allows.
+const PNG_DEPTHS = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
+
+/**
+ * Checks an avatar: a real PNG (the signature, an IHDR that makes sense,
+ * every chunk whole with a right checksum, image data, and nothing after
+ * IEND), square, at most 256×256 pixels and 100 KB. Returns {width, height}.
+ */
+export function inspectAvatar(bytes) {
+  const bad = () => invalid('avatar', 'The avatar must be a PNG image.');
+  if (bytes.length > LIMITS.avatarBytes) throw invalid('avatar', `The avatar is too big. It can be at most ${LIMITS.avatarBytes / 1024} KB.`);
+  if (bytes.length < 8 + 25 + 12 || PNG_SIGNATURE.some((b, i) => bytes[i] !== b)) throw bad();
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let offset = 8;
+  let header = null;
+  let data = false;
+  for (let n = 0; ; n++) {
+    if (n > 1000 || offset + 12 > bytes.length) throw bad();
+    const length = dv.getUint32(offset);
+    const end = offset + 8 + length;
+    if (end + 4 > bytes.length) throw bad();
+    const type = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
+    if (!/^[A-Za-z]{4}$/.test(type)) throw bad();
+    if ((crc32(bytes.subarray(offset + 4, end)) >>> 0) !== dv.getUint32(end)) throw bad();
+    if (n === 0) {
+      if (type !== 'IHDR' || length !== 13) throw bad();
+      const p = offset + 8;
+      header = { width: dv.getUint32(p), height: dv.getUint32(p + 4), depth: bytes[p + 8], color: bytes[p + 9] };
+      if (!PNG_DEPTHS[header.color]?.includes(header.depth) || bytes[p + 10] !== 0 || bytes[p + 11] !== 0 || bytes[p + 12] > 1) throw bad();
+    } else if (type === 'IHDR') {
+      throw bad();
+    }
+    if (type === 'IDAT') data = true;
+    offset = end + 4;
+    if (type === 'IEND') {
+      if (length !== 0 || !data || offset !== bytes.length) throw bad();
+      break;
+    }
+  }
+  const { width, height } = header;
+  if (!width || !height || width > LIMITS.avatarSide || height > LIMITS.avatarSide) {
+    throw invalid('avatar', `The avatar can be at most ${LIMITS.avatarSide}×${LIMITS.avatarSide} pixels.`);
+  }
+  if (width !== height) throw invalid('avatar', 'The avatar must be square.');
+  return { width, height };
+}
+
 // ---------------------------------------------------------------------------
-// Longer text: devlogs, reviewers' feedback, shop items
+// Longer text: devlogs, comments, reviewers' feedback, shop items
 
 /** Multi-line text up to max characters; '' when empty unless required. */
 export function cleanText(field, value, max, { required = false, words = true, label = field } = {}) {

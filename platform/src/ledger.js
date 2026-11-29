@@ -1,4 +1,4 @@
-// Hearts (♥): an append-only ledger. Every change to someone's hearts is a
+// Coins: an append-only ledger. Every change to someone's coins is a
 // row (an approved ship, a bonus, an order, a refund, an admin's
 // correction), and the balance is their sum. Rows are never updated or
 // deleted, except with the account.
@@ -25,7 +25,7 @@ export async function addEntry(userId, delta, reason, { ref = null, note = '', a
 }
 
 /**
- * Takes hearts away, refusing (409) when the balance is short. Inside
+ * Takes coins away, refusing (409) when the balance is short. Inside
  * db.tx(): it locks the person's row first, so two spends at the same moment
  * (on any pod) check the balance one after the other, and can't both pass.
  */
@@ -33,7 +33,7 @@ export async function spend(userId, amount, reason, opts) {
   if (!await lockUser(userId)) throw new HttpError(404, 'That account doesn’t exist anymore.');
   const balance = await balanceOf(userId);
   if (balance < amount) {
-    throw new HttpError(409, `That costs ${amount} ♥, but you only have ${balance} ♥.`, { code: 'not-enough-hearts', balance });
+    throw new HttpError(409, `That costs ${amount} coins, but you only have ${balance}.`, { code: 'not-enough-coins', balance });
   }
   return addEntry(userId, -amount, reason, opts);
 }

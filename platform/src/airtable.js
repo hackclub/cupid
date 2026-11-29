@@ -24,6 +24,7 @@
 
 import { db } from './db.js';
 import { fetchIdentity } from './hackclub.js';
+import { cappedSeconds } from './hours.js';
 
 const MAX_ATTEMPTS = 8;
 const TICK_MS = 2000;
@@ -64,6 +65,20 @@ const usDay = (day) => {
   return y && m && d ? `${m}/${d}/${y}` : '?';
 };
 
+/**
+ * The caps that a ship's hours had, in words. Ships from before only coding
+ * counted (when art and sound could be up to 30% of the total) keep the
+ * rule that they were approved under: their kept cap tells which.
+ */
+function capsRule(s) {
+  const c = parse(s.categories);
+  const codingOnly = !('coding' in c) || s.capped_seconds == null
+    || Math.abs(s.capped_seconds - cappedSeconds(s.new_seconds, c)) <= 1;
+  return codingOnly
+    ? { short: 'designing time not counted, AI coding counted at a third', long: 'Only coding counts: designing time (art and sound) is left out, and AI coding counts at a third' }
+    : { short: 'art and sound at most 30% of the total, AI coding counted at a third', long: 'With art at most 30% of the total and AI coding counted at a third' };
+}
+
 /** Why the approved hours are below what was tracked or allowed, or "None". */
 function deflationOf(s) {
   const tracked = s.new_seconds;
@@ -75,7 +90,7 @@ function deflationOf(s) {
   if (a > c) return `Approved ${a} hours, more than the ${c} hours that the caps allow: ${s.justification || 'no reason given.'}`;
   if (a >= t) return 'None: the approved hours are the hours that Hackatime tracked.';
   const parts = [`Deflated to ${a} hours from ${t} hours tracked.`];
-  if (c < t) parts.push(`The caps allow ${c} hours (art and sound at most 30% of the total, AI coding counted at a third).`);
+  if (c < t) parts.push(`The caps allow ${c} hours (${capsRule(s).short}).`);
   if (s.justification) parts.push(`Reviewer: ${s.justification}`);
   return parts.join(' ');
 }
@@ -110,7 +125,7 @@ export async function justificationFor(gameId, uptoShipId, origin = '') {
       `Hackatime projects: ${projects}.`,
       `Hackatime user ID: ${s.hackatime_user || 'unknown'}.`,
       'coding' in c
-        ? `Hackatime tracked ${airtableHours(s.new_seconds)} hours of new time for this ship: ${airtableHours(c.coding)} coding, ${airtableHours(c.designing)} designing (art and sound), ${airtableHours(c.ai)} AI coding. With art at most 30% of the total and AI coding counted at a third, the caps allow ${airtableHours(s.capped_seconds ?? s.new_seconds)} hours.`
+        ? `Hackatime tracked ${airtableHours(s.new_seconds)} hours of new time for this ship: ${airtableHours(c.coding)} coding, ${airtableHours(c.designing)} designing (art and sound), ${airtableHours(c.ai)} AI coding. ${capsRule(s).long}, so the caps allow ${airtableHours(s.capped_seconds ?? s.new_seconds)} hours.`
         : `Hackatime tracked ${airtableHours(s.new_seconds)} hours of new time for this ship.`,
       `Specific technical features: ${s.features || 'not recorded.'}`,
       `Deflation justification: ${deflationOf(s)}`,

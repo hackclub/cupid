@@ -4,8 +4,9 @@ Cupid is a Hack Club **You Ship, We Ship** (YSWS) program for making games.
 People make LÖVE games in the Cupid editor, which holds code, sprites, sound
 effects and music in one browser tab. They publish their games here, post
 devlogs, and **ship** them. Hackatime counts the hours that people spend on
-their games. A reviewer plays each ship, and every approved hour earns
-**hearts** (♥), which people spend in the **shop**.
+their games. A reviewer plays each ship, and every approved hour of coding
+earns **coins**, which people spend in the **shop**. People can also like
+games and comment on them, and pick an avatar.
 
 This folder holds the site. It's a plain Node 24 server with two
 dependencies: `pg`, which talks to PostgreSQL, and PGlite, which is
@@ -21,15 +22,15 @@ moderation, limits and security headers.
 | Page | What's there |
 | --- | --- |
 | `/` | What Cupid is, the deal, how it works, who can join, new games, and common questions |
-| `/games` | The gallery: new, popular and shipped games, and search |
-| `/play/<id>` | A game, with Play, Remix, Source and Report buttons, and its devlogs and ships. Its owner also sees **Ship it**, a form for posting devlogs, and the game's settings |
+| `/games` | The gallery: new, popular, most liked and shipped games, and search. It opens once `GALLERY_OPENS_AT` ships are approved |
+| `/play/<id>` | A game, with Like, Play, Remix, Source and Report buttons, its devlogs and ships, and its comments. Its owner also sees **Ship it**, a form for posting devlogs, and the game's settings |
 | `/play/<id>/source` | The game's files, which anyone can read (the YSWS "Code URL" is the game's repository, not this page) |
-| `/u/<username>` | Someone's games and numbers |
-| `/devlogs` | Everyone's devlogs |
-| `/shop` | Things that people can get with hearts |
-| `/account` | Hearts and their history, Hack Club verification, Hackatime, games, ships, orders, sign-ins, and deleting the account |
+| `/u/<username>` | Someone's avatar, games and numbers |
+| `/devlogs` | Everyone's devlogs (once the gallery is open) |
+| `/shop` | Things that people can get with coins |
+| `/account` | Coins and their history, Hack Club verification, Hackatime, games, ships, orders, the avatar, sign-ins, and deleting the account |
 | `/review` | The queue of ships to review (for reviewers and admins) |
-| `/admin` | Numbers, people (roles, bans, hearts), the shop, orders with addresses, reports, syncing to the YSWS database, and the log (for admins) |
+| `/admin` | Numbers, people (roles, bans, coins, avatars), the shop, orders with addresses, reported games and comments, syncing to the YSWS database, and the log (for admins) |
 
 ## Trying it on your computer
 
@@ -45,7 +46,9 @@ and Airtable (`dev/standins.mjs`), so everything works without registering
 any apps. **Sign in** lets you pick one of five pretend people: Ada is an
 admin, Dee is still being verified, and Eli is too old. The pretend Hackatime
 gives each project a few hours, and approved ships go to a pretend Airtable.
-`--seed` publishes the editor's examples as games. Everything, files
+`--seed` publishes the editor's examples as games. Here the gallery is open
+from the start (`GALLERY_OPENS_AT=0`); set `GALLERY_OPENS_AT=2` to see it
+closed, as it is on a new site. Everything, files
 included, is stored in `data-dev/pg`, a PGlite database, so you don't need to
 install PostgreSQL. To start again from nothing, stop the site and delete
 that folder. To use a real PostgreSQL instead, set `DATABASE_URL`.
@@ -60,9 +63,10 @@ To try running the player on its own host (described below), add
 
 | Setting | Default | |
 | --- | --- | --- |
-| `SHIP_MIN_HOURS` | 1 | The smallest amount of new time that a ship can have |
-| `HEARTS_PER_HOUR` | 10 | How many hearts each approved hour earns |
-| `MAX_BONUS_HEARTS` | 100 | The most bonus hearts that a reviewer can add to one ship |
+| `SHIP_MIN_HOURS` | 1 | The smallest amount of new coding time that a ship can have |
+| `COINS_PER_HOUR` | 10 | How many coins each approved hour earns (the old name, `HEARTS_PER_HOUR`, still works) |
+| `MAX_BONUS_COINS` | 100 | The most bonus coins that a reviewer can add to one ship (the old name, `MAX_BONUS_HEARTS`, still works) |
+| `GALLERY_OPENS_AT` | 2 | How many approved ships it takes to open the gallery |
 | `REVIEW_CLAIM_MINUTES` | 20 | How many minutes a ship stays reserved for a reviewer after they open it |
 | `HOURS_SINCE` | none | If set, only time from this day on counts (Hackatime's `start`) |
 | `REQUIRE_YSWS_ELIGIBLE` | on | People must be verified with Hack Club and eligible for YSWS to ship and order |
@@ -79,8 +83,8 @@ To try running the player on its own host (described below), add
   file so that reviewers play exactly the version that was shipped. To ship,
   the game must be public and have a thumbnail and a description. The owner
   must have Hackatime connected, and the game must have at least one linked
-  Hackatime project and at least `SHIP_MIN_HOURS` of new time. No other ship
-  of the game can be waiting for review.
+  Hackatime project and at least `SHIP_MIN_HOURS` of new coding time. No
+  other ship of the game can be waiting for review.
 - **The code** must be in a public repository on GitHub, GitLab, Codeberg or
   Bitbucket, with a README and a history of commits; the YSWS database
   needs one. The owner adds the link in the game's settings. For GitHub, the
@@ -93,10 +97,12 @@ To try running the player on its own host (described below), add
   Hackatime for the total of the projects together (`data.total_seconds` of
   `/api/v1/users/my/stats`), and never adds projects up itself, since time
   tracked in two projects at once would count twice.
-- **The caps:** time that Hackatime files as AI coding counts at most a
-  third, and art and sound time (Hackatime's "designing", which the editor
-  sends for its sprite, sound and music tools) is at most 30% of the
-  approved hours. Reviewers start from the hours with the caps applied.
+- **Only coding counts:** time that Hackatime files as "designing" (the
+  editor sends it for its art, sound, music and scene tools) doesn't count
+  at all, and time that it files as AI coding counts at most a third.
+  Reviewers start from the hours with these caps applied. Ships that were
+  approved when art counted for up to 30% keep that rule in their YSWS
+  record.
 - **What can't be shipped:** work for school, work that Hack Club paid for, a
   project made at a hackathon that Hack Club didn't run (only the time after
   it ended counts), code built with blocks such as Scratch, and work already
@@ -122,18 +128,36 @@ To try running the player on its own host (described below), add
   answers. When Hackatime bans an account, its waiting ships leave the queue
   with a note for the maker and a flag for admins, and it can't ship or
   order; the account page and the shop say so.
-- **Hearts** are kept in a ledger. Every change is a row (`ship`, `bonus`,
+- **Coins** are kept in a ledger. Every change is a row (`ship`, `bonus`,
   `order`, `refund` or `adjust`), and a person's balance is the sum of their
-  rows.
-- **The shop:** when someone orders an item, the site takes the hearts at
+  rows. (Coins were called hearts at first; the heart is still Cupid's logo.)
+- **The shop:** when someone orders an item, the site takes the coins at
   once and fetches their shipping address from Hack Club. An admin then sends
   the order (with an optional tracking note) or rejects it. Rejecting an
-  order refunds the hearts and puts the item back in stock. Items have a SKU,
+  order refunds the coins and puts the item back in stock. Items have a SKU,
   and admins can download the pending orders as a CSV file for Theseus,
   Hack Club's fulfillment (the export goes in the log). Programs spend about
   $5 on prizes for each approved hour, so the item form suggests about
-  `HEARTS_PER_HOUR` / 5 hearts for each dollar that an item costs, with
+  `COINS_PER_HOUR` / 5 coins for each dollar that an item costs, with
   shipping.
+- **Likes:** people who are signed in can like a game once, but not their
+  own. The gallery can sort by likes. Likes and plays never earn coins.
+- **Comments:** people who are signed in can comment under a game (1 to
+  1000 characters of plain text, `COMMENT_LIMIT_PER_HOUR` an hour). The
+  author, the game's owner and admins can delete a comment. Anyone who is
+  signed in can report one; once `REPORT_THRESHOLD` people report it, it's
+  hidden until an admin shows it again or deletes it, in **Admin ›
+  Reports**. Accounts that Hackatime banned can't comment.
+- **Avatars:** on the account page, people can upload a picture. The page
+  cuts it to a square and makes a 128×128 PNG in the browser. The site takes
+  only a real PNG of at most 256×256 pixels and 100 KB, and keeps it with
+  the other files. Admins can remove anyone's avatar. Without one, pages
+  show the first letter of the name. Avatars are only for the site's pages:
+  the player's host doesn't serve them, and other sites can't load them.
+- **The gallery opens later:** until `GALLERY_OPENS_AT` ships are approved,
+  the list of games and everyone's devlogs are empty (admins see them), and
+  the pages say when the gallery opens. Games and profiles work by their
+  links all along.
 - **NPS:** the ship form asks how likely people are to recommend Cupid to a
   friend (0 to 10, optional). The admin page shows the NPS (the share of 9s
   and 10s minus the share of 0 to 6) and the number of answers.
@@ -162,7 +186,7 @@ makes one and keeps it in the database.
 ### Uploaded files (Cloudflare R2)
 
 Games (`.love` files), thumbnails, the copy of the game that each ship keeps,
-and the pictures of devlogs and the shop go to an R2 bucket when
+the pictures of devlogs and the shop, and avatars go to an R2 bucket when
 `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET`
 are set. Make an API token with "Object Read & Write" on the bucket in the
 Cloudflare dashboard (**R2 › Manage API tokens**). The bucket stays private.
@@ -180,7 +204,7 @@ ones still work. To move the old ones, run
 `node scripts/move-files-to-r2.mjs` once, with the same settings as the
 site.
 
-When a game, devlog, shop item or account is deleted, or a file is
+When a game, devlog, shop item, avatar or account is deleted, or a file is
 replaced, its R2 objects are deleted too. If R2 can't be reached, the site
 logs it and tries again later (`file_deletions`).
 
@@ -303,7 +327,8 @@ node scripts/admin.mjs role <username> reviewer      # with ADMIN_TOKEN set
 ```
 
 `scripts/admin.mjs` lets you use the admin API from the server's shell
-(stats, roles, hearts, bans, reports, orders, the sync and the log).
+(stats, roles, coins, avatars, bans, reports, comments, orders, the sync
+and the log).
 
 ### The player's own host
 
@@ -332,15 +357,16 @@ platform/
   src/hackclub.js     Sign in with Hack Club, picking a username, identity details
   src/hackatime.js    Connect Hackatime, the editor's API key, game hours
   src/account.js      the account, sessions, the editor's sign-in, profiles
-  src/games.js        publishing, playing, listing, reporting, settings, the source page
+  src/games.js        publishing, playing, listing (and when the gallery opens), likes, reporting, settings, the source page
+  src/comments.js     comments, and their reports
   src/devlogs.js      devlogs and their screenshots
   src/ships.js        shipping and review
-  src/ledger.js       hearts
+  src/ledger.js       coins
   src/shop.js         the shop and orders
   src/airtable.js     the YSWS database sync
   src/admin.js        staff endpoints
   src/seal.js         encryption at rest (tokens, addresses)
-  src/validate.js     text, names, links, images, the word filter
+  src/validate.js     text, names, links, images, avatars, the word filter
   src/zip.js          .love checks, and reading files for the source page
   src/storage.js      files: in R2 or PostgreSQL, a row each in `files`
   src/r2.js           Cloudflare R2 (S3), with Signature Version 4
@@ -364,25 +390,27 @@ platform/
 - **Files:** each has a row in `files`, and its bytes are in R2 or in
   `file_blobs`, under keys such as `games/<id>/source-<sha>.love`,
   `games/<id>/thumbnail-<sha>.png`, `ships/<ship>.love`,
-  `devlogs/<id>.<ext>` and `shop/<id>-<sha>.<ext>`. The start of the
-  SHA-256 in a key means that a new upload never overwrites the bytes of the
-  file before it. A file belongs to its game, ship, devlog or shop item, and
-  goes when that does. Downloads send the SHA-256 as the `ETag`, and answer
+  `devlogs/<id>.<ext>`, `shop/<id>-<sha>.<ext>` and
+  `avatars/<user>-<sha>.png`. The start of the SHA-256 in a key means that a
+  new upload never overwrites the bytes of the file before it. A file
+  belongs to its game, ship, devlog, shop item or account, and goes when
+  that does. Downloads send the SHA-256 as the `ETag`, and answer
   `304 Not Modified` from the row, without reading the bytes.
 - **Requests at the same moment** are safe on any number of copies of the
   site. An order locks the person's row and then the item's row, so two
-  orders can't both spend the same hearts or take the last item. A ship
+  orders can't both spend the same coins or take the last item. A ship
   that waits for review is unique per game (an index), so two ships at once
   give one ship and one error. A review decision is made by an `UPDATE` that
   only matches while the ship is waiting and free (not claimed by someone
   else), so two reviewers can't both decide it. Rate limits count with one
   upsert. The YSWS sync takes each job with `FOR UPDATE SKIP LOCKED` and a
-  lease, so two copies never send the same ship.
+  lease, so two copies never send the same ship. A like is a row with one
+  key per person and game, and a trigger keeps each game's count.
 - **Security:** a session is an `HttpOnly`, `SameSite=Lax` cookie. Requests
   that use the cookie to change something must come from the site itself
   (the server checks `Origin`). Editor tokens are bearer tokens. They can
   publish games and read the account's YSWS status, but they can never ship,
-  spend hearts or change the account. Staff endpoints never send CORS
+  spend coins, like, comment or change the account. Staff endpoints never send CORS
   headers. Everything that staff do goes in the log, including each time
   someone opens the address on an order.
 
@@ -424,7 +452,7 @@ with `rsync -a`.
 
 ```bash
 (cd platform && npm install)                        # once
-node tools/platform-tests/test.mjs                  # 120 checks, with stand-ins (port 8788)
+node tools/platform-tests/test.mjs                  # 148 checks, with stand-ins (port 8788)
 node tools/platform-tests/play-e2e.mjs [dist]       # a game really running on its page, in headless Chromium
 ```
 
@@ -436,19 +464,22 @@ username, refreshing tokens, CSRF, signing in from the editor and CORS,
 publishing and the checks on `.love` files, game settings, the gallery, the
 source page, devlogs, Hackatime, every rule for ships, review (claims,
 justifications, bonuses, reviewing your own ship, rejecting, and shipping
-again), hearts, the fields of the YSWS record and how it's updated and
+again), coins, the fields of the YSWS record and how it's updated and
 retried, the shop (stock, limits, eligibility, addresses and refunds),
-reports, bans, roles, sessions, deleting accounts, and rate limits. It also
+reports, bans, roles, sessions, deleting accounts, rate limits, likes,
+comments (who can post, delete and report them), avatars (the PNG checks,
+how they're served, removing them), the gallery's opening, and the
+migration from hearts to coins on a database that has rows. It also
 sends requests at the same moment (two orders that together cost more than
 someone has, two people buying the last item, two ships of one game, two
 reviewers claiming or approving one ship, a burst of uploads against the
 rate limit, and two sync workers), and checks files in both stores: once in
 PostgreSQL, and once in R2, through a stand-in (`r2-standin.mjs`) that checks
 the signature of every request. The files must come back byte for byte, with
-`ETag`s and `304`s, and must go when their game, devlog, shop item or account
-does. It checks Hack Club's YSWS rules too: the footer's links and the
+`ETag`s and `304`s, and must go when their game, devlog, shop item, avatar or
+account does. It checks Hack Club's YSWS rules too: the footer's links and the
 sponsor's name, hours from Hackatime's stats (with projects that overlap),
-the split by category and the caps, the record's evidence, red and yellow
+the split by category and the caps (only coding counts), the record's evidence, red and yellow
 trust levels, repositories (through a GitHub stand-in), the shop's SKUs and
 CSV export, and the NPS. `play-e2e.mjs` publishes a game and checks that it runs in the player on the
 game's page, both sandboxed and on the player's own host.
@@ -463,10 +494,10 @@ or admin's session, or `ADMIN_TOKEN`.
 
 | Endpoint | Who | What |
 | --- | --- | --- |
-| `GET /api/config` | anyone | The editor's URL and origins, the player's origin, limits, the YSWS rules, and which features are turned on |
-| `GET /api/games?sort=new\|popular\|shipped&q=&user=&limit=&cursor=` | anyone | Public games |
+| `GET /api/config` | anyone | The editor's URL and origins, the player's origin, limits, the YSWS rules (`ysws: {shipMinHours, coinsPerHour, maxBonusCoins, …}`), `gallery: {open, ships, opensAt}`, and which features are turned on |
+| `GET /api/games?sort=new\|popular\|liked\|shipped&q=&user=&limit=&cursor=` | anyone | Public games, each with `likes` (and `liked` when you're signed in), plus `gallery`. Empty while the gallery is closed, except with `user=` and for admins |
 | `POST /api/games` | session or editor | Publish: multipart `meta` (`{title, description, engineVersion, remixOf, hackatimeProject}`), `game` (the .love), `thumbnail` (PNG) |
-| `GET /api/games/<id>` | anyone | A game, plus `hackatimeProjects`, `trackedSeconds` and `shippedSeconds` for its owner |
+| `GET /api/games/<id>` | anyone | A game with `likes`, `comments` (how many), `liked` when you're signed in, and `owner.avatar`; plus `hackatimeProjects`, `trackedSeconds` and `shippedSeconds` for its owner |
 | `PUT /api/games/<id>` | owner | Publish an update (same form; if there's no thumbnail, the old one is kept) |
 | `PATCH /api/games/<id>` | owner | `{hackatimeProjects: [names], githubUrl}` |
 | `DELETE /api/games/<id>` | owner | Delete the game (not allowed once it has approved ships) |
@@ -474,21 +505,28 @@ or admin's session, or `ADMIN_TOKEN`.
 | `GET /api/games/<id>/thumbnail.png` | anyone | Its thumbnail |
 | `GET /api/games/<id>/source`, `/source/file?path=` | anyone | Its files, and one text file |
 | `POST /api/games/<id>/play`, `/report` | anyone | Count a play; report `{reason, note}` |
+| `POST /api/games/<id>/like` | session | `{liked: true\|false}` (no body flips it); answers `{id, liked, likes}`. Not your own game |
+| `GET /api/games/<id>/comments?cursor=&limit=` | anyone | `{comments: [{id, gameId, body, createdAt, author: {username, displayName, avatar}, yours, canDelete}], next}`, newest first |
+| `POST /api/games/<id>/comments` | session | `{body}`; answers `{comment}` |
+| `DELETE /api/comments/<id>` | author, the game's owner, or admin | |
+| `POST /api/comments/<id>/report` | session | `{reason, note}`; answers `{ok, hidden, alreadyReported?}` |
 | `GET, POST /api/games/<id>/devlogs` | anyone; owner | Devlogs; post one (`body`, optional `image`) |
-| `GET /api/devlogs?cursor=` | anyone | Everyone's devlogs |
+| `GET /api/devlogs?cursor=` | anyone | Everyone's devlogs, plus `gallery`. Empty while the gallery is closed, except for admins |
 | `DELETE /api/devlogs/<id>` | author or staff | |
 | `GET /api/games/<id>/ships` | anyone (approved) or owner (all) | Ships |
 | `POST /api/games/<id>/ships` | owner (session) | Ship: `{note, survey: {heard, doingWell, improve}}` |
 | `GET /api/games/<id>/ships/<ship>/<name>.love` | anyone | The game as it was shipped |
-| `GET /api/users/<username>` | anyone | A profile |
-| `GET /api/shop` | anyone | Items, plus your hearts and what you ordered if you're signed in |
+| `GET /api/users/<username>` | anyone | A profile: `{user: {username, displayName, avatar, createdAt, games, devlogs, ships, hours, likes, role}}` |
+| `GET /api/users/<username>/avatar.png` | anyone | The avatar (a PNG, with an `ETag`, cached for an hour) |
+| `GET /api/shop` | anyone | Items, plus your coins and what you ordered if you're signed in |
 | `POST /api/shop/items/<id>/order` | session | Order |
 | `GET/POST /api/auth/signup` | after Hack Club | Whether a sign-in is waiting for a username; `{username, displayName}` |
 | `POST /api/auth/signout` | session | |
 | `POST /api/auth/editor/code`, `/token`; `DELETE /token` | session; editor origin; editor | Signing in from the editor (the same as in Smitten; the popup posts `{type: 'cupid-sign-in', state, code}`) |
-| `GET /api/account` | session or editor | `{user: {username, displayName, hackclub, hackatime, verified, verification, yswsEligible, role, hearts, createdAt}, via, eligible}` |
+| `GET /api/account` | session or editor | `{user: {username, displayName, avatar, hackclub, hackatime, verified, verification, yswsEligible, hackatimeBanned, role, coins, createdAt}, via, eligible}` |
 | `PATCH, DELETE /api/account` | session | Change the display name; delete the account (`{confirm: username}`) |
-| `GET /api/account/ysws` | session or editor | `{hearts, verification, eligible, hackatime, ships, minHours, heartsPerHour, siteUrl}` for the editor |
+| `PUT, DELETE /api/account/avatar` | session | Upload an avatar (the PNG as the body); remove it. Both answer `{avatar}` |
+| `GET /api/account/ysws` | session or editor | `{coins, verification, eligible, hackatime, ships, minHours, coinsPerHour, siteUrl}` for the editor |
 | `GET /api/account/games`, `/ships`, `/ledger` | session or editor | |
 | `GET /api/account/orders`, `/sessions`; `DELETE /sessions/<id>`; `POST /sessions/revoke-others` | session | |
 | `POST /api/account/claim` | session or editor | Smitten's editor uses this to claim old games; here it always returns nothing |
@@ -496,9 +534,10 @@ or admin's session, or `ADMIN_TOKEN`.
 | `GET /api/account/hackatime-key`, `/hackatime-projects`; `DELETE /hackatime` | session or editor | |
 | `GET /api/review/queue`; `GET /api/review/ships/<id>` | staff | |
 | `POST /api/review/ships/<id>/claim`, `/release`, `/approve` (`{hours, justification, bonus, feedback}`), `/reject` (`{feedback}`) | staff | |
-| `GET /api/admin/stats`, `/users?q=&role=`, `/users/<name>`, `/reports`, `/log`, `/sync`, `/addresses`, `/request` | admin | |
-| `POST /api/admin/users/<name>/role`, `/ban`, `/unban`, `/hearts`; `DELETE /api/admin/users/<name>` | admin | |
+| `GET /api/admin/stats`, `/users?q=&role=`, `/users/<name>`, `/reports` (`{games, comments}`), `/log`, `/sync`, `/addresses`, `/request` | admin | |
+| `POST /api/admin/users/<name>/role`, `/ban`, `/unban`, `/coins`; `DELETE /api/admin/users/<name>`, `/users/<name>/avatar` | admin | |
 | `POST /api/admin/games/<id>/hide`, `/restore`; `DELETE /api/admin/games/<id>` | admin | |
+| `POST /api/admin/comments/<id>/restore` | admin | Show a hidden comment again and close its reports |
 | `GET /api/admin/shop`; `POST /api/admin/shop/items`; `PATCH, DELETE /api/admin/shop/items/<id>`; `PUT …/image` | admin | |
 | `GET /api/admin/orders?status=`, `/orders/<id>`; `POST /orders/<id>/fulfil`, `/reject` | admin | |
 | `POST /api/admin/sync/<id>/retry`; `POST /api/admin/addresses/ban`, `/unban` | admin | |
@@ -509,7 +548,7 @@ or admin's session, or `ADMIN_TOKEN`.
   see the time for each project and the trust level that Hackatime gives the
   maker, but the site doesn't audit individual heartbeats.
 - **One reviewer per ship.** There's no way to get a second opinion or to
-  escalate a ship, but admins can correct someone's hearts if they give a
+  escalate a ship, but admins can correct someone's coins if they give a
   reason.
 - **There's no email.** Smitten used email for password resets, but Hack Club
   has people's email addresses, and there are no passwords here. People find

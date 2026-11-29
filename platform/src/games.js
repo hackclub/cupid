@@ -1,10 +1,11 @@
 // The public API for games: publishing (from the editor), updating,
-// deleting, listing, playing, remixing, reporting, a game's settings
-// (linked Hackatime projects, repository link) and its public source.
+// deleting, listing (and the gallery's opening), playing, remixing, likes,
+// reporting, a game's settings (linked Hackatime projects, repository link)
+// and its public source.
 
-import { HttpError, json, readJson, withPublicCors } from './http.js';
+import { HttpError, json, readJson, readOptionalJson, withPublicCors } from './http.js';
 import { db, newId, rateLimit, ID_PATTERN } from './db.js';
-import { actorKey, currentUser, hasRole, ipHash, isAdminToken, lockUser, requireUser } from './auth.js';
+import { actorKey, avatarUrl, currentUser, hasRole, ipHash, isAdminToken, lockUser, requireUser } from './auth.js';
 import { readFile, save, serveFile, storeWith, sweepSoon } from './storage.js';
 import { MAX_TEXT_BYTES, inspectZip, readEntry } from './zip.js';
 import { checkAddress, noteAddress } from './bans.js';
@@ -37,7 +38,7 @@ export const uploadLimit = (config) => config.maxGameBytes + config.maxThumbnail
 // Rows and what the API shows of them
 
 export const SELECT_GAME = `SELECT g.*, u.username AS owner_username, u.display_name AS owner_name, u.status AS owner_status,
-    u.hackatime_id IS NOT NULL AS owner_hackatime
+    u.hackatime_id IS NOT NULL AS owner_hackatime, u.avatar AS owner_avatar
   FROM games g LEFT JOIN users u ON u.id = g.owner_id`;
 
 export async function getRow(id) {
@@ -57,10 +58,15 @@ export function publicGame(row, origin) {
     id: row.id,
     title: row.title,
     description: row.description,
-    owner: active ? { username: row.owner_username, displayName: row.owner_name } : null,
+    owner: active ? {
+      username: row.owner_username,
+      displayName: row.owner_name,
+      avatar: avatarUrl({ username: row.owner_username, avatar: row.owner_avatar }, origin),
+    } : null,
     engineVersion: row.engine_version,
     version: row.version,
     plays: row.plays,
+    likes: row.likes ?? 0,
     size: row.game_size,
     remixOf: row.remix_of || null,
     githubUrl: row.github_url || null,
@@ -72,6 +78,8 @@ export function publicGame(row, origin) {
     sourceUrl: `${origin}/play/${row.id}/source`,
     approvedHours: Math.round((row.approved_seconds / 3600) * 10) / 10,
   };
+  // Whether the person asking likes it (lists and pages for someone signed in).
+  if (typeof row.liked === 'boolean') game.liked = row.liked;
   // How long Hackatime tracked for it, when its owner has Hackatime connected.
   const hours = active ? gameHours(row) : null;
   if (hours) game.hackatime = hours;
@@ -85,6 +93,21 @@ export const isOwner = (ctx, row) => {
 
 /** Staff (signed in on the site) and the admin token see hidden games. */
 export const isStaff = (ctx) => isAdminToken(ctx) || hasRole(currentUser(ctx), 'reviewer');
+
+/** Admins (signed in on the site) and the admin token. */
+export const isAdmin = (ctx) => isAdminToken(ctx) || hasRole(currentUser(ctx), 'admin');
+
+// ---------------------------------------------------------------------------
+// The gallery opens once GALLERY_OPENS_AT ships are approved. Until then the
+// public list of games and the devlogs feed are empty (admins see them),
+// and games and profiles work by direct link.
+
+/** {open, ships, opensAt}: ships is how many ships are approved. */
+export async function galleryState(config) {
+  const opensAt = config.galleryOpensAt;
+  const ships = (await db.get("SELECT COUNT(*) AS n FROM ships WHERE status = 'approved'")).n;
+  return { open: ships >= opensAt, ships, opensAt };
+}
 
 /** The row, if the game exists and this request may see it (hidden games: only the owner and staff). */
 export async function visibleRow(ctx, id) {
@@ -193,7 +216,7 @@ async function withProject(ownerId, gameId, list, name) {
 // ---------------------------------------------------------------------------
 // Handlers
 
-export function getConfig(ctx) {
+export async function getConfig(ctx) {
   const { config } = ctx;
   return json({
     name: config.programName,
@@ -204,14 +227,15 @@ export function getConfig(ctx) {
     limits: limits(config),
     ysws: {
       shipMinHours: config.ysws.shipMinHours,
-      heartsPerHour: config.ysws.heartsPerHour,
-      maxBonusHearts: config.ysws.maxBonusHearts,
+      coinsPerHour: config.ysws.coinsPerHour,
+      maxBonusCoins: config.ysws.maxBonusCoins,
       requireEligible: config.ysws.requireEligible,
       hoursSince: config.ysws.hoursSince,
     },
     accounts: { hackclub: Boolean(config.hackclub), hackatime: Boolean(config.hackatime), usernameRules: USERNAME_RULES },
     sponsor: config.sponsor,
     airtable: Boolean(config.airtable),
+    gallery: await galleryState(config),
   });
 }
 
@@ -337,17 +361,32 @@ export async function removeGame(id, { keepShipped = false } = {}) {
   sweepSoon();
 }
 
+/** The select for lists and pages: with `liked` (bind $n) when someone is signed in. */
+function selectGameFor(user, n) {
+  return user ? SELECT_GAME.replace('FROM games g', `, EXISTS (SELECT 1 FROM likes l WHERE l.game_id = g.id AND l.user_id = $${n}) AS liked
+  FROM games g`) : SELECT_GAME;
+}
+
+/**
+ * GET /api/games?sort=new|popular|liked|shipped&q=&user=&limit=&cursor=.
+ * While the gallery is closed, the list is empty (with `gallery` saying
+ * so), except for admins and for one person's games (profiles).
+ */
 export async function listGames(ctx) {
   const { url } = ctx;
   const sortParam = url.searchParams.get('sort');
-  const sort = ['popular', 'shipped'].includes(sortParam) ? sortParam : 'new';
+  const sort = ['popular', 'liked', 'shipped'].includes(sortParam) ? sortParam : 'new';
   const q = (url.searchParams.get('q') || '').replace(/\s+/g, ' ').trim().slice(0, 100);
   const username = (url.searchParams.get('user') || '').trim().slice(0, 40);
   const limit = Math.min(48, Math.max(1, Number.parseInt(url.searchParams.get('limit'), 10) || 24));
   const offset = Math.min(10000, Math.max(0, Number.parseInt(url.searchParams.get('cursor'), 10) || 0));
 
+  const gallery = await galleryState(ctx.config);
+  if (!gallery.open && !username && !isAdmin(ctx)) return json({ sort, q, games: [], next: null, gallery });
+
   const where = ["g.status = 'public'", "u.status = 'active'"];
-  const binds = [];
+  const user = currentUser(ctx);
+  const binds = user ? [user.id] : [];
   if (q) {
     // Case-insensitive, as people type it.
     binds.push(`%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
@@ -359,8 +398,9 @@ export async function listGames(ctx) {
   }
   if (sort === 'shipped') where.push('g.approved_seconds > 0');
   const order = sort === 'popular' ? 'g.plays DESC, g.created_at DESC'
-    : sort === 'shipped' ? 'g.updated_at DESC' : 'g.created_at DESC';
-  const results = await db.all(`${SELECT_GAME} WHERE ${where.join(' AND ')} ORDER BY ${order}, g.id LIMIT $${binds.length + 1} OFFSET $${binds.length + 2}`,
+    : sort === 'liked' ? 'g.likes DESC, g.created_at DESC'
+      : sort === 'shipped' ? 'g.updated_at DESC' : 'g.created_at DESC';
+  const results = await db.all(`${selectGameFor(user, 1)} WHERE ${where.join(' AND ')} ORDER BY ${order}, g.id LIMIT $${binds.length + 1} OFFSET $${binds.length + 2}`,
     ...binds, limit + 1, offset);
   const more = results.length > limit;
   return json({
@@ -368,11 +408,14 @@ export async function listGames(ctx) {
     q,
     games: results.slice(0, limit).map((r) => publicGame(r, ctx.origin)),
     next: more ? String(offset + limit) : null,
+    gallery,
   });
 }
 
 export async function getGame(ctx, id) {
   const row = await visibleRow(ctx, id);
+  const user = currentUser(ctx);
+  if (user) row.liked = Boolean(await db.get('SELECT 1 FROM likes WHERE game_id = $1 AND user_id = $2', id, user.id));
   const game = publicGame(row, ctx.origin);
   // In the background: this answer has the cached hours.
   if (row.owner_hackatime) refreshGameHours(ctx.config, id);
@@ -385,10 +428,12 @@ export async function getGame(ctx, id) {
   const counts = await db.get(`SELECT
       (SELECT COUNT(*) FROM games WHERE remix_of = $1 AND status = 'public') AS remixes,
       (SELECT COUNT(*) FROM devlogs WHERE game_id = $1) AS devlogs,
-      (SELECT COUNT(*) FROM ships WHERE game_id = $1 AND status = 'approved') AS ships`, id);
+      (SELECT COUNT(*) FROM ships WHERE game_id = $1 AND status = 'approved') AS ships,
+      (SELECT COUNT(*) FROM comments c JOIN users u ON u.id = c.user_id WHERE c.game_id = $1 AND c.status = 'public' AND u.status = 'active') AS comments`, id);
   game.remixes = counts.remixes;
   game.devlogs = counts.devlogs;
   game.ships = counts.ships;
+  game.comments = counts.comments;
   if (row.status !== 'public') game.status = row.status;
   if (isOwner(ctx, row)) {
     game.yours = true;
@@ -449,6 +494,34 @@ export async function countPlay(ctx, id) {
     if (Math.random() < 0.02) await db.run('DELETE FROM plays WHERE day < $1', day - 1);
   }
   return json({ id, plays, counted });
+}
+
+/**
+ * POST /api/games/<id>/like {liked}: likes the game (true) or takes the
+ * like back (false); with no body, it flips. One like per account and
+ * game, and nobody likes their own. Likes never earn coins.
+ * Answers {id, liked, likes}.
+ */
+export async function likeGame(ctx, id) {
+  const user = requireUser(ctx);
+  const body = await readOptionalJson(ctx.request);
+  if ('liked' in body && typeof body.liked !== 'boolean') throw new HttpError(422, 'liked must be true or false.', { field: 'liked' });
+  const row = await getRow(id);
+  if (!row || row.status !== 'public') throw new HttpError(404, "This game doesn't exist, or it was deleted.");
+  if (row.owner_id === user.id) throw new HttpError(403, 'You can’t like your own game.', { code: 'own-game' });
+  await checkAddress(ctx, 'like games');
+  await rateLimit(`like:u:${user.id}`, ctx.config.likeLimit, 'liked games');
+  const liked = typeof body.liked === 'boolean' ? body.liked
+    : !await db.get('SELECT 1 FROM likes WHERE game_id = $1 AND user_id = $2', id, user.id);
+  try {
+    if (liked) await db.run('INSERT INTO likes (game_id, user_id, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', id, user.id, Date.now());
+    else await db.run('DELETE FROM likes WHERE game_id = $1 AND user_id = $2', id, user.id);
+  } catch (e) {
+    if (e.code === '23503') throw new HttpError(404, "This game doesn't exist, or it was deleted.");
+    throw e;
+  }
+  const fresh = await db.get('SELECT likes FROM games WHERE id = $1', id);
+  return json({ id, liked, likes: fresh?.likes ?? 0 });
 }
 
 /**

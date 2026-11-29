@@ -1,6 +1,6 @@
-// Everyone's devlogs, newest first.
+// Everyone's devlogs, newest first, once the gallery is open.
 
-import { $, h, api, timeAgo, hoursText, chip, lightbox, avatar } from './site.js';
+import { $, h, api, timeAgo, hoursText, chip, lightbox, avatar, galleryText } from './site.js';
 
 const feed = $('#feed');
 const more = $('#more');
@@ -30,7 +30,11 @@ async function load() {
     feed.append(...data.devlogs.map(item));
     cursor = data.next;
     more.hidden = !cursor;
-    if (!feed.children.length) feed.append(h('div', { class: 'empty' }, h('h3', {}, 'No devlogs yet.'), h('p', { class: 'muted' }, 'Post one from your game’s page.')));
+    if (!feed.children.length && data.gallery && !data.gallery.open) {
+      feed.append(h('div', { class: 'empty' }, h('h3', {}, galleryText(data.gallery)), h('p', { class: 'muted' }, 'Then everyone’s devlogs show here. You can still post devlogs on your game’s page.')));
+    } else if (!feed.children.length) {
+      feed.append(h('div', { class: 'empty' }, h('h3', {}, 'No devlogs yet.'), h('p', { class: 'muted' }, 'Post one from your game’s page.')));
+    }
   } catch (e) {
     feed.append(h('div', { class: 'notice bad' }, e.message));
   }
