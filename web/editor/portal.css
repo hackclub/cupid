@@ -129,7 +129,6 @@
 :root:root:not([data-contrast="high"]) .btn.ghost:hover:not(:disabled) { background: var(--surface-3); color: var(--fg); filter: none; }
 :root:root:not([data-contrast="high"]) .run-controls .run-btn { font: bold 13px/1 var(--font-display); letter-spacing: 0; text-transform: none; padding: 0 16px 0 12px; border-radius: 5px; }
 :root:root:not([data-contrast="high"]) .run-btn.running { --g1: #8a7cb8; --g2: #5b4a8f; --g3: #47387a; --g4: #382b66; --gline: #170c30; --gfg: #ffffff; }
-:root:root:not([data-contrast="high"]) .run-btn.running::after { border-radius: 50%; background: #7fe05a; box-shadow: 0 0 6px #7fe05a; }
 
 :root:root:not([data-contrast="high"]) .icon-btn { border-radius: 4px; color: var(--fg-muted); }
 :root:root:not([data-contrast="high"]) .icon-btn:hover:not(:disabled) { background: var(--surface-3); color: var(--fg); }

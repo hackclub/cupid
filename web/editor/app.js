@@ -990,8 +990,6 @@ function onRunnerState(s) {
   $('#game-empty-text').replaceChildren(...(s === 'stopped'
     ? ['Game stopped. Press ', h('kbd', {}, 'F5'), ' to run it again']
     : ['Press ', h('kbd', {}, 'F5'), ' to run your game']));
-  const dot = $('#game-status');
-  dot.className = `status-dot ${(state.lastError && active) || s === 'crashed' ? 'error' : s}`;
   $('#game-state-label').textContent = {
     loading: 'Starting…', running: state.lastError ? 'Error' : 'Running', paused: 'Paused', stopped: 'Stopped', crashed: 'Engine failed',
   }[s] || '';

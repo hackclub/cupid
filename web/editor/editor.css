@@ -387,14 +387,6 @@ kbd {
 }
 .run-btn svg { fill: currentColor; }
 .run-btn.running { --btn-bg: var(--fg); --btn-fg: var(--bg); }
-.run-btn.running::after {
-  content: "";
-  width: 7px;
-  height: 7px;
-  margin-left: 2px;
-  background: var(--green);
-  animation: pulse 1.1s ease-in-out infinite;
-}
 
 /* The account area at the right of the top bar (account.js / publish). */
 .account-area { display: flex; align-items: center; gap: 4px; }
@@ -837,8 +829,6 @@ kbd {
 /* Hackatime: today's total, green when tracking. */
 .status-item.hackatime { color: var(--fg-muted); }
 .status-item.hackatime.on { background: var(--tint-green); color: var(--tint-green-fg); }
-.status-item.hackatime.on .icon { animation: tick 2s steps(1) infinite; }
-@keyframes tick { 50% { opacity: .4; } }
 
 /* ----------------------------------------------------------------------- */
 /* Game */
@@ -866,12 +856,6 @@ kbd {
   pointer-events: none;
 }
 
-.status-dot { width: 8px; height: 8px; border-radius: 0; background: var(--fg-subtle); flex: none; transition: background-color var(--t-med); }
-.status-dot.loading { background: var(--yellow); animation: pulse 1s ease-in-out infinite; }
-.status-dot.running { background: var(--green); }
-.status-dot.paused { background: var(--yellow); }
-.status-dot.error { background: var(--red); animation: c-pop var(--t-slow) var(--ease-out); }
-@keyframes pulse { 50% { opacity: .3; } }
 
 /* ----------------------------------------------------------------------- */
 /* Console */
