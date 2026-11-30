@@ -1,6 +1,7 @@
-// Serves the editor (the dist/ folder that build.py makes) in production,
-// with no dependencies. The editor runs on its own host name, apart from the
-// site, so that it never sees the site's cookies.
+// Serves the editor (the dist/ folder that build.py makes) on a host name of
+// its own, with no dependencies. The site also serves the editor itself, at
+// /editor/ (server.js), where games run in the site's sandboxed player; this
+// server is for a copy apart from the site.
 //
 //   EDITOR_DIR   the build to serve (default: ../dist next to platform/)
 //   SITE_URL     the address of the YSWS site; written into config.js, so

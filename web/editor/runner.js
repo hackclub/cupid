@@ -5,7 +5,14 @@
 // ahead of time and kept hidden (the "spare"); a run shows it and sends it
 // the game. Messages from stale iframes are ignored.
 
-const PLAYER_URL = 'player.html?embed=1';
+// Where games run. A copy of the editor on its own host name uses the
+// player next to it. When the site serves the editor (at /editor/),
+// config.js names the site's player instead (playerUrl) and the sandbox that
+// it runs in (playerSandbox), so that game code never shares an origin with
+// the site and its cookies.
+const CONFIG = globalThis.CUPID_CONFIG || {};
+const SANDBOX = CONFIG.playerUrl ? (CONFIG.playerSandbox ?? 'allow-scripts allow-pointer-lock allow-downloads') : null;
+const PLAYER_URL = `${CONFIG.playerUrl || 'player.html'}?embed=1`;
 
 function playerUrl(query = {}) {
   const extra = new URLSearchParams(query).toString();
@@ -37,6 +44,7 @@ export class Runner {
     frame.className = 'game-frame';
     frame.title = 'Game';
     frame.setAttribute('allow', 'autoplay; fullscreen; gamepad; clipboard-read; clipboard-write');
+    if (SANDBOX) frame.setAttribute('sandbox', SANDBOX);
     frame.src = src;
     frame.addEventListener('load', () => this.hookKeys(frame));
     return frame;
@@ -129,6 +137,13 @@ export class Runner {
     }
     if (!this.frame || e.source !== this.frame.contentWindow) return;
     switch (msg.type) {
+      case 'shortcut':
+        // The player passes the editor's shortcuts on (see hookKeys).
+        this.handlers.onShortcut?.({
+          key: String(msg.key || ''), code: String(msg.code || ''), ctrlKey: !!msg.ctrlKey, metaKey: !!msg.metaKey,
+          shiftKey: !!msg.shiftKey, altKey: !!msg.altKey, preventDefault() {}, stopImmediatePropagation() {},
+        });
+        break;
       case 'ready':
         this.send();
         break;
@@ -221,8 +236,10 @@ export class Runner {
   }
 
   /**
-   * The player is same-origin, so we can listen for the editor's shortcuts
+   * When the player is same-origin, we can listen for the editor's shortcuts
    * inside it. Without this, F5 in the game would reload the whole editor.
+   * An embedded player also passes F5, F8, Ctrl+Enter and Ctrl+S on to us
+   * ('shortcut' messages), which is what works when it runs in a sandbox.
    */
   hookKeys(frame) {
     try {
@@ -244,8 +261,9 @@ export class Runner {
  * blockers allow it); fill it later with showInPopup().
  */
 export function openPopup() {
-  const win = window.open('', '_blank', 'popup,width=840,height=660');
-  if (win) {
+  // With a sandboxed player, the window is popout.html, which holds it.
+  const win = window.open(SANDBOX ? 'popout.html' : '', '_blank', 'popup,width=840,height=660');
+  if (win && !SANDBOX) {
     try {
       win.document.title = 'LÖVE';
       win.document.body.style.cssText = 'margin:0;background:#0d0d10;color:#8b8899;font:14px system-ui;display:grid;place-items:center;height:100vh';
@@ -261,6 +279,10 @@ export function openPopup() {
  * same-origin.
  */
 export function showInPopup(win, loveBytes, title) {
+  if (SANDBOX) {
+    showInSandboxedPopup(win, loveBytes, title);
+    return;
+  }
   const url = URL.createObjectURL(new Blob([loveBytes], { type: 'application/zip' }));
   win.location.href = `player.html?game=${encodeURIComponent(url)}`;
 
@@ -288,4 +310,21 @@ export function showInPopup(win, loveBytes, title) {
       URL.revokeObjectURL(url);
     }
   }, 2000);
+}
+
+/**
+ * The pop-out when games run in a sandbox: the window is popout.html (the
+ * editor's own page), which runs the game in a sandboxed frame. It takes the
+ * game once its script has loaded.
+ */
+function showInSandboxedPopup(win, loveBytes, title) {
+  let tries = 0;
+  const hand = () => {
+    if (win.closed) return;
+    let play = null;
+    try { play = win.cupidPlay; } catch { /* not loaded yet */ }
+    if (typeof play === 'function') play(loveBytes, title);
+    else if (++tries < 300) setTimeout(hand, 50);
+  };
+  hand();
 }

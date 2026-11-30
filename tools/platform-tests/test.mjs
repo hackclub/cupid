@@ -17,7 +17,9 @@
 
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join as joinPath } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fakeAirtable, fakeGitHub, fakeHackatime, fakeHackclub } from '../../platform/dev/standins.mjs';
@@ -34,6 +36,12 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const PORT = Number(process.env.PLATFORM_PORT || 8788);
 const BASE = `http://127.0.0.1:${PORT}`;
 const EDITOR = 'http://localhost:8765';
+// A stand-in for the editor's build (dist/), which the site serves at /editor/.
+const EDITOR_DIR = mkdtempSync(joinPath(tmpdir(), 'cupid-editor-'));
+const EDITOR_INLINE = 'globalThis.booted = 1;';
+mkdirSync(joinPath(EDITOR_DIR, 'assets'));
+writeFileSync(joinPath(EDITOR_DIR, 'index.html'), `<!doctype html><title>Stand-in editor</title><script>${EDITOR_INLINE}</script><script type="module" src="app.js" onerror="bootFailed()"></script>`);
+writeFileSync(joinPath(EDITOR_DIR, 'assets', 'tool.js'), 'export {};\n');
 const ADMIN = randomBytes(24).toString('base64url');
 const HC = { clientId: 'cupid-test', clientSecret: randomBytes(16).toString('hex') };
 const HT = { clientId: 'cupid-ht-test', clientSecret: randomBytes(16).toString('hex') };
@@ -142,6 +150,7 @@ async function startSite(extra = {}) {
     PUBLISH_LIMIT_PER_HOUR: '6', SHIP_MIN_HOURS: '1', COINS_PER_HOUR: '10', MAX_BONUS_COINS: '50',
     // The gallery is open in these checks; 'the gallery opens once …' closes it for its own.
     GALLERY_OPENS_AT: '0',
+    EDITOR_DIR,
     ...extra,
   });
   site = await openSite(siteConfig);
@@ -321,9 +330,37 @@ async function tests() {
   await test('pages only at their own paths: .html, partials and unknown paths are 404s', async () => {
     for (const path of ['/games.html', '/play.html', '/partials/header.html', '/nope']) assert.equal((await call('GET', path)).status, 404, path);
   });
-  await test('the editor URL is written into pages', async () => {
+  await test('the editor URL is written into pages: the editor at /editor/', async () => {
     const r = await call('GET', '/');
-    assert.match(r.text(), /<meta name="cupid-editor-url" content="http:\/\/localhost:8765\/">/);
+    assert.ok(r.text().includes(`<meta name="cupid-editor-url" content="${BASE}/editor/">`));
+  });
+  await test('the site serves the editor at /editor/: its own CSP, inline scripts by hash only', async () => {
+    const bare = await call('GET', '/editor');
+    assert.equal(bare.status, 308);
+    assert.equal(bare.headers.get('location'), '/editor/');
+    const r = await call('GET', '/editor/');
+    assert.equal(r.status, 200);
+    assert.match(r.text(), /Stand-in editor/);
+    const csp = r.headers.get('content-security-policy');
+    const scripts = csp.split(';').map((d) => d.trim()).find((d) => d.startsWith('script-src'));
+    const hash = (s) => `'sha256-${createHash('sha256').update(s).digest('base64')}'`;
+    assert.ok(scripts.includes(hash(EDITOR_INLINE)), scripts);
+    assert.ok(scripts.includes(hash('bootFailed()')), scripts);
+    assert.ok(!scripts.includes("'unsafe-inline'"), scripts);
+    assert.ok(scripts.includes('https://cdn.jsdelivr.net/npm/fflate@0.8.2/') && !/https:\/\/cdn\.jsdelivr\.net(\s|$)/.test(scripts), scripts);
+    assert.equal(r.headers.get('cross-origin-opener-policy'), 'same-origin-allow-popups');
+    assert.equal(r.headers.get('x-frame-options'), 'SAMEORIGIN');
+    const js = await call('GET', '/editor/assets/tool.js');
+    assert.equal(js.status, 200);
+    assert.match(js.headers.get('content-type'), /javascript/);
+    assert.equal((await call('GET', '/editor/nope.js')).status, 404);
+    assert.equal((await call('GET', '/editor/..%2f..%2fplatform%2fpackage.json')).status, 404);
+  });
+  await test("the editor's config.js: this site, and games in the site's sandboxed player", async () => {
+    const r = await call('GET', '/editor/config.js');
+    assert.equal(r.status, 200);
+    const value = JSON.parse(/CUPID_CONFIG = (\{.*\});/.exec(r.text())[1]);
+    assert.deepEqual(value, { platformUrl: BASE, playerUrl: '/player/player.html', playerSandbox: 'allow-scripts allow-pointer-lock allow-downloads' });
   });
   await test('/api/config says what is on and the YSWS rules', async () => {
     const r = await call('GET', '/api/config');
@@ -335,6 +372,7 @@ async function tests() {
     assert.equal(r.data.ysws.shipMinHours, 1);
     assert.ok(r.data.editorOrigins.includes('http://localhost:8765'));
     assert.ok(r.data.editorOrigins.includes('http://127.0.0.1:8765'));
+    assert.ok(r.data.editorOrigins.includes(BASE), 'the editor at /editor/');
   });
   await test('the player only runs games from this site', async () => {
     assert.equal((await call('GET', '/player/player.html?game=https://evil.example/x.love')).status, 400);

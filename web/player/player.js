@@ -61,6 +61,24 @@ for (const type of ['pointerdown', 'keydown', 'touchend']) {
 }
 
 document.body.classList.toggle('embed', embedded);
+
+// The editor's shortcuts (run, stop, pause, save) keep working while the
+// game has the keyboard: an embedded player passes them on, because an
+// editor can't listen for keys inside a player that runs in a sandbox.
+if (embedded && window.parent !== window) {
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  window.addEventListener('keydown', (e) => {
+    const mod = mac ? e.metaKey : e.ctrlKey;
+    const lower = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (!(e.key === 'F5' || e.key === 'F8' || (mod && (e.key === 'Enter' || lower === 's')))) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    window.parent.postMessage({
+      source: 'love-player', type: 'shortcut', key: e.key, code: e.code,
+      ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey,
+    }, '*');
+  }, true);
+}
 document.body.classList.toggle('pixelated', params.get('pixelated') === '1' || scaleMode === 'integer');
 
 // ---------------------------------------------------------------------------

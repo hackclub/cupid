@@ -53,8 +53,14 @@ included, is stored in `data-dev/pg`, a PGlite database, so you don't need to
 install PostgreSQL. To start again from nothing, stop the site and delete
 that folder. To use a real PostgreSQL instead, set `DATABASE_URL`.
 
-The editor's development server (`python3 serve.py` in the repository root,
-on port 8765) is one of the default `EDITOR_ORIGINS`.
+The site serves the editor itself, at `/editor/`, from the build in
+`../dist` (`python3 build.py` in the repository root; `EDITOR_DIR` picks
+another). There, its games run in the site's player at `/player/`, in a
+sandbox with no origin of its own (or on `PLAYER_URL`'s host), so that game
+code never shares an origin with the site's cookies. Its pop-out window is
+`popout.html`, which holds the same sandboxed player. The editor's own
+development server (`python3 serve.py` in the repository root, on port
+8765) still works too, and it is one of the default `EDITOR_ORIGINS`.
 
 To try running the player on its own host (described below), add
 `PLAYER_URL=http://127.0.0.1:8787`.

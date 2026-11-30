@@ -5,11 +5,14 @@
 
 | Deployment | Command | Port | What it is |
 | --- | --- | --- | --- |
-| `cupid-site` | `node platform/src/server.js` (the default) | 8787 | The YSWS site |
-| `cupid-editor` | `node platform/scripts/serve-editor.mjs` | 8080 | The editor |
+| `cupid-site` | `node platform/src/server.js` (the default) | 8787 | The YSWS site, and the editor at `/editor/` |
+| `cupid-editor` | `node platform/scripts/serve-editor.mjs` | 8080 | The editor on its own host name (the old address) |
 
-The two parts run on two host names, so that the editor never sees the
-cookies of the site.
+The site serves the editor at https://cupid.hackclub.com/editor/. Games that
+you run in it play in the site's player at `/player/`, in a sandbox with no
+origin of its own, so game code never gets the site's cookies. `cupid-editor`
+still runs the editor at its old address, so that projects that people saved
+in their browser there aren't lost; it can go once nobody uses it.
 
 Orchard builds from GitHub. The Orchard GitHub App must be installed on the
 account that owns the repository.
@@ -21,8 +24,8 @@ Plain variables:
 | Variable | Value |
 | --- | --- |
 | `PUBLIC_URL` | The address of the site, for example `https://cupid.hackclub.com` |
-| `EDITOR_URL` | The address of the editor, with a `/` at the end |
-| `EDITOR_ORIGINS` | The origin of the editor (the same address, without the `/`) |
+| `EDITOR_URL` | `https://cupid.hackclub.com/editor/`, or leave it out: that is the default |
+| `EDITOR_ORIGINS` | Other copies of the editor that may sign in and publish (the old `cupid-editor` address). The one at `/editor/` always may |
 | `ADMIN_SLACK_IDS` | The Slack IDs of the people who run the program |
 
 The image already sets `NODE_ENV=production`, `HOST=0.0.0.0`, `PORT=8787`
@@ -104,7 +107,7 @@ Remove the protection when the Hack Club app is ready and the program opens.
 | Orchard project | **Cupid**, in the YSWS organization |
 | Code | `hackclub/cupid` (private), branch `main`. A push to `main` builds and deploys both parts |
 | The site | `cupid-site`, at https://cupid.hackclub.com (the DNS record is `cupid` in `hackclub/dns`). It used a volume, `cupid-data` (5 Gi) at `/data`, which this version no longer reads: it needs `DATABASE_URL` and `SECRET` instead (see "Storage"). Remove the volume once the site runs on PostgreSQL |
-| The editor | `cupid-editor`, at https://13754ab6e1-aeb8af.k.hackclub.dev for now |
+| The editor | https://cupid.hackclub.com/editor/ (served by `cupid-site`). The old copy, `cupid-editor`, is still at https://13754ab6e1-aeb8af.k.hackclub.dev |
 | Protection | Orchard sign-in on every address. On the site, `/api` and `/player` stay public |
 | Health checks | The site: `/api/config` on port 8787. The editor: `/healthz` on port 8080. Set the port by hand: when it is empty, Orchard checks port 80, and the pods never become ready |
 | Resources | The site asks for 0.5 CPU and 512 MiB (it holds uploads of up to 25 MB in memory). The editor asks for 0.25 CPU and 256 MiB |
@@ -117,6 +120,7 @@ Some settings are left out on purpose:
   so nobody can sign in. Add them as secrets on `cupid-site`, and add your
   Slack ID to `ADMIN_SLACK_IDS`.
 
-To give the editor its own name later, add a record in `hackclub/dns` (for
-example `editor.cupid`), add that address to `cupid-editor`, and change
-`EDITOR_URL` and `EDITOR_ORIGINS` on `cupid-site`.
+To keep save files between runs in the editor and on game pages, give the
+player its own host name: add a record in `hackclub/dns` (for example
+`play.cupid`), add that address to `cupid-site` with the same protection
+bypass for `/player`, and set `PLAYER_URL` to it.

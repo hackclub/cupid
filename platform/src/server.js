@@ -23,6 +23,7 @@
 //   node src/server.js      (settings: deploy/env.example)
 
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
@@ -211,14 +212,24 @@ const TYPES = {
   '.woff2': 'font/woff2',
   '.love': 'application/octet-stream',
   '.wav': 'audio/wav',
+  // The editor's examples (/editor/examples/…)
+  '.lua': 'text/plain; charset=utf-8',
+  '.scene': 'application/json; charset=utf-8',
+  '.sfx': 'application/json; charset=utf-8',
+  '.song': 'application/json; charset=utf-8',
+  '.ogg': 'audio/ogg',
+  '.mp3': 'audio/mpeg',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.glsl': 'text/plain; charset=utf-8',
 };
 
 /**
- * A file under public/, with an ETag and 304s, compressed if the request
- * accepts that (compress.js); null if there's none.
+ * A file under public/ (or another root, such as the editor's build), with
+ * an ETag and 304s, compressed if the request accepts that (compress.js);
+ * null if there's none.
  */
-async function staticFile(ctx, path) {
-  const root = ctx.config.publicDir;
+async function staticFile(ctx, path, root = ctx.config.publicDir) {
   const decoded = decodePart(path);
   if (decoded === null) return null;
   const file = normalize(join(root, decoded));
@@ -362,6 +373,48 @@ async function playerRoute(ctx) {
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// The editor, at /editor/: the build in EDITOR_DIR, with a config.js that
+// points it at this site and at the site's sandboxed player.
+
+let editorHashes = null;
+/** The CSP hashes of index.html's inline scripts and its one inline handler. */
+async function editorScriptHashes(config) {
+  if (editorHashes) return editorHashes;
+  let html = '';
+  try {
+    html = await readFile(join(config.editorDir, 'index.html'), 'utf8');
+  } catch {
+    return [];
+  }
+  const sources = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  for (const m of html.matchAll(/\son[a-z]+="([^"]*)"/g)) sources.push(m[1]);
+  editorHashes = sources.map((s) => `sha256-${createHash('sha256').update(s).digest('base64')}`);
+  return editorHashes;
+}
+
+function editorConfigJs(config) {
+  const sandbox = `allow-scripts allow-pointer-lock allow-downloads${config.playerOrigin ? ' allow-same-origin' : ''}`;
+  const value = { platformUrl: config.publicOrigin, playerUrl: `${config.playerOrigin || ''}/player/player.html`, playerSandbox: sandbox };
+  return `// Written by the site (server.js): this editor publishes here, and its games run in the site's player.\nglobalThis.CUPID_CONFIG = ${JSON.stringify(value)};\n`;
+}
+
+async function editorRoute(ctx) {
+  const { url, config } = ctx;
+  let rel = url.pathname.slice('/editor'.length);
+  if (rel === '/config.js') {
+    const res = new Response(ctx.request.method === 'HEAD' ? null : editorConfigJs(config), {
+      headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' },
+    });
+    return withSecurityHeaders(res, 'editor', config);
+  }
+  if (rel.endsWith('/')) rel += 'index.html';
+  const res = await staticFile(ctx, rel, config.editorDir);
+  if (res) return withSecurityHeaders(res, 'editor', config, { scriptHashes: await editorScriptHashes(config) });
+  if (rel === '/index.html') return withSecurityHeaders(text("The editor isn't built here. Run python3 build.py in the repository's root (see README.md).", 503), 'file', config);
+  return withSecurityHeaders(text('Not found.', 404), 'file', config);
+}
+
 async function route(ctx) {
   const { request, url, config } = ctx;
   const path = url.pathname;
@@ -383,6 +436,11 @@ async function route(ctx) {
   }
   // The player's host serves only the player and game files.
   if (ctx.onPlayerHost) return withSecurityHeaders(text('Not found.', 404), 'file', config);
+
+  if (path === '/editor') {
+    return withSecurityHeaders(new Response(null, { status: 308, headers: { Location: `/editor/${url.search}` } }), 'file', config);
+  }
+  if (path.startsWith('/editor/')) return editorRoute(ctx);
 
   try {
     if (path === '/' || path === '/index.html') return withSecurityHeaders(await page(ctx, 'index.html'), 'site', config);
