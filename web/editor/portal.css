@@ -4,8 +4,10 @@
  * Flash years. The top bar is the site's purple banner with the glossy
  * logo; panel headers are purple title strips; buttons are glossy, with
  * green for Run and pink for Publish; tabs are portal tabs; dialogs look
- * like small windows. Light is the gray-lavender of an old authoring tool,
- * dark is a night-purple portal.
+ * like small windows. The places where you work for hours (files, code,
+ * the asset tools, the status bar) are neutral gray in both themes, so their
+ * color doesn't tint what you see; purple stays in the banner and the title
+ * strips.
  *
  * Every rule starts with :root:root:not([data-contrast="high"]), so high
  * contrast keeps the plain black-and-white look from editor.css, and the
@@ -29,15 +31,15 @@
   --blue: #2f84e0;
   --violet: #7a4fd0;
 
-  --bg: #e3dfeb;
-  --bg-2: #d6d0e2;
+  --bg: #e6e6e8;
+  --bg-2: #d9d9dc;
   --surface: #ffffff;
-  --surface-2: #f5f3f9;
-  --surface-3: #ddd7ea;
-  --fg: #1d1a24;
-  --fg-muted: #55506a;
-  --fg-subtle: #817a95;
-  --hc-border: #c0b7d4;
+  --surface-2: #f5f5f6;
+  --surface-3: #dfdfe2;
+  --fg: #1c1c1f;
+  --fg-muted: #54545b;
+  --fg-subtle: #7f7f87;
+  --hc-border: #c4c4c9;
   --accent: var(--pink);
   --accent-fg: #ffffff;
   --accent-2: #2f74d0;
@@ -60,23 +62,23 @@
   --selection: rgba(239, 58, 125, 0.22);
 
   /* The glossy default button and the input rim, per theme. */
-  --g1: #ffffff; --g2: #eeebf4; --g3: #ded9e8; --g4: #cec7dc; --gline: #a199b8; --gfg: #2b2540; --gshine: rgba(255, 255, 255, 0.55);
-  --input-rim: #a69dbd;
+  --g1: #ffffff; --g2: #efeff1; --g3: #e0e0e3; --g4: #d1d1d5; --gline: #a2a2a9; --gfg: #26262b; --gshine: rgba(255, 255, 255, 0.55);
+  --input-rim: #a8a8ae;
   --strip-1: #5b3f9a;
   --strip-2: #33205e;
   --strip-line: #1f1240;
 }
 
 :root:root:not([data-contrast="high"])[data-theme="dark"] {
-  --bg: #241843;
-  --bg-2: #170f2e;
-  --surface: #1c1336;
-  --surface-2: #291c4b;
-  --surface-3: #36275f;
-  --fg: #f0ebff;
-  --fg-muted: #b8acda;
-  --fg-subtle: #8a7db4;
-  --hc-border: #3f2e6c;
+  --bg: #232326;
+  --bg-2: #18181a;
+  --surface: #1d1d20;
+  --surface-2: #29292d;
+  --surface-3: #36363b;
+  --fg: #ececef;
+  --fg-muted: #b1b1b8;
+  --fg-subtle: #85858d;
+  --hc-border: #3b3b41;
   --accent-2: #6fa8ff;
   --accent-2-fg: #0c0618;
   --focus: #8fb8ff;
@@ -88,11 +90,11 @@
   --tint-yellow: #3d3008;  --tint-yellow-fg: #ffe17a;
   --tint-green: #12391f;   --tint-green-fg: #8ef0bf;
   --tint-blue: #1a2a5a;    --tint-blue-fg: #aec2ff;
-  --tint-violet: #2e1f5a;  --tint-violet-fg: #cdb8ff;
+  --tint-violet: #2e2645;  --tint-violet-fg: #cdb8ff;
   --tint-orange: #45260c;  --tint-orange-fg: #ffc48f;
   --backdrop: rgba(6, 2, 14, 0.65);
-  --g1: #66569a; --g2: #4b3c7c; --g3: #3d306a; --g4: #31275a; --gline: #150c2c; --gfg: #ffffff; --gshine: rgba(255, 255, 255, 0.18);
-  --input-rim: #4c3b7d;
+  --g1: #5f5f67; --g2: #47474e; --g3: #3b3b41; --g4: #303035; --gline: #121214; --gfg: #ffffff; --gshine: rgba(255, 255, 255, 0.16);
+  --input-rim: #4a4a52;
 }
 
 :root:root:not([data-contrast="high"]) body { background: var(--bg); }
