@@ -8,6 +8,7 @@ import {
   $, h, icon, api, send, account, toast, burst, busy, counter, hoursText, timeAgo, statusChip, chip, playerOrigin,
   showError, signInUrl, lightbox, copyButton, coins,
 } from './site.js';
+import { keepSaves, SAVES_QUERY } from './game-saves.js';
 
 const queueEl = $('#queue');
 const decidedEl = $('#decided');
@@ -57,11 +58,14 @@ function stage(data) {
   cover.querySelector('.play-big').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 3 21 12 6 21"/></svg>';
   cover.addEventListener('click', () => {
     const file = `/api/games/${ship.gameId}/ships/${ship.id}/${slug(ship.gameTitle)}.love`;
-    box.replaceChildren(h('iframe', {
-      src: `${playerOrigin()}/player/player.html?${new URLSearchParams({ game: file })}`,
+    const frame = h('iframe', {
+      src: `${playerOrigin()}/player/player.html?${new URLSearchParams({ game: file, ...SAVES_QUERY })}`,
       title: ship.gameTitle, allow: 'fullscreen; autoplay; gamepad', allowfullscreen: true,
       sandbox: `allow-scripts allow-pointer-lock${playerOrigin() ? ' allow-same-origin' : ''}`,
-    }));
+    });
+    box.replaceChildren(frame);
+    // Saves for each shipped version, apart from the game page's.
+    keepSaves(frame, `ship:${ship.id}`);
   });
   box.append(cover);
   return box;

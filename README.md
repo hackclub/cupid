@@ -69,9 +69,14 @@ files that LÖVE can load as they are. Scenes need the helper library, `cupid.lu
 | Music editor | `.song` | The `.song` file and a `.wav` file next to it. The music editor is a step sequencer. A song has up to 4 channels, with patterns and an arrangement. Each channel plays a synth, a drum kit or `.sfx` sounds. The `.wav` file loops without a gap | `love.audio.newSource("music/theme.wav", "stream")` |
 
 - To make a new sprite, scene, sound effect or song, press one of the four colored buttons at the top of the file panel.
-- `cupid.lua` (in `web/editor/lua/`) has scenes, collision, input actions and tweens. The editor adds it to every
-  project and every exported `.love`, but it never replaces a project's own copy. The **Scene starter** template
+- `cupid.lua` (in `web/editor/lua/`) has scenes, collision, input actions, tweens and saving. The editor adds it to
+  every project and every exported `.love`, but it never replaces a project's own copy. The **Scene starter** template
   shows the whole flow.
+- Games save with `cupid.save(name, value)` and get it back with `cupid.load(name, default)`. The limits are small on
+  purpose: 4 KB per game in total (as JSON), values that are `true`/`false`, numbers, text or tables of those, and names
+  of 1 to 32 letters, digits, `-` and `_`. A save that breaks a rule stops the game with an error. Saves stay in the
+  player's browser: one per game on the site, and one per project in the editor. Nothing else that a game writes is
+  kept.
 - Only time spent writing code counts toward a ship's hours. Time in these tools is sent to Hackatime as
   "designing", which doesn't count.
 - Each tool has a **Copy Lua** button. It copies the code that you need to use the asset.
@@ -491,12 +496,16 @@ Player URL options:
 | `?scale=fit` (default) / `integer` / `none` | How the player scales a fixed-size window to the page |
 | `?pixelated=1` | Nearest-neighbour upscaling (`scale=integer` also sets this option) |
 | `?embed=1` | Embedded mode. Use `postMessage` to control it (see `web/player/player.js`). |
+| `?saves=parent` | The page around the player keeps the game's saves (see Saves in `web/player/player.js`) |
+| `?save=name` | Where a player on its own page keeps saves in `localStorage` (the default is the game's address) |
 
 ## Web-specific behavior
 
 - `love.system.getOS()` returns `"Web"`.
-- Save files are in IndexedDB. Cupid writes them when the game saves a file, when the tab becomes hidden, and when the
-  game quits.
+- Only `cupid.save` keeps data between runs (see `cupid.lua`). It writes `/cupid/save.json`, and the player passes
+  that file to the page around it, which keeps it in `localStorage` and checks it (at most 4096 bytes of JSON, an
+  object with plain names). A player on its own page, such as an exported game, keeps it in its own `localStorage`.
+  LÖVE's save folder is only in memory, so files from `love.filesystem.write` are gone when the game stops.
 - `love.timer.sleep` on the main thread does not block. It lets threads run instead.
 - Text input is on by default, as on desktop. On touch devices (no hover, coarse pointer), text input starts off, as on
   Android and iOS.

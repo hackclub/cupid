@@ -10,6 +10,8 @@
 // config.js names the site's player instead (playerUrl) and the sandbox that
 // it runs in (playerSandbox), so that game code never shares an origin with
 // the site and its cookies.
+import { readSave, writeSave } from './game-saves.js';
+
 const CONFIG = globalThis.CUPID_CONFIG || {};
 const SANDBOX = CONFIG.playerUrl ? (CONFIG.playerSandbox ?? 'allow-scripts allow-pointer-lock allow-downloads') : null;
 const PLAYER_URL = `${CONFIG.playerUrl || 'player.html'}?embed=1`;
@@ -89,10 +91,12 @@ export class Runner {
 
   /** game: {files: {path: string|Uint8Array}} or {love: Uint8Array} */
   /** query: extra player.html parameters, e.g. {scale: 'integer', jit: '0'} */
-  run(game, { focus = true, query = {} } = {}) {
+  /** saveKey: where the game's saves are kept (game-saves.js), or null for none */
+  run(game, { focus = true, query = {}, saveKey = null } = {}) {
     this.destroy();
     clearTimeout(this.spareTimer);
     this.focusOnStart = focus;
+    this.saveKey = saveKey;
     this.runId++;
     this.src = playerUrl(query);
     this.paused = false;
@@ -120,7 +124,7 @@ export class Runner {
   send() {
     const game = this.pending;
     this.pending = null;
-    if (game) this.post({ type: 'run', ...game });
+    if (game) this.post({ type: 'run', ...game, save: this.saveKey ? readSave(this.saveKey) : '' });
   }
 
   post(msg) {
@@ -166,6 +170,12 @@ export class Runner {
       case 'title':
         this.handlers.onTitle?.(msg.title);
         break;
+      case 'save': {
+        if (!this.saveKey) break;
+        const problem = writeSave(this.saveKey, msg.data);
+        if (problem) this.handlers.onLog?.('err', `The game's save wasn't kept: ${problem}.`);
+        break;
+      }
       case 'screenshot':
         this.shots?.get(msg.id)?.(msg.png || null);
         this.shots?.delete(msg.id);
@@ -276,15 +286,16 @@ export function openPopup() {
 /**
  * Load the game in a window from openPopup(). The player fetches it from a
  * blob: URL (player.html?game=blob:...), which works because blob URLs are
- * same-origin.
+ * same-origin. It keeps the game's saves in this origin's localStorage
+ * under saveKey, where game-saves.js finds them.
  */
-export function showInPopup(win, loveBytes, title) {
+export function showInPopup(win, loveBytes, title, saveKey = null) {
   if (SANDBOX) {
-    showInSandboxedPopup(win, loveBytes, title);
+    showInSandboxedPopup(win, loveBytes, title, saveKey);
     return;
   }
   const url = URL.createObjectURL(new Blob([loveBytes], { type: 'application/zip' }));
-  win.location.href = `player.html?game=${encodeURIComponent(url)}`;
+  win.location.href = `player.html?${new URLSearchParams({ game: url, ...(saveKey ? { save: saveKey } : {}) })}`;
 
   // Show the project name instead of the blob id on the player's start screen.
   let tries = 0;
@@ -317,13 +328,13 @@ export function showInPopup(win, loveBytes, title) {
  * editor's own page), which runs the game in a sandboxed frame. It takes the
  * game once its script has loaded.
  */
-function showInSandboxedPopup(win, loveBytes, title) {
+function showInSandboxedPopup(win, loveBytes, title, saveKey) {
   let tries = 0;
   const hand = () => {
     if (win.closed) return;
     let play = null;
     try { play = win.cupidPlay; } catch { /* not loaded yet */ }
-    if (typeof play === 'function') play(loveBytes, title);
+    if (typeof play === 'function') play(loveBytes, title, saveKey);
     else if (++tries < 300) setTimeout(hand, 50);
   };
   hand();

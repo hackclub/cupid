@@ -55,6 +55,15 @@
       "message": "love.system.getOS() returns \"Web\" in the browser."
     },
     {
+      "id": "file-saves",
+      "severity": "info",
+      "scope": "code",
+      "pattern": "\\blove\\.filesystem\\.(write|append)\\b",
+      "unlessFile": "\\bcupid\\.SAVE_LIMIT\\s*=",
+      "once": true,
+      "message": "Files from love.filesystem.{1} are gone when the game stops on Cupid. To keep something for next time, use cupid.save(name, value) and cupid.load(name)."
+    },
+    {
       "id": "threads",
       "severity": "info",
       "scope": "code",

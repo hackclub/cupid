@@ -120,7 +120,6 @@ Some settings are left out on purpose:
   so nobody can sign in. Add them as secrets on `cupid-site`, and add your
   Slack ID to `ADMIN_SLACK_IDS`.
 
-To keep save files between runs in the editor and on game pages, give the
-player its own host name: add a record in `hackclub/dns` (for example
-`play.cupid`), add that address to `cupid-site` with the same protection
-bypass for `/player`, and set `PLAYER_URL` to it.
+Game saves (`cupid.save`) don't need anything here: the editor and the game
+pages keep them in the player's browser. A separate host name for the player
+(`PLAYER_URL`) is optional.

@@ -11,6 +11,8 @@
 --
 -- Change any of these files, then press F5. The game will use the new version.
 
+local cupid = require("cupid")
+
 local W, H = 400, 240
 local GROUND = 200
 local FRAMES, FPS = 4, 10
@@ -45,7 +47,8 @@ function love.load()
     music:setVolume(0.5)
     music:play()
   end
-  best = tonumber(love.filesystem.read("best.txt") or "0") or 0
+  -- The best score from last time (0 the first time). cupid.save keeps it.
+  best = cupid.load("best", 0)
 end
 
 local function play(name)
@@ -89,7 +92,7 @@ function love.update(dt)
       missed = missed + 1
       if missed >= 5 then
         best = math.max(best, score)
-        love.filesystem.write("best.txt", tostring(best))
+        cupid.save("best", best)
         score, missed, hearts = 0, 0, {}
       end
     end

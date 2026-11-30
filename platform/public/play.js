@@ -6,12 +6,14 @@
 // The player runs in a sandboxed iframe. Without PLAYER_URL it has no
 // origin of its own (no allow-same-origin): the game can't use the site's
 // cookies, so it can't act for whoever plays it. With PLAYER_URL it runs on
-// that host instead, which keeps save files.
+// that host instead. Either way, this page keeps the game's saves
+// (game-saves.js).
 
 import {
   $, h, icon, api, send, account, accountDetails, siteConfig, editorUrl, playerOrigin, toast, dialog, burst, busy, counter,
   plays, likes, formatCount, hoursText, timeAgo, statusChip, chip, lightbox, showError, avatar, signInUrl,
 } from './site.js';
+import { keepSaves, SAVES_QUERY } from './game-saves.js';
 
 const id = location.pathname.split('/')[2];
 const page = $('#play-page');
@@ -32,7 +34,7 @@ function notFound(message) {
 // The player
 
 function playerSrc(file) {
-  return `${playerOrigin()}/player/player.html?${new URLSearchParams({ game: file })}`;
+  return `${playerOrigin()}/player/player.html?${new URLSearchParams({ game: file, ...SAVES_QUERY })}`;
 }
 
 function startGame() {
@@ -45,6 +47,7 @@ function startGame() {
     sandbox: `allow-scripts allow-pointer-lock allow-downloads${playerOrigin() ? ' allow-same-origin' : ''}`,
   });
   stage.replaceChildren(frame);
+  keepSaves(frame, `game:${game.id}`);
   frame.focus();
   send(`/api/games/${game.id}/play`).catch(() => {});
 }

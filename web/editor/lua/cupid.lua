@@ -15,6 +15,8 @@
 --               cupid.input.down / pressed / released("jump")
 --   tweening    cupid.tween(obj, 0.5, {x = 300}, "outQuad"),
 --               cupid.after(2, fn) and cupid.every(1, fn)
+--   saving      cupid.save("best", 120), then cupid.load("best", 0) the
+--               next time the game runs. A game gets 4 KB of saves.
 --
 -- Call cupid.update(dt) in love.update and cupid.draw() in love.draw.
 -- cupid listens to key, mouse and gamepad events by itself, so you don't
@@ -127,6 +129,162 @@ function json.decode(text)
   end)
   if ok then return result end
   return nil, result
+end
+
+-------------------------------------------------------------------------------
+-- Saving. cupid.save(name, value) keeps a value for the next time the game
+-- runs, and cupid.load(name) gives it back (or nil, or the default you pass:
+-- cupid.load("best", 0)). cupid.save(name, nil) forgets it.
+--
+-- The limits are small on purpose:
+--   * All of a game's saves together get 4 KB (cupid.SAVE_LIMIT bytes),
+--     counted as the JSON text they're kept as. cupid.saveSize() tells you
+--     how much they take now.
+--   * A value is true, false, a number, text, or a table of those: a list
+--     ({3, 1, 2}) or a table with text keys ({x = 10, name = "Bea"}).
+--   * A name is 1 to 32 letters, digits, - and _.
+-- When a save breaks a rule, cupid.save stops the game with an error that
+-- says which, so you find out while you make the game. Nothing is saved then.
+--
+-- On Cupid, the saves stay in the browser of whoever plays: on the game's
+-- page, and in the editor for each project (apart from the published game).
+-- In desktop LÖVE they go to cupid-save.json in the game's save folder.
+-- Nothing else a game writes is kept on Cupid: files from
+-- love.filesystem.write are gone when the game stops.
+
+cupid.SAVE_LIMIT = 4096
+local SAVE_FILE = "/cupid/save.json" -- the Cupid player keeps this file
+local DESKTOP_FILE = "cupid-save.json"
+
+local saves -- name -> the value's JSON text, once read
+local onCupid = false
+
+local hasUtf8, utf8 = pcall(require, "utf8")
+local QUOTED = { ['"'] = '\\"', ["\\"] = "\\\\", ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
+
+local function encodeString(s)
+  if hasUtf8 and not utf8.len(s) then error("text has to be UTF-8 (use love.data.encode for bytes)", 0) end
+  return '"' .. s:gsub('[%c"\\]', function(c) return QUOTED[c] or ("\\u%04x"):format(c:byte()) end) .. '"'
+end
+
+local function encode(v, depth)
+  local t = type(v)
+  if t == "boolean" then return tostring(v) end
+  if t == "string" then return encodeString(v) end
+  if t == "number" then
+    if v ~= v or v == math.huge or v == -math.huge then error("numbers can't be nan or infinite", 0) end
+    if v == math.floor(v) and math.abs(v) < 2 ^ 53 then return ("%.0f"):format(v) end
+    local short = ("%.14g"):format(v)
+    return tonumber(short) == v and short or ("%.17g"):format(v)
+  end
+  if t ~= "table" then error("it can't save a " .. t, 0) end
+  if depth >= 16 then error("tables can be at most 16 deep (or a table has itself inside)", 0) end
+  local count, textKeys, last = 0, {}, 0
+  for k in pairs(v) do
+    count = count + 1
+    if type(k) == "string" then
+      textKeys[#textKeys + 1] = k
+    elseif type(k) == "number" and k >= 1 and k == math.floor(k) then
+      last = math.max(last, k)
+    else
+      error("table keys have to be text, or 1, 2, 3... for a list", 0)
+    end
+  end
+  local parts = {}
+  if #textKeys == 0 then
+    if last ~= count then error("a list can't have gaps (a nil in the middle)", 0) end
+    for i = 1, count do parts[i] = encode(v[i], depth + 1) end
+    return "[" .. table.concat(parts, ",") .. "]"
+  end
+  if #textKeys < count then error("a table can't be a list and have text keys too", 0) end
+  table.sort(textKeys)
+  for i, k in ipairs(textKeys) do parts[i] = encodeString(k) .. ":" .. encode(v[k], depth + 1) end
+  return "{" .. table.concat(parts, ",") .. "}"
+end
+
+-- All the saves as the file holds them, names in order.
+local function saveText(list)
+  local names, parts = {}, {}
+  for name in pairs(list) do names[#names + 1] = name end
+  table.sort(names)
+  for i, name in ipairs(names) do parts[i] = '"' .. name .. '":' .. list[name] end
+  return "{" .. table.concat(parts, ",") .. "}"
+end
+
+local function validName(name)
+  return type(name) == "string" and #name <= 32 and name:match("^[%w_%-]+$") ~= nil
+end
+
+local function readSaves()
+  if saves then return end
+  saves = {}
+  local text
+  local f = io and io.open(SAVE_FILE, "rb") -- only there in Cupid's player
+  if f then
+    onCupid = true
+    text = f:read("*a")
+    f:close()
+  elseif love.filesystem.getInfo(DESKTOP_FILE) then
+    text = love.filesystem.read(DESKTOP_FILE)
+  end
+  if not text or text == "" then return end
+  local data = #text <= cupid.SAVE_LIMIT and json.decode(text)
+  if type(data) ~= "table" then
+    print("cupid: the saved data couldn't be read, so the game starts without it.")
+    return
+  end
+  for name, value in pairs(data) do
+    local ok, encoded = pcall(encode, value, 0)
+    if validName(name) and ok then saves[name] = encoded end
+  end
+end
+
+local function writeSaves(text)
+  if onCupid then
+    local f = assert(io.open(SAVE_FILE, "wb"))
+    f:write(text)
+    f:close()
+  else
+    assert(love.filesystem.write(DESKTOP_FILE, text))
+  end
+end
+
+function cupid.save(name, value)
+  if not validName(name) then
+    error("cupid.save: the name has to be 1 to 32 letters, digits, - and _ (got " .. tostring(name) .. ")", 2)
+  end
+  readSaves()
+  local encoded
+  if value ~= nil then
+    local ok, result = pcall(encode, value, 0)
+    if not ok then error("cupid.save: " .. result .. " (saving " .. name .. ")", 2) end
+    encoded = result
+  end
+  if saves[name] == encoded then return end
+  local list = {}
+  for k, v in pairs(saves) do list[k] = v end
+  list[name] = encoded
+  local text = saveText(list)
+  if #text > cupid.SAVE_LIMIT then
+    error(("cupid.save: saving %s would make the saves %d bytes, and a game gets %d."):format(name, #text, cupid.SAVE_LIMIT), 2)
+  end
+  saves = list
+  writeSaves(text)
+end
+
+function cupid.load(name, default)
+  if not validName(name) then
+    error("cupid.load: the name has to be 1 to 32 letters, digits, - and _ (got " .. tostring(name) .. ")", 2)
+  end
+  readSaves()
+  local value = saves[name] and json.decode(saves[name])
+  if value == nil then return default end
+  return value
+end
+
+function cupid.saveSize()
+  readSaves()
+  return #saveText(saves)
 end
 
 -------------------------------------------------------------------------------

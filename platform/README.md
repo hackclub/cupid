@@ -344,13 +344,22 @@ can make requests (with LÖVE's `https` module), but it never gets the site's
 cookies, so it can't act as the person who plays it, even if that person is
 a reviewer or an admin. For this to work, the player's files and public
 `.love` files are served with `Access-Control-Allow-Origin: *`, and never
-with credentials. The downside is that save files don't last between visits.
+with credentials.
 
-A better setup is to give the server a second domain name (for example
+A sandbox with no origin has no storage either, so the page around the
+player keeps the game's saves. A game saves with `cupid.save` (in
+`cupid.lua`); the player asks the page for the last save before the game
+starts (`player.html?saves=parent`) and hands it each new one. The page
+(`public/game-saves.js`) keeps one save per game in the browser's
+`localStorage`, and only if it passes the checks: at most 4096 bytes of
+JSON, an object with names of 1 to 32 letters, digits, `-` and `_`. The
+review page keeps saves for each ship apart from the game page's.
+
+You can also give the server a second domain name (for example
 `play.cupid.example`) and set `PLAYER_URL` to it. The player then runs on
-that domain with `allow-same-origin`, so save files work. The site's cookies
-are host-only, so browsers never send them to the player's domain. That host
-serves only the player and the game files.
+that domain with `allow-same-origin`. The site's cookies are host-only, so
+browsers never send them to the player's domain. That host serves only the
+player and the game files. Saves still go to the page around the player.
 
 ## How it works
 

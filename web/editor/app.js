@@ -17,6 +17,7 @@ import { initLayout } from './layout.js';
 import { BLANK, loadExampleIndex, loadTemplateFiles } from './templates.js';
 import { buildLove, buildWebExport, unzipToProjectFiles, slugify } from './exporter.js';
 import { withCupid } from './cupid-lib.js';
+import { forgetSave } from './game-saves.js';
 import { createShareLink, readShareHash } from './share.js';
 import { checkProject } from './compat.js';
 import { AssetHost } from './asset-host.js';
@@ -324,6 +325,7 @@ async function openProjectsDialog() {
           });
           if (!ok) return;
           await store.deleteProject(p.id);
+          forgetSave(saveKeyOf(p.id));
           projectList = await store.listProjects();
           if (current) {
             if (projectList.length) await openProject(projectList[0].id);
@@ -934,6 +936,17 @@ function showProblems() {
   openPicker({ placeholder: 'Go to a web compatibility issue', items, emptyText: 'No issues' });
 }
 
+/** Where a project's game saves (cupid.save) are kept: game-saves.js. */
+function saveKeyOf(projectId) {
+  return `project:${projectId}`;
+}
+
+function forgetSaves() {
+  if (!state.project) return;
+  const size = forgetSave(saveKeyOf(state.project.id));
+  toast(size ? `Forgot this project's saves (${formatBytes(size)}). The next run starts without them.` : 'This project has no saves to forget.');
+}
+
 /** The player options that come from the settings. */
 function runQuery() {
   const query = {};
@@ -960,7 +973,7 @@ async function run({ focus = settings.get('focusGameOnRun') } = {}) {
   renderTabs();
   $('#game-title').textContent = state.project.name;
   // require("cupid") works even when the project has no cupid.lua.
-  runner.run({ files: await withCupid(files) }, { focus, query: runQuery() });
+  runner.run({ files: await withCupid(files) }, { focus, query: runQuery(), saveKey: saveKeyOf(state.project.id) });
   if (settings.get('compatCheck')) reportCompat(files);
   else setProblems([]);
 }
@@ -1017,7 +1030,7 @@ async function popOutGame() {
   }
   try {
     const files = await collectFiles();
-    showInPopup(win, await buildLove(files), state.project.name);
+    showInPopup(win, await buildLove(files), state.project.name, saveKeyOf(state.project.id));
   } catch (e) {
     win.close();
     toast(`Could not open the game: ${e.message}`, { type: 'error' });
@@ -1364,6 +1377,7 @@ function wireUi() {
   $('#btn-import').addEventListener('click', showImportMenu);
   $('#btn-game-fullscreen').addEventListener('click', toggleGameFullscreen);
   $('#btn-popout').addEventListener('click', popOutGame);
+  $('#btn-forget-saves').addEventListener('click', forgetSaves);
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) runner.focus(); });
 
   const pick = (input, fn) => input.addEventListener('change', async () => {

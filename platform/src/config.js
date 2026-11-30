@@ -38,9 +38,9 @@ export function loadConfig(env = null) {
 
   // The player runs untrusted games. With PLAYER_URL (another host name for
   // this same server, e.g. https://play.cupid.example) it runs there, where
-  // the site's cookies never go, and keeps save files. Without it, the
-  // player runs in a sandbox with no origin of its own (no cookies, no
-  // saves between visits).
+  // the site's cookies never go. Without it, the player runs in a sandbox
+  // with no origin of its own (no cookies, no storage). Either way, the
+  // page around it keeps the game's saves (public/game-saves.js).
   let playerOrigin = null;
   if (env.PLAYER_URL) {
     playerOrigin = new URL(env.PLAYER_URL).origin;

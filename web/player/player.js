@@ -5,10 +5,12 @@
 //              then starts the game by itself.
 // Embedded:    <iframe src="player.html?embed=1">, then postMessage
 //              {type: 'run', files: {'main.lua': '...', 'img/a.png': Uint8Array}}
-//              or {type: 'run', love: Uint8Array}.
+//              or {type: 'run', love: Uint8Array}, with save: the game's
+//              save from last time (see Saves below).
 //
 // Messages sent to the embedding page all carry source: 'love-player':
-//   ready, started, log {level, text}, error {text}, quit {code}, title {title}
+//   ready, started, log {level, text}, error {text}, quit {code}, title {title},
+//   save {data}
 // build.py replaces this with a hash of the engine files, so browsers never
 // combine a cached love.wasm with a newer love.mjs (or vice versa).
 const BUILD = '__LOVE_BUILD__';
@@ -18,6 +20,8 @@ const engineResponse = fetch(new URL(`love.wasm?v=${BUILD}`, import.meta.url));
 engineResponse.catch(() => {});  // reported by instantiateEngine
 const { default: createLove } = await import(`./love.mjs?v=${BUILD}`);
 
+// LÖVE's save folder. It's only in memory: what a game writes there is gone
+// when the game stops. cupid.save is how a game keeps things (see Saves).
 const SAVE_ROOT = '/home/web_user/.local/share/love';
 const GAME_DIR = '/game';
 const GAME_FILE = '/game.love';
@@ -263,7 +267,6 @@ for (const type of ['keydown', 'keyup', 'keypress']) {
 
 let Module = null;
 let running = false;
-let syncing = null;
 
 // Combined download progress of the engine and the game.
 const downloads = { engine: [0, 0], game: [0, 0] };
@@ -327,21 +330,6 @@ const engineReady = createLove({
   throw e;
 });
 
-// populate: read the saved files from IndexedDB (otherwise write them to it).
-function syncSaves(populate = false) {
-  if (!Module) return Promise.resolve();
-  // One at a time. Reading waits its turn; a write is covered by the one running.
-  if (syncing) return populate ? syncing.then(() => syncSaves(true)) : syncing;
-  syncing = new Promise((resolve) => {
-    Module.FS.syncfs(populate, (err) => {
-      syncing = null;
-      if (err) console.warn('Save data sync failed:', err);
-      resolve();
-    });
-  });
-  return syncing;
-}
-
 function mkdirp(FS, path) {
   let cur = '';
   for (const part of path.split('/').filter(Boolean)) {
@@ -350,26 +338,134 @@ function mkdirp(FS, path) {
   }
 }
 
-async function mountSaves(M) {
-  mkdirp(M.FS, SAVE_ROOT);
-  try {
-    // Saves are written to IndexedDB when a file changes (and below, when
-    // the tab is hidden or the game quits), not by polling.
-    M.FS.mount(M.IDBFS, { autoPersist: true }, SAVE_ROOT);
-    await syncSaves(true);
-  } catch (e) {
-    console.warn('Persistent saves unavailable:', e);
-  }
-  document.addEventListener('visibilitychange', () => document.hidden && syncSaves(false));
-  window.addEventListener('pagehide', () => syncSaves(false));
+// ---------------------------------------------------------------------------
+// Saves. A game keeps things for next time with cupid.save (in cupid.lua),
+// which writes them all to SAVE_FILE as one small JSON object. The player
+// puts last time's save there before the game starts, and passes each new
+// one to whoever keeps it:
+//
+//   embedded (the editor)   It comes with {type: 'run', save}, and each new
+//                           one goes back as {type: 'save', data}.
+//   ?saves=parent (a game's The player asks with {type: 'load-save'}, the
+//   page on the site)       page answers {type: 'save-data', data}, and new
+//                           ones go back as {type: 'save', data}.
+//   otherwise (an exported  This page's localStorage, under ?save= or the
+//   game)                   game's address.
+//
+// The game can write anything to the file, so whoever keeps it checks it
+// again (size, JSON, names). Here only the size is checked.
+
+const SAVE_FILE = '/cupid/save.json';
+const SAVE_LIMIT = 4096;
+const savesToParent = window.parent !== window && (embedded || params.get('saves') === 'parent');
+let lastSave = '';
+let saveTimer = 0;
+let saveWaiting = false;
+
+function localSaveKey() {
+  const name = params.get('save') || (gameUrl && !gameUrl.startsWith('blob:') ? new URL(gameUrl, location.href).href.split(/[?#]/)[0] : '');
+  return name ? `cupid-save:${name}` : null;
 }
 
-// Load save data from IndexedDB as soon as the engine is ready, so it's done
-// by the time the game starts. An embedded player does it when it is given
-// a game instead: it may have been loaded long before (the editor keeps one
-// ready for the next run), and until then it must neither hold an old copy
-// of the saves nor write one back.
-let savesReady = embedded ? null : engineReady.then(mountSaves);
+function byteLength(text) {
+  return new TextEncoder().encode(text).length;
+}
+
+/** Last time's save ('' for none), for a player that isn't embedded. */
+function loadSave() {
+  if (savesToParent) {
+    return new Promise((resolve) => {
+      const done = (data) => {
+        window.removeEventListener('message', onMessage);
+        clearTimeout(timer);
+        resolve(typeof data === 'string' ? data : '');
+      };
+      const onMessage = (e) => {
+        if (e.source === window.parent && e.data?.type === 'save-data') done(e.data.data);
+      };
+      window.addEventListener('message', onMessage);
+      // A page that doesn't keep saves never answers.
+      const timer = setTimeout(() => done(''), 5000);
+      window.parent.postMessage({ source: 'love-player', type: 'load-save' }, '*');
+    });
+  }
+  try {
+    const key = localSaveKey();
+    return Promise.resolve((key && localStorage.getItem(key)) || '');
+  } catch {
+    return Promise.resolve(''); // a sandbox with no storage
+  }
+}
+
+// An embedded player gets the save with the game: it may have been loaded
+// long before (the editor keeps one ready for the next run).
+const saveLoaded = embedded ? null : loadSave();
+
+function putSave(M, data) {
+  mkdirp(M.FS, SAVE_FILE.slice(0, SAVE_FILE.lastIndexOf('/')));
+  lastSave = typeof data === 'string' && byteLength(data) <= SAVE_LIMIT ? data : '';
+  M.FS.writeFile(SAVE_FILE, lastSave);
+}
+
+/** Calls saveChanged whenever the game has written the save file. */
+function watchSave(M) {
+  if (M.FS.close.watchesSave) return;
+  const close = M.FS.close;
+  M.FS.close = function (stream) {
+    const wrote = stream?.path === SAVE_FILE && (stream.flags & 3) !== 0;
+    const result = close.apply(this, arguments);
+    if (wrote) saveChanged();
+    return result;
+  };
+  M.FS.close.watchesSave = true;
+}
+
+// The first save goes out at once, and then at most one every half second
+// (games that save every frame would flood the page otherwise).
+function saveChanged() {
+  if (saveTimer) {
+    saveWaiting = true;
+    return;
+  }
+  flushSave();
+  saveTimer = setTimeout(() => {
+    saveTimer = 0;
+    if (saveWaiting) saveChanged();
+  }, 500);
+}
+
+function flushSave() {
+  saveWaiting = false;
+  if (!Module) return;
+  let data;
+  try {
+    if (Module.FS.stat(SAVE_FILE).size > SAVE_LIMIT) {
+      output('err', `The save is over ${SAVE_LIMIT} bytes, so it wasn't kept.`);
+      return;
+    }
+    data = Module.FS.readFile(SAVE_FILE, { encoding: 'utf8' });
+  } catch {
+    return; // the game removed it
+  }
+  if (data === lastSave) return;
+  lastSave = data;
+  if (savesToParent) {
+    window.parent.postMessage({ source: 'love-player', type: 'save', data }, '*');
+    return;
+  }
+  try {
+    const key = localSaveKey();
+    if (key && data && data !== '{}') localStorage.setItem(key, data);
+    else if (key) localStorage.removeItem(key);
+  } catch { /* no storage here */ }
+}
+
+// The last save before the page goes away, if it was held back.
+function flushWaitingSave() {
+  if (saveWaiting) flushSave();
+}
+document.addEventListener('visibilitychange', () => document.hidden && flushWaitingSave());
+window.addEventListener('pagehide', flushWaitingSave);
 
 function writeFiles(M, files) {
   for (const [rawPath, data] of Object.entries(files)) {
@@ -379,12 +475,14 @@ function writeFiles(M, files) {
   }
 }
 
-/** game: {love: Uint8Array} | {files: {path: string|Uint8Array}} */
+/** game: {love: Uint8Array} | {files: {path: string|Uint8Array}}, and save: last time's save */
 async function start(game) {
   if (running) return;
   if (embedded) showStatus('Starting…', { progress: null });
   const M = await engineReady;
-  await (savesReady ||= mountSaves(M));
+  mkdirp(M.FS, SAVE_ROOT);
+  putSave(M, embedded ? game.save : await saveLoaded);
+  watchSave(M);
 
   let arg;
   if (game.love) {
@@ -433,7 +531,7 @@ async function onQuit(code) {
   $('#dialog-bar').hidden = true;
   dialogRequest = null;
   flushError();
-  await syncSaves(false);
+  flushWaitingSave();
   post({ type: 'quit', code });
   if (!embedded) {
     showMessage(code ? `The game exited with code ${code}.` : 'The game has quit.', { progress: false });
@@ -557,7 +655,7 @@ async function startWithSplash(game, name) {
   const splash = await readSplash(game);
   showSplash(splash);
   const shown = new Promise((resolve) => setTimeout(resolve, Math.max(0, Math.min(10, Number(splash.duration) || 0)) * 1000));
-  await Promise.all([engineReady, savesReady]);
+  await Promise.all([engineReady, saveLoaded]);
   progressEl.classList.remove('indeterminate');
   progressEl.style.width = '100%';
   await shown;
@@ -587,7 +685,7 @@ if (embedded) {
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent || !e.data || typeof e.data !== 'object') return;
     const msg = e.data;
-    if (msg.type === 'run') start(msg.love ? { love: msg.love } : { files: msg.files || {} });
+    if (msg.type === 'run') start({ ...(msg.love ? { love: msg.love } : { files: msg.files || {} }), save: msg.save });
     else if (msg.type === 'stop') Module?._loveweb_quit();
     else if (msg.type === 'pause') Module?._loveweb_set_paused(msg.paused ? 1 : 0);
     else if (msg.type === 'focus') canvas.focus();
