@@ -1,6 +1,11 @@
 /* Cupid editor
  *
- * Built on ../shared/tokens.css (loaded first). Flat and a little brutalist:
+ * The look that people see comes from portal.css, loaded last: a skin in
+ * the style of the Cupid site (a game portal from the Flash years). This
+ * file is the layout and the plain base under it, which high contrast
+ * shows as it is.
+ *
+ * Built on ../shared/tokens.css (loaded first). The base is flat and a little brutalist:
  * hard edges, solid color blocks, no gradients, no blurred shadows. Areas
  * are told apart by their background, not by borders: the chrome (top bar,
  * sidebar, panel headers) sits on --bg, the editor and console on --surface.
