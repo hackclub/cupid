@@ -1,5 +1,6 @@
 // The landing page: the rules from /api/config, the link to Heart Catcher,
-// the sign-in link that turns into a link to the account, and a few games.
+// the sign-in link that turns into a link to the account, and a few games
+// (only for people who are signed in).
 
 import { $, h, account, api, card, editorUrl, galleryText, siteConfig, skeletons } from './site.js';
 
@@ -10,17 +11,20 @@ siteConfig().then((c) => {
 // Links that open one of the editor's examples.
 for (const a of document.querySelectorAll('[data-template-link]')) a.href = `${editorUrl()}#template=${a.dataset.templateLink}`;
 
+// Signed in: the sign-in link goes to the account, and new games show.
 account().then((user) => {
+  if (!user) return;
   const link = $('#hero-signin');
-  if (user && link) {
+  if (link) {
     link.textContent = 'or go to your account';
     link.href = '/account';
   }
+  loadGames();
 });
 
-const grid = $('#fresh-games');
-grid.replaceChildren(...skeletons(4));
-(async () => {
+async function loadGames() {
+  const grid = $('#fresh-games');
+  grid.replaceChildren(...skeletons(4));
   try {
     let { games, gallery } = await api('/api/games?sort=shipped&limit=4');
     if (gallery && !gallery.open) {
@@ -39,4 +43,4 @@ grid.replaceChildren(...skeletons(4));
   } catch {
     grid.replaceChildren();
   }
-})();
+}

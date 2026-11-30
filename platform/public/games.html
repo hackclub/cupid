@@ -11,7 +11,6 @@
 <meta name="cupid-player-origin" content="">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<script src="/theme.js"></script>
 <link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/site.css">
 <script type="module" src="/gallery.js"></script>
@@ -21,6 +20,12 @@
 <main id="main">
 <div class="wrap page">
   <div class="section-title"><h1>Games</h1><a class="c-btn green" data-editor-link href="/">Make a game</a></div>
+  <section class="empty coming-soon" id="coming-soon" hidden>
+    <h2>Coming Soon!</h2>
+    <p class="muted">The games gallery isn't open yet. In the meantime, you can start making your own game.</p>
+    <div class="row center mt-16"><a class="c-btn" href="/signin">Sign in with Hack Club</a></div>
+  </section>
+  <div id="gallery" hidden>
   <div class="toolbar">
     <form class="search" id="search" role="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -35,6 +40,7 @@
   </div>
   <div class="grid stagger" id="games" aria-live="polite"></div>
   <div class="row center mt-16"><button class="c-btn" id="more" type="button" hidden>Load more</button></div>
+  </div>
 </div>
 </main>
 <!--#footer-->

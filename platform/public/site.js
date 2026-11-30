@@ -1,6 +1,6 @@
 // Shared by every page: helpers, the header (account, coins, staff
-// links), the footer's theme and contrast switches, toasts, dialogs and
-// the little heart bursts.
+// links, and links only for people who are signed in), toasts, dialogs
+// and the little heart bursts.
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -434,6 +434,7 @@ if (slot && !('noAccountLink' in document.body.dataset)) {
       items.push(h('a', { class: 'coins-chip', id: 'coins-chip', href: '/account#coins', title: 'Your coins' },
         coin(), h('span', { class: 'n', 'data-value': '0' }, '0'), h('span', { class: 'sr-only' }, 'coins')));
       items.push(h('a', { class: 'account-link', href: '/account', title: `Signed in as @${user.username}` }, avatar(user), h('span', {}, user.displayName)));
+      for (const el of document.querySelectorAll('[data-signed-in]')) el.hidden = false;
       for (const a of document.querySelectorAll('[data-role]')) {
         const rank = { reviewer: 1, admin: 2 };
         if ((rank[user.role] || 0) >= rank[a.dataset.role]) a.hidden = false;
@@ -445,33 +446,3 @@ if (slot && !('noAccountLink' in document.body.dataset)) {
     if (user) showCoins(user.coins);
   });
 } else if (slot) slot.remove();
-
-// ---------------------------------------------------------------------------
-// The footer: theme (system → light → dark) and high contrast
-
-function setPref(key, value) {
-  try {
-    if (value) localStorage.setItem(key, value);
-    else localStorage.removeItem(key);
-  } catch { /* private mode: this page only */ }
-  window.cupidApplyTheme?.();
-}
-
-function syncToggles() {
-  const choice = document.documentElement.dataset.themeChoice || 'system';
-  const label = $('[data-theme-label]');
-  if (label) label.textContent = choice[0].toUpperCase() + choice.slice(1);
-  $('#contrast-toggle')?.setAttribute('aria-pressed', String(document.documentElement.dataset.contrast === 'high'));
-}
-
-$('#theme-toggle')?.addEventListener('click', () => {
-  const order = ['system', 'light', 'dark'];
-  const choice = document.documentElement.dataset.themeChoice || 'system';
-  setPref('cupid.theme', order[(order.indexOf(choice) + 1) % order.length]);
-  syncToggles();
-});
-$('#contrast-toggle')?.addEventListener('click', () => {
-  setPref('cupid.contrast', document.documentElement.dataset.contrast === 'high' ? '' : 'high');
-  syncToggles();
-});
-syncToggles();

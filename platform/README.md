@@ -382,11 +382,12 @@ platform/
   change a page, run `python3 dev/pages.py`. The server fills in the header,
   the footer and the editor's URL. `site.css` is built on `tokens.css`
   (`web/shared/tokens.css`), which the editor and the player share and which
-  `copy-player.sh` copies in. The style is flat, with hard edges, blocks of
-  color and no gradients. Contrast comes from color rather than borders, and
-  borders only appear in high-contrast mode (the footer has the switch for
-  it, next to the theme switch). The site uses no external fonts or scripts,
-  and the CSP allows only the site's own.
+  `copy-player.sh` copies in. The site looks like a game portal from the
+  Flash years (glossy buttons, boxes with gradient title strips, a tiled
+  wallpaper), and `site.css` overrides the shared tokens for it. It has one
+  look, with no light, dark or high-contrast switch; only the editor has
+  those. The site uses no external fonts or scripts, and the CSP allows only
+  the site's own.
 - **Files:** each has a row in `files`, and its bytes are in R2 or in
   `file_blobs`, under keys such as `games/<id>/source-<sha>.love`,
   `games/<id>/thumbnail-<sha>.png`, `ships/<ship>.love`,

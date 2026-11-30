@@ -1,7 +1,8 @@
 // The gallery: newest, most played, most liked or shipped games, and
-// search. It opens once a few ships are approved; until then it says so.
+// search. People who aren't signed in see "Coming Soon!" instead. It opens
+// once a few ships are approved; until then it says so.
 
-import { $, $$, h, api, card, skeletons, editorUrl, galleryText } from './site.js';
+import { $, $$, h, account, api, card, skeletons, editorUrl, galleryText } from './site.js';
 
 const grid = $('#games');
 const more = $('#more');
@@ -81,4 +82,11 @@ form.q.addEventListener('input', () => {
 form.addEventListener('submit', (e) => { e.preventDefault(); q = form.q.value.trim(); pushUrl(); load(true); });
 more.addEventListener('click', () => load(false));
 syncTabs();
-load(true);
+account().then((user) => {
+  if (!user) {
+    $('#coming-soon').hidden = false;
+    return;
+  }
+  $('#gallery').hidden = false;
+  load(true);
+});

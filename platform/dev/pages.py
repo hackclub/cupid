@@ -16,7 +16,6 @@ HEAD = '''<!doctype html>
 <meta name="cupid-player-origin" content="">
 <meta name="color-scheme" content="light">
 {robots}<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<script src="/theme.js"></script>
 <link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/site.css">
 {script}</head>
@@ -94,13 +93,13 @@ page('index.html', 'Cupid · Make a game, get real things for it', '''
         </ol>
       </section>
 
-      <section class="box" aria-labelledby="fresh">
+      <section class="box" aria-labelledby="fresh" id="fresh-box" data-signed-in hidden>
         <div class="box-head"><h2 id="fresh">New games</h2><a href="/games">See all games</a></div>
         <div class="grid" id="fresh-games"></div>
       </section>
 
       <section class="box" id="faq" aria-labelledby="faq-title">
-        <h2 id="faq-title">Questions</h2>
+        <h2 id="faq-title">Frequently Asked Questions</h2>
         <div class="faq">
           <details><summary>Who can join?</summary><div class="answer"><p>Teenagers from 13 to 18, anywhere in the world. You verify your age once through Hack Club, and the same check works for every Hack Club program. You don't need to know how to code yet.</p></div></details>
           <details><summary>Which time counts?</summary><div class="answer"><p>Only the time that you spend coding. Hackatime records it while you write code in the editor. Time in the sprite, scene, sound and music editors doesn't count, and neither does idle time. AI coding tools count for at most a third of the time that they track.</p></div></details>
@@ -136,6 +135,12 @@ page('index.html', 'Cupid · Make a game, get real things for it', '''
 page('games.html', 'Games · Cupid', '''
 <div class="wrap page">
   <div class="section-title"><h1>Games</h1><a class="c-btn green" data-editor-link href="/">Make a game</a></div>
+  <section class="empty coming-soon" id="coming-soon" hidden>
+    <h2>Coming Soon!</h2>
+    <p class="muted">The games gallery isn't open yet. In the meantime, you can start making your own game.</p>
+    <div class="row center mt-16"><a class="c-btn" href="/signin">Sign in with Hack Club</a></div>
+  </section>
+  <div id="gallery" hidden>
   <div class="toolbar">
     <form class="search" id="search" role="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -150,6 +155,7 @@ page('games.html', 'Games · Cupid', '''
   </div>
   <div class="grid stagger" id="games" aria-live="polite"></div>
   <div class="row center mt-16"><button class="c-btn" id="more" type="button" hidden>Load more</button></div>
+  </div>
 </div>
 ''', 'gallery.js')
 

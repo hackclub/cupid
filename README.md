@@ -97,13 +97,17 @@ and Airtable, how to deploy, and the API.
 
 ## The look
 
-`web/shared/tokens.css` has the design tokens that the editor, the asset tools, the player and the site all share:
+`web/shared/tokens.css` has the design tokens that the editor, the asset tools, the player and the site all share.
+The site and the editor look like a game portal from the Flash years:
 
-- The style is flat and a little brutalist: hard edges, solid blocks of color, no gradients and no blurred shadows.
-- Areas are set apart by their background color, not by borders. Borders only appear in high-contrast mode. You
-  can turn it on in Settings › Appearance in the editor, or in the footer of the site.
-- Motion is short and physical. Things lift when you hover over them, press down when you click them, and pop
-  when they change. All motion turns off when `prefers-reduced-motion` is set.
+- The site (`platform/public/site.css`) has a tiled night-sky wallpaper, a centered page, a logo banner over a
+  glossy tab bar, boxes with purple title strips, glossy buttons and small Verdana text. It has one look, with no
+  light, dark or high-contrast switch.
+- The editor's skin is `web/editor/portal.css`, loaded last: the same banner, title strips and glossy buttons.
+  It has a light and a dark theme, and high contrast (Settings › Appearance), which keeps the plain
+  black-and-white base from `editor.css`.
+- Motion is short and quiet. Buttons brighten on hover and sink when you click them; only the main actions glow.
+  All motion turns off when `prefers-reduced-motion` is set.
 
 # The engine
 

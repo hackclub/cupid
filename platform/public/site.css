@@ -1,8 +1,8 @@
 /* Cupid's YSWS site: a game portal from the Flash years. A tiled night-sky
  * wallpaper, a centered page, a logo banner over a glossy tab bar, boxes
  * with gradient title strips, small Verdana text, blue links and glossy
- * buttons. One look for everyone (no light or dark switch); high contrast
- * is the one alternative. tokens.css is shared with the editor, so the
+ * buttons. One look for everyone: no light or dark switch, and no high
+ * contrast (only the editor has that). tokens.css is shared with the editor, so the
  * site overrides its tokens here instead of changing them there. */
 
 :root:root:root {
@@ -228,14 +228,6 @@ img.avatar { display: inline-block; }
 .footer-links a:first-child { border-left: 0; }
 .footer-hq a { font-weight: normal; }
 .footer-about { max-width: 70ch; }
-.footer-toggles { display: flex; gap: 8px; justify-content: center; }
-.toggle {
-  display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; cursor: pointer; font-size: 11px;
-  background: rgba(255, 255, 255, 0.08); color: #e6ddfa; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 3px;
-}
-.toggle:hover { background: rgba(255, 255, 255, 0.16); }
-.toggle-dot { width: 10px; height: 10px; border-radius: 2px; background: rgba(255, 255, 255, 0.4); }
-.toggle[aria-pressed="true"] .toggle-dot { background: var(--yellow); }
 
 /* ---------------------------------------------------------------- Buttons
  * Glossy: a lighter top half and a darker bottom half with a hard line in
@@ -453,6 +445,8 @@ img.avatar { display: inline-block; }
 .grid > .empty, .shop-grid > .empty, .grid > .muted, .grid > .notice { grid-column: 1 / -1; }
 .empty { padding: 28px 18px; text-align: center; background: var(--surface-2); border-style: dashed; }
 .empty h3 { margin-bottom: 6px; }
+.coming-soon { padding: 40px 18px; }
+.coming-soon h2 { font-size: 30px; margin-bottom: 8px; text-shadow: 0 1px 0 #fff; }
 .empty .c-btn { margin-top: 12px; }
 
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
@@ -813,48 +807,3 @@ a.step:hover { border-color: var(--pink); text-decoration: none; color: inherit;
 .mb-24 { margin-bottom: 18px; }
 .narrow { max-width: 560px; }
 .grow { flex: 1; }
-
-/* ---------------------------------------------------------------- High contrast
- * Black on white, no gradients or glows, a black rim on every control and
- * box, underlined links, and a thick yellow-and-black focus ring. */
-
-:root:root:root[data-contrast="high"] {
-  --wall: #000; --page: #fff; --bg: #fff; --bg-2: #fff; --surface: #fff; --surface-2: #fff; --surface-3: #fff;
-  --fg: #000; --fg-muted: #000; --fg-subtle: #222; --line-c: #000; --link: #0000c8; --link-hover: #000;
-  --head-1: #000; --head-2: #000; --head-line: #000; --focus: #000;
-  --tint-pink: #fff; --tint-pink-fg: #000; --tint-yellow: #fff; --tint-yellow-fg: #000; --tint-blue: #fff; --tint-blue-fg: #000;
-  --tint-green: #fff; --tint-green-fg: #000; --tint-violet: #fff; --tint-violet-fg: #000;
-  --ok: #004d00; --ok-bg: #fff; --warn: #000; --warn-bg: #fff; --bad: #a00000; --bad-bg: #fff; --info-bg: #fff;
-}
-:root[data-contrast="high"] body { background: #000; }
-:root[data-contrast="high"] a { text-decoration: underline; }
-:root[data-contrast="high"] :focus-visible { outline: 3px solid #000; box-shadow: 0 0 0 6px #ffd400; }
-:root[data-contrast="high"] h1, :root[data-contrast="high"] h2, :root[data-contrast="high"] h3 { color: #000; text-shadow: none; }
-:root[data-contrast="high"] .banner, :root[data-contrast="high"] .nav, :root[data-contrast="high"] .footer, :root[data-contrast="high"] .spotlight {
-  background: #000 !important; border-color: #fff; box-shadow: none;
-}
-:root[data-contrast="high"] .nav a { text-shadow: none; border-right-color: #fff; box-shadow: none; }
-:root[data-contrast="high"] .nav a[aria-current="page"] { background: #fff !important; color: #000; }
-:root[data-contrast="high"] .brand-name { text-shadow: none; }
-:root[data-contrast="high"] .c-btn, :root[data-contrast="high"] .tabs button, :root[data-contrast="high"] .tabs a, :root[data-contrast="high"] .play-big,
-:root[data-contrast="high"] .card .thumb::after, :root[data-contrast="high"] .c-chip {
-  background: #fff !important; color: #000 !important; border: 2px solid #000 !important; text-shadow: none !important; box-shadow: none !important; filter: none !important;
-}
-:root[data-contrast="high"] .c-btn.primary, :root[data-contrast="high"] .c-btn.green, :root[data-contrast="high"] .c-btn.cta,
-:root[data-contrast="high"] .tabs [aria-pressed="true"], :root[data-contrast="high"] .tabs [aria-selected="true"], :root[data-contrast="high"] .like-btn[aria-pressed="true"] {
-  background: #000 !important; color: #fff !important;
-}
-:root[data-contrast="high"] .c-btn.ghost { border-color: transparent !important; color: #0000c8 !important; text-decoration: underline; }
-:root[data-contrast="high"] .panel > h2:first-child, :root[data-contrast="high"] .panel > h3:first-child, :root[data-contrast="high"] .box > h2:first-child,
-:root[data-contrast="high"] .box > h3:first-child, :root[data-contrast="high"] .box-head, :root[data-contrast="high"] .acct-section > h2:first-child,
-:root[data-contrast="high"] .ship-box > h2:first-child, :root[data-contrast="high"] .dialog-body > h2:first-child { background: #000 !important; color: #fff; text-shadow: none; }
-:root[data-contrast="high"] .panel, :root[data-contrast="high"] .box, :root[data-contrast="high"] .card, :root[data-contrast="high"] .item,
-:root[data-contrast="high"] .list, :root[data-contrast="high"] .acct-coins, :root[data-contrast="high"] .acct-setup,
-:root[data-contrast="high"] .acct-settings > summary, :root[data-contrast="high"] .game-settings > summary, :root[data-contrast="high"] .stage-bar,
-:root[data-contrast="high"] table.data th, :root[data-contrast="high"] .dialog-foot, :root[data-contrast="high"] .toast {
-  background: #fff !important; color: #000; border: 2px solid #000;
-}
-:root[data-contrast="high"] .toast { border-left-width: 8px; }
-:root[data-contrast="high"] .coins-chip, :root[data-contrast="high"] .account-link { background: #fff; color: #000; border: 2px solid #fff; }
-:root[data-contrast="high"] .spotlight h1, :root[data-contrast="high"] .spotlight .lead, :root[data-contrast="high"] .hero-sponsor, :root[data-contrast="high"] .hero-who { color: #fff; }
-:root[data-contrast="high"] .spotlight a:not(.c-btn) { color: #fff; }
