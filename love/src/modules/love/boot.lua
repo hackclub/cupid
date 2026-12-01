@@ -231,7 +231,9 @@ function love.init()
 		appendidentity = false,
 		externalstorage = false, -- Only relevant for Android.
 		gammacorrect = nil, -- Moved to t.graphics.
-		highdpi = false,
+		-- On the web the player draws the game at the size it's shown (see
+		-- web/player/player.js), so it's sharp on any screen and at any scale.
+		highdpi = love._os == "Web",
 		renderers = nil, -- Moved to t.graphics.
 		excluderenderers = nil, -- Moved to t.graphics.
 		trackpadtouch = false,

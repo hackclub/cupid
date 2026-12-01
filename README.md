@@ -553,6 +553,11 @@ Player URL options:
     In other cases, and always for `savefile`, the player shows a small bar. The bar has a "Choose file…" or "Save"
     button and a Cancel button. When the user clicks the button, the picker opens.
 - Games with `t.window.resizable = true` fill the page and get `love.resize`.
+- `t.highdpi` is on by default, and the player draws a game at the size the page shows it, so games stay sharp on any
+  screen and at any scale. `love.graphics.getWidth` stays the window size; `love.graphics.getDPIScale` says how many
+  screen pixels a window pixel gets (2.67 for an 800×600 window shown at 1066×800 on a 2× screen). When the shown size
+  changes, the game gets `love.resize` with the same size. `t.highdpi = false` draws at the window size and lets the
+  browser stretch it. `?scale=integer` (Pixel-perfect) also draws at the window size, then scales by whole pixels.
 - `love.window.setFullscreen` resizes the game immediately. The browser goes into real fullscreen on the next click or
   key press. Browsers allow fullscreen only after a user gesture.
 

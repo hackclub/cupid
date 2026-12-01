@@ -156,33 +156,90 @@ function fail(text) {
 }
 
 // ---------------------------------------------------------------------------
-// Canvas fitting. SDL sizes the canvas to the LÖVE window; we scale it to fit
-// the page while keeping its aspect ratio.
+// Canvas fitting. Fixed-size games are scaled to fit the page, keeping their
+// aspect ratio. Resizable games get the whole page, like a maximized desktop
+// window (they receive love.resize); so do fullscreen and borderless ones:
+// the page is their screen.
+//
+// Games are drawn at the size they're shown, so they're sharp on any screen
+// and at any scale. SDL gives the window a pixel ratio (canvas pixels per
+// logical pixel; see lovePixelRatio in library_love.js), and LÖVE uses it as
+// its DPI scale. Here it's the screen's devicePixelRatio times how much the
+// page scales the window, and never below 1: a window shown smaller than its
+// size is drawn at its size and scaled down. Pixel-perfect scaling keeps 1, so
+// a game's pixels are scaled up whole, and games that set t.highdpi = false
+// always get 1.
+
+// The game window's logical size, from the engine (onLoveWindowSize), and
+// whether it fills the page.
+const gameWindow = { w: 0, h: 0, fill: false };
+let pixelRatio = Math.max(1, window.devicePixelRatio || 1);
+let ratioTimer = 0;
+
+// How much the page scales a fixed-size window of w x h, in CSS pixels.
+function fitScale(w, h) {
+  const dpr = window.devicePixelRatio || 1;
+  const scale = Math.min(window.innerWidth / w, window.innerHeight / h);
+  if (scaleMode === 'integer') return Math.max(1, Math.floor(scale * dpr) / dpr);
+  if (scaleMode === 'none') return 1;
+  return scale;
+}
+
+function ratioFor(w, h, fill) {
+  const dpr = window.devicePixelRatio || 1;
+  if (fill) return Math.max(1, dpr);
+  if (scaleMode === 'integer' || !w || !h) return 1;
+  return Math.max(1, dpr * fitScale(w, h));
+}
+
+// The engine is about to make the window w x h: SDL reads the pixel ratio
+// right after this.
+function onWindowSize(w, h, fill) {
+  gameWindow.w = w;
+  gameWindow.h = h;
+  gameWindow.fill = fill;
+  clearTimeout(ratioTimer);
+  pixelRatio = ratioFor(w, h, fill);
+}
+
+// Changes the window's pixel ratio: SDL resizes the canvas's backing store
+// and the game gets love.resize. While the page is being resized (dragging
+// the editor's divider, say) that waits until it settles; the browser
+// scales the canvas in between.
+function setPixelRatio(ratio, now) {
+  clearTimeout(ratioTimer);
+  if (Math.abs(ratio - pixelRatio) < 1e-3) return;
+  const apply = () => {
+    pixelRatio = ratio;
+    if (running) Module?._loveweb_refresh_pixel_ratio?.();
+  };
+  if (now) apply();
+  else ratioTimer = setTimeout(apply, 150);
+}
 
 function fitCanvas() {
-  const dpr = window.devicePixelRatio || 1;
   const sw = window.innerWidth;
   const sh = window.innerHeight;
 
-  // Resizable games get the whole page, like a maximized desktop window
-  // (they receive love.resize). So do fullscreen and borderless ones: the
-  // page is their screen. Fixed-size games are scaled to fit.
-  if (running && Module?._loveweb_fit_window?.(sw, sh)) {
+  if (running && gameWindow.fill) {
+    // SDL also resizes these itself when the screen's pixel ratio changes,
+    // and reads the ratio then, so it has to be current.
+    setPixelRatio(ratioFor(sw, sh, true), true);
+    Module?._loveweb_fit_window?.(sw, sh);
     canvas.style.setProperty('--fit-w', `${sw}px`);
     canvas.style.setProperty('--fit-h', `${sh}px`);
     return;
   }
 
-  // SDL keeps the backing store at pixel size; the logical size is what the
-  // game asked for, which SDL writes as the element's inline CSS size.
-  const w = parseFloat(canvas.style.width) || canvas.width;
-  const h = parseFloat(canvas.style.height) || canvas.height;
+  // Without the engine's size (before the game starts), SDL's inline CSS
+  // size is the window size when the pixel ratio isn't 1.
+  const w = gameWindow.w || parseFloat(canvas.style.width) || canvas.width;
+  const h = gameWindow.h || parseFloat(canvas.style.height) || canvas.height;
   if (!w || !h) return;
-  let scale = Math.min(sw / w, sh / h);
-  if (scaleMode === 'integer') scale = Math.max(1, Math.floor(scale * dpr) / dpr);
-  else if (scaleMode === 'none') scale = 1;
+  const scale = fitScale(w, h);
   canvas.style.setProperty('--fit-w', `${Math.floor(w * scale)}px`);
   canvas.style.setProperty('--fit-h', `${Math.floor(h * scale)}px`);
+  if (running && gameWindow.w) setPixelRatio(ratioFor(w, h, false), false);
 }
 
 new MutationObserver(fitCanvas).observe(canvas, { attributes: true, attributeFilter: ['width', 'height', 'style'] });
@@ -320,6 +377,8 @@ const engineReady = createLove({
   printErr: (t) => output('err', t),
   onLoveQuit: (code) => onQuit(code),
   onLoveWindowMode: onWindowMode,
+  onLoveWindowSize: onWindowSize,
+  lovePixelRatio: () => pixelRatio,
   loveRequestGesture: requestGesture,
   onAbort: (what) => fail(`The engine crashed: ${what}`),
 }).then((M) => {

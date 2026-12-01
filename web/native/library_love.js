@@ -11,6 +11,14 @@
 //                                    setFullscreen); fullscreen is what it
 //                                    asked for. Fullscreen and borderless
 //                                    windows fill the page like resizable ones.
+//   onLoveWindowSize(w, h, fill)     the window is about to become w x h
+//                                    (logical pixels); fill is true when it
+//                                    fills the page (resizable, fullscreen or
+//                                    borderless). Called before SDL reads the
+//                                    pixel ratio for that size.
+//   lovePixelRatio()                 the pixel ratio SDL gives high-DPI
+//                                    windows: canvas pixels per logical pixel.
+//                                    By default the screen's devicePixelRatio.
 addToLibrary({
   loveweb_on_quit: (code, restart) => {
     if (Module.onLoveQuit) Module.onLoveQuit(code, !!restart);
@@ -18,6 +26,19 @@ addToLibrary({
 
   loveweb_window_mode_changed: (fullscreen) => {
     if (Module.onLoveWindowMode) Module.onLoveWindowMode(!!fullscreen);
+  },
+
+  loveweb_window_will_resize: (w, h, fill) => {
+    if (Module.onLoveWindowSize) Module.onLoveWindowSize(w, h, !!fill);
+  },
+
+  // Replaces Emscripten's own, which SDL calls: the player draws games at
+  // the size they're shown, not at their window size, by giving a ratio
+  // that includes how much the page scales the canvas.
+  emscripten_get_device_pixel_ratio: () => {
+    const ratio = Module.lovePixelRatio?.();
+    if (ratio > 0) return ratio;
+    return (typeof devicePixelRatio == 'number' && devicePixelRatio) || 1.0;
   },
 
   // ---------------------------------------------------------------------------

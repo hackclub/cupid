@@ -317,6 +317,22 @@ EMSCRIPTEN_KEEPALIVE int loveweb_fit_window(int w, int h)
 	return 1;
 }
 
+// The page now shows the game at a different size, or the screen's pixel
+// ratio changed. SDL reads the pixel ratio again (player.js picks it, see
+// library_love.js) and resizes the canvas's backing store to match; the game
+// gets love.resize with the same size and a new DPI scale. Only windows with
+// high DPI (on by default on the web) follow the ratio.
+EMSCRIPTEN_KEEPALIVE void loveweb_refresh_pixel_ratio()
+{
+	SDL_Window *window = SDL_GL_GetCurrentWindow();
+	if (window == nullptr || (SDL_GetWindowFlags(window) & SDL_WINDOW_HIGH_PIXEL_DENSITY) == 0)
+		return;
+
+	int w = 0, h = 0;
+	SDL_GetWindowSize(window, &w, &h);
+	SDL_SetWindowSize(window, w, h);
+}
+
 // Committed text from the page's hidden text field (love.textinput).
 EMSCRIPTEN_KEEPALIVE void loveweb_text_input(const char *text)
 {

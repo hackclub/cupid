@@ -140,6 +140,9 @@ public:
 
 private:
 
+	// The window's size in DPI-scaled units (love.graphics.getDimensions).
+	void getScaledSize(double &w, double &h) const;
+
 	struct ContextAttribs
 	{
 		int versionMajor;

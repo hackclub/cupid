@@ -56,6 +56,7 @@ void loveweb_show_file_dialog(void *state, int type, const char *title,
                               const char *defaultname, const char *const *filters,
                               int nfilters, int multiselect);
 void loveweb_window_mode_changed(int fullscreen);
+void loveweb_window_will_resize(int width, int height, int fill);
 }
 
 // The page's viewport in CSS pixels. In a browser this is the "desktop": the
@@ -573,6 +574,8 @@ bool Window::setWindow(int width, int height, WindowSettings *settings)
 		f.resizable = true;
 	}
 	f.fullscreen = false;
+	// Before SDL reads the pixel ratio for the new size.
+	loveweb_window_will_resize(width, height, f.resizable ? 1 : 0);
 #endif
 
 	int x = f.x;
@@ -712,7 +715,7 @@ bool Window::setWindow(int width, int height, WindowSettings *settings)
 	if (graphics.get())
 	{
 		double scaledw, scaledh;
-		fromPixels((double) pixelWidth, (double) pixelHeight, scaledw, scaledh);
+		getScaledSize(scaledw, scaledh);
 
 		graphics::Graphics::BackbufferSettings backbufferSettings;
 		backbufferSettings.width = (int)scaledw;
@@ -783,7 +786,7 @@ bool Window::onSizeChanged(int width, int height)
 	if (graphics.get())
 	{
 		double scaledw, scaledh;
-		fromPixels((double) pixelWidth, (double) pixelHeight, scaledw, scaledh);
+		getScaledSize(scaledw, scaledh);
 		graphics->backbufferChanged((int) scaledw, (int) scaledh, pixelWidth, pixelHeight);
 	}
 
@@ -863,7 +866,7 @@ void Window::updateSettings(const WindowSettings &newsettings, bool updateGraphi
 	if (updateGraphicsViewport && graphics.get())
 	{
 		double scaledw, scaledh;
-		fromPixels((double) pixelWidth, (double) pixelHeight, scaledw, scaledh);
+		getScaledSize(scaledw, scaledh);
 		graphics->backbufferChanged((int) scaledw, (int) scaledh, pixelWidth, pixelHeight);
 	}
 }
@@ -944,6 +947,7 @@ bool Window::setFullscreen(bool fullscreen, FullscreenType fstype)
 	int h = webWindowedHeight;
 	if (fill)
 		getWebPageSize(w, h);
+	loveweb_window_will_resize(w, h, (fill || webResizable) ? 1 : 0);
 	if (fill || !webResizable)
 		SDL_SetWindowSize(window, w, h);
 	SDL_SyncWindow(window);
@@ -1159,7 +1163,7 @@ Rect Window::getSafeArea() const
 	}
 
 	double dw, dh;
-	fromPixels(pixelWidth, pixelHeight, dw, dh);
+	getScaledSize(dw, dh);
 	return {0, 0, (int) dw, (int) dh};
 }
 
@@ -1524,6 +1528,20 @@ double Window::getNativeDPIScale() const
 	return love::android::getScreenScale();
 #else
 	return window != nullptr ? SDL_GetWindowDisplayScale(window) : 1.0;
+#endif
+}
+
+void Window::getScaledSize(double &w, double &h) const
+{
+#ifdef LOVE_EMSCRIPTEN
+	// That's the window size in a browser. The pixel size divided by the DPI
+	// scale is the same up to float error, but the player's pixel ratio often
+	// isn't a whole number, and truncating can lose a pixel (799x599 for an
+	// 800x600 window).
+	w = windowWidth;
+	h = windowHeight;
+#else
+	fromPixels((double) pixelWidth, (double) pixelHeight, w, h);
 #endif
 }
 
