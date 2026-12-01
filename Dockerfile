@@ -29,6 +29,8 @@ COPY platform/package.json platform/package-lock.json platform/
 RUN cd platform && npm ci --include=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
 COPY platform platform
 COPY web/shared web/shared
+# The editor's examples, served at /editor/examples (nuxt.config.ts).
+COPY web/examples web/examples
 # The pages (Nuxt): .output/ holds the built server and everything it needs.
 RUN cd platform && npx nuxt build && npm prune --omit=dev --ignore-scripts && npm cache clean --force \
  && rm -rf .nuxt legacy
