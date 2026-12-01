@@ -31,11 +31,11 @@
   --lift: 4px;         /* hard-shadow offset on hover */
 
   /* Motion */
-  --ease-out: cubic-bezier(.2, .9, .3, 1.2);   /* a little overshoot: pops */
+  --ease-out: cubic-bezier(.2, 0, 0, 1);   /* no overshoot: nothing bounces */
   --ease-snap: cubic-bezier(.2, 0, 0, 1);
-  --t-fast: 90ms;
-  --t-med: 180ms;
-  --t-slow: 320ms;
+  --t-fast: 70ms;
+  --t-med: 110ms;
+  --t-slow: 180ms;
 
   /* Brand palette (same in both themes; the theme picks which to lean on). */
   --pink: #ff3d8b;
@@ -225,14 +225,15 @@
   text-decoration: none;
   cursor: pointer;
   user-select: none;
-  transition: background-color var(--t-fast), color var(--t-fast), transform var(--t-fast) var(--ease-snap), box-shadow var(--t-fast) var(--ease-snap);
+  transition: background-color var(--t-fast), color var(--t-fast), box-shadow var(--t-fast);
 }
-/* Hover: a slightly deeper shade. Click: down by 1px. */
+/* Nothing moves: hover is a slightly deeper shade, a press a darker one
+   with an inset shadow, at once. */
 .c-btn:hover { background: color-mix(in srgb, var(--btn-bg) 88%, var(--fg)); }
-.c-btn:active { transform: translateY(1px); background: color-mix(in srgb, var(--btn-bg) 80%, var(--fg)); transition-duration: 40ms; }
-/* The main call to action of a page lifts with a hard shadow instead. */
-.c-btn.cta:hover { background: var(--btn-bg); transform: translate(calc(var(--lift) * -0.5), calc(var(--lift) * -0.5)); box-shadow: var(--lift) var(--lift) 0 var(--shadow-color); }
-.c-btn.cta:active { transform: none; box-shadow: none; }
+.c-btn:active { background: color-mix(in srgb, var(--btn-bg) 76%, var(--fg)); box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.25); transition-duration: 0ms; }
+/* The main call to action of a page gets a ring instead. */
+.c-btn.cta:hover { background: var(--btn-bg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--btn-bg) 40%, transparent); }
+.c-btn.cta:active { box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.25); }
 .c-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .c-btn[disabled], .c-btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; }
 .c-btn.primary { --btn-bg: var(--accent); --btn-fg: var(--accent-fg); }
@@ -295,28 +296,24 @@
 }
 a.c-card:hover, .c-card.lifts:hover { background: var(--surface-2); }
 
-/* A short pop used when something changes (a counter, a badge, a saved file). */
+/* A short flash used when something changes (a counter, a badge, a saved
+   file): it lights up and settles, without moving. */
 @keyframes c-pop {
-  0% { transform: scale(1); }
-  40% { transform: scale(1.18); }
-  100% { transform: scale(1); }
+  0% { filter: brightness(1.7) saturate(1.3); }
+  100% { filter: none; }
 }
 .c-pop { animation: c-pop var(--t-slow) var(--ease-out); }
 
-/* Things that arrive: slide up a little and appear. */
+/* Things that arrive: they fade in, quickly, where they are. */
 @keyframes c-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .c-in { animation: c-in var(--t-med) var(--ease-snap) both; }
 
-/* A wiggle for "no" (a bad input, a refused action). */
+/* A red flash for "no" (a bad input, a refused action). */
 @keyframes c-nope {
-  0%, 100% { transform: translateX(0); }
-  20% { transform: translateX(-5px); }
-  40% { transform: translateX(5px); }
-  60% { transform: translateX(-3px); }
-  80% { transform: translateX(3px); }
+  0%, 50% { background-color: var(--bad-bg); color: var(--bad); }
 }
 .c-nope { animation: c-nope 300ms var(--ease-snap); }
 

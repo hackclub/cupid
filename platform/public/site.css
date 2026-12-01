@@ -139,11 +139,11 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.95em; }
 /* The logo is pixel art that tools/logo.py writes into the header: Hack
    Club's red ribbon (2x) over the tile (2x) and the word (3x). The tile is as
    tall as the word; its empty top row and left column are pulled out of the
-   way so their edges line up. The tile hops one pixel on hover. */
+   way so their edges line up. The tile brightens on hover. */
 .brand-ribbon, .brand-mark, .brand-name { display: block; }
 .brand-row { display: flex; align-items: flex-start; gap: 9px; }
-.brand-mark { margin: -2px 0 0 -2px; transition: transform var(--t-med) var(--ease-out); }
-.brand:hover .brand-mark { transform: translateY(-2px); }
+.brand-mark { margin: -2px 0 0 -2px; transition: filter var(--t-fast); }
+.brand:hover .brand-mark { filter: brightness(1.15); }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .account-slot { display: inline-block; width: 120px; height: 26px; border-radius: 4px; background: rgba(255, 255, 255, 0.14); animation: shimmer 1.2s ease-in-out infinite alternate; }
 
@@ -170,8 +170,9 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.95em; }
   font: bold 13px/1 var(--font-ui); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 .coins-chip:hover { color: #fff3b0; text-decoration: none; filter: brightness(1.12); }
-.coins-chip.bump .coin { animation: coinflip 700ms var(--ease-out); }
-@keyframes coinflip { 0% { transform: rotateY(0); } 60% { transform: rotateY(360deg) scale(1.3); } 100% { transform: rotateY(360deg) scale(1); } }
+.coins-chip.bump { animation: chip-flash 500ms linear; }
+.coins-chip.bump .coin { animation: c-pop var(--t-slow) var(--ease-out); }
+@keyframes chip-flash { 0% { color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 0 3px rgba(255, 226, 122, 0.7); } }
 .account-link {
   display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px 0 2px; border-radius: 14px; color: #fff; font-weight: bold;
   background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.15);
@@ -235,10 +236,10 @@ img.avatar { display: inline-block; }
   border: 1px solid var(--gline); border-radius: 4px; color: var(--gfg);
   font: bold 12px/1 var(--font-ui); letter-spacing: 0; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 1px rgba(0, 0, 0, 0.12);
-  transition: filter var(--t-fast), box-shadow var(--t-fast), transform var(--t-fast);
+  transition: filter var(--t-fast), box-shadow var(--t-fast);
 }
 .c-btn:hover { color: var(--gfg); text-decoration: none; filter: brightness(1.07); }
-.c-btn:active { transform: translateY(1px); filter: brightness(0.95); box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.2); }
+.c-btn:active { filter: brightness(0.9); box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.25); transition-duration: 0ms; }
 .c-btn.primary { --g1: #ff92bf; --g2: #f24c8c; --g3: #de2770; --g4: #c0175b; --gline: #8f0e43; --gfg: #fff; }
 .c-btn.green { --g1: #a5ea83; --g2: #5fcb3e; --g3: #43b024; --g4: #2f9216; --gline: #23700f; --gfg: #fff; }
 .c-btn.blue { --g1: #95c8ff; --g2: #4c9cf2; --g3: #2b7fdc; --g4: #1d64ba; --gline: #164c90; --gfg: #fff; }
@@ -251,7 +252,7 @@ img.avatar { display: inline-block; }
 .c-btn.small { min-height: 24px; padding: 0 9px; font-size: 11px; }
 .c-btn.big { min-height: 42px; padding: 0 22px; font-size: 15px; border-radius: 6px; font-family: var(--font-display); }
 .c-btn.cta:hover { transform: none; filter: brightness(1.08); background: linear-gradient(var(--g1), var(--g2) 48%, var(--g3) 52%, var(--g4)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 0 0 3px rgba(255, 204, 51, 0.55), 0 0 14px rgba(255, 204, 51, 0.45); }
-.c-btn.cta:active { transform: translateY(1px); box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.2); }
+.c-btn.cta:active { box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.25); }
 .c-btn[disabled], .c-btn[aria-disabled="true"] { opacity: 0.5; filter: grayscale(0.5); cursor: not-allowed; transform: none; box-shadow: none; }
 .c-btn.busy { pointer-events: none; opacity: 0.8; }
 .c-btn .icon svg { width: 14px; height: 14px; display: block; }
@@ -415,12 +416,12 @@ img.avatar { display: inline-block; }
 .card .thumb img { width: 100%; height: 100%; object-fit: cover; }
 /* A "Play" pill appears over the picture on hover. */
 .card .thumb::after {
-  content: "Play"; position: absolute; left: 50%; top: 50%; translate: -50% -40%; padding: 6px 16px; border-radius: 14px; opacity: 0;
+  content: "Play"; position: absolute; left: 50%; top: 50%; translate: -50% -50%; padding: 6px 16px; border-radius: 14px; opacity: 0;
   font: bold 13px/1 var(--font-display); color: #fff; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.35);
   background: linear-gradient(#a5ea83, #5fcb3e 48%, #43b024 52%, #2f9216); border: 1px solid #23700f; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
-  transition: opacity var(--t-fast), translate var(--t-med) var(--ease-out);
+  transition: opacity var(--t-fast);
 }
-.card:hover .thumb::after { opacity: 1; translate: -50% -50%; }
+.card:hover .thumb::after { opacity: 1; }
 .thumb.placeholder { display: grid; place-items: center; }
 .thumb.placeholder span { font: bold 44px/1 var(--font-display); color: rgba(255, 255, 255, 0.85); }
 .card-body { padding: 6px 2px 2px; display: grid; gap: 2px; }
@@ -473,12 +474,12 @@ img.avatar { display: inline-block; }
   position: relative; display: inline-flex; align-items: center; gap: 10px; height: 56px; padding: 0 28px 0 22px; border-radius: 28px; color: #fff;
   background: linear-gradient(#a5ea83, #5fcb3e 48%, #43b024 52%, #2f9216); border: 1px solid #1d5c0c;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 4px 12px rgba(0, 0, 0, 0.5);
-  transition: filter var(--t-fast), box-shadow var(--t-fast), transform var(--t-fast);
+  transition: filter var(--t-fast), box-shadow var(--t-fast);
 }
 .play-big::after { content: "Play"; font: bold 22px/1 var(--font-display); text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.35); }
 .play-big svg { width: 22px; height: 22px; fill: currentColor; filter: drop-shadow(0 -1px 0 rgba(0, 0, 0, 0.3)); }
 .cover:hover .play-big, a:hover > .play-big { filter: brightness(1.08); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 0 0 4px rgba(255, 204, 51, 0.5), 0 4px 16px rgba(0, 0, 0, 0.5); }
-.cover:active .play-big { transform: translateY(1px); }
+.cover:active .play-big { filter: brightness(0.88); }
 .stage-bar {
   display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; padding: 6px 8px;
   background: linear-gradient(#faf9fc, #e3dfec); border: 1px solid var(--line-c); border-top: 0; border-radius: 0 0 6px 6px;
@@ -727,8 +728,8 @@ body.popup main { display: grid; place-items: center; padding: 32px 16px; backgr
 .toast.bad { border-left-color: #ff6a60; }
 .toast.good { border-left-color: #7fdc5a; }
 .toast.out { animation: toastout var(--t-med) var(--ease-snap) both; }
-@keyframes toastin { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
-@keyframes toastout { to { opacity: 0; transform: translateY(8px); } }
+@keyframes toastin { from { opacity: 0; } to { opacity: 1; } }
+@keyframes toastout { to { opacity: 0; } }
 
 /* Dialogs look like a window: a title strip, a white body, a gray footer. */
 dialog.c-dialog {
@@ -737,7 +738,7 @@ dialog.c-dialog {
 }
 dialog.c-dialog[open] { animation: dialogin var(--t-med) var(--ease-out); }
 dialog.c-dialog::backdrop { background: var(--backdrop); }
-@keyframes dialogin { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes dialogin { from { opacity: 0; } to { opacity: 1; } }
 .dialog-body { padding: 14px 16px; display: grid; gap: 12px; }
 .dialog-body > h2:first-child {
   margin: -14px -16px 2px; padding: 9px 14px; background: linear-gradient(var(--head-1), var(--head-2)); border-bottom: 1px solid var(--head-line);
@@ -748,12 +749,13 @@ dialog.c-dialog::backdrop { background: var(--backdrop); }
 .burst { position: fixed; z-index: 300; pointer-events: none; left: 0; top: 0; }
 .burst span {
   position: absolute; left: 0; top: 0; font-size: var(--s, 22px); color: var(--c, var(--pink)); line-height: 1;
-  animation: burst 900ms var(--ease-snap) forwards;
+  /* The hearts appear around the button and fade where they are. */
+  transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r));
+  animation: burst 700ms linear forwards;
 }
 @keyframes burst {
-  0% { transform: translate(-50%, -50%) scale(0.2); opacity: 1; }
-  70% { opacity: 1; }
-  100% { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) scale(1) rotate(var(--r)); opacity: 0; }
+  0%, 50% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
 .lightbox { position: fixed; inset: 0; z-index: 250; display: grid; place-items: center; background: var(--backdrop); padding: 16px; cursor: zoom-out; animation: c-in var(--t-med) both; }
@@ -775,8 +777,9 @@ dialog.c-dialog::backdrop { background: var(--backdrop); }
 .stagger > *:nth-child(7) { animation-delay: 180ms; }
 .stagger > *:nth-child(n+8) { animation-delay: 210ms; }
 
-.spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 700ms linear infinite; vertical-align: -2px; }
-@keyframes spin { to { transform: rotate(360deg); } }
+.spinner { display: inline-block; width: 12px; height: 12px; background: currentColor; animation: spin 800ms steps(1) infinite; vertical-align: -1px; }
+/* A square that blinks: nothing turns. */
+@keyframes spin { 50% { opacity: 0.3; } }
 
 .notfound { padding: 48px 0; text-align: center; }
 .notfound h1 { font-size: 72px; line-height: 1; }

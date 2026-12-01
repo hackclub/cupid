@@ -181,13 +181,13 @@ kbd {
   font-weight: 650;
   cursor: pointer;
   white-space: nowrap;
-  transition: transform var(--t-fast) var(--ease-snap), box-shadow var(--t-fast) var(--ease-snap), background-color var(--t-med), color var(--t-med);
+  transition: box-shadow var(--t-fast), background-color var(--t-fast), color var(--t-fast);
 }
 .btn:hover:not(:disabled) { background: color-mix(in srgb, var(--btn-bg) 88%, var(--fg)); }
-.btn:active:not(:disabled) { transform: translateY(1px); background: color-mix(in srgb, var(--btn-bg) 80%, var(--fg)); transition-duration: 40ms; }
-/* Only the main actions (Run, Publish) lift with a hard shadow. */
-.btn.cta:hover:not(:disabled) { background: var(--btn-bg); transform: translate(-2px, -2px); box-shadow: 2px 2px 0 var(--shadow-color); }
-.btn.cta:active:not(:disabled) { transform: none; box-shadow: none; }
+.btn:active:not(:disabled) { background: color-mix(in srgb, var(--btn-bg) 76%, var(--fg)); box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.25); transition-duration: 0ms; }
+/* Only the main actions (Run, Publish) get a ring on hover. Nothing moves. */
+.btn.cta:hover:not(:disabled) { background: var(--btn-bg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--btn-bg) 40%, transparent); }
+.btn.cta:active:not(:disabled) { box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.25); }
 .btn:disabled { opacity: .45; cursor: default; }
 .btn.small { height: 26px; padding: 0 9px; font-size: 12px; }
 .btn.primary { --btn-bg: var(--fg); --btn-fg: var(--bg); }
@@ -212,11 +212,11 @@ kbd {
   color: var(--fg-muted);
   cursor: pointer;
   flex: none;
-  transition: background-color var(--t-fast), color var(--t-fast), transform var(--t-fast) var(--ease-snap);
+  transition: background-color var(--t-fast), color var(--t-fast);
 }
 :root[data-contrast="high"] .icon-btn { border-color: var(--hc-border); }
 .icon-btn:hover:not(:disabled) { background: var(--surface-3); color: var(--fg); }
-.icon-btn:active:not(:disabled) { transform: scale(.9); }
+.icon-btn:active:not(:disabled) { background: color-mix(in srgb, var(--surface-3) 70%, var(--fg)); color: var(--fg); transition-duration: 0ms; }
 .icon-btn:disabled { opacity: .3; cursor: default; }
 .icon-btn.small { width: 26px; height: 26px; }
 .icon-btn[aria-pressed="true"] { color: var(--accent-2-fg); background: var(--accent-2); }
@@ -258,12 +258,12 @@ kbd {
   width: 16px;
   height: 16px;
   background: var(--fg-muted);
-  transition: transform var(--t-med) var(--ease-out), background-color var(--t-med);
+  transition: background-color var(--t-fast);
 }
-.switch:active::after { width: 20px; }
+.switch:active::after { background: var(--fg); }
 .switch[aria-checked="true"] { background: var(--accent-2); }
 .switch[aria-checked="true"]::after { transform: translateX(16px); background: #fff; }
-.switch[aria-checked="true"]:active::after { transform: translateX(12px); }
+.switch[aria-checked="true"]:active::after { background: var(--surface-3); }
 
 .segmented {
   display: inline-flex;
@@ -345,14 +345,12 @@ kbd {
   transition: background-color var(--t-med);
 }
 .brand:hover { background: var(--fg); color: var(--bg); }
-.brand:hover .brand-mark { animation: heartbeat 700ms var(--ease-out); }
+.brand:hover .brand-mark { filter: brightness(1.15); }
 /* The logo: pixel art that tools/logo.py writes into index.html. */
 .brand-mark, .brand-name { display: block; flex: none; }
 @keyframes heartbeat {
-  0%, 100% { transform: scale(1); }
-  20% { transform: scale(1.3); }
-  40% { transform: scale(.92); }
-  60% { transform: scale(1.15); }
+  0%, 100% { filter: none; }
+  25% { filter: brightness(1.5); }
 }
 
 .project-btn {
@@ -371,9 +369,9 @@ kbd {
   transition: background-color var(--t-fast);
 }
 .project-btn:hover { background: var(--surface-3); }
-.project-btn:hover .chev { transform: translateY(2px); }
+.project-btn:hover .chev { color: var(--fg); }
 .project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-btn .chev { color: var(--fg-subtle); transition: transform var(--t-fast) var(--ease-snap); }
+.project-btn .chev { color: var(--fg-subtle); transition: color var(--t-fast); }
 
 /* Run: a green block. Running: it turns into a dark block with a live dot. */
 .run-controls .run-btn {
@@ -402,7 +400,7 @@ kbd {
   font: 800 13px/1 var(--font-mono);
   text-decoration: none;
   border: var(--line) solid var(--hc-border);
-  transition: transform var(--t-fast) var(--ease-snap);
+  transition: background-color var(--t-fast);
 }
 .coins:hover { background: color-mix(in srgb, var(--tint-yellow) 85%, var(--fg)); }
 .coins.bump .coin { animation: c-pop var(--t-slow) var(--ease-out); }
@@ -573,7 +571,7 @@ kbd {
 .tree-row.active > .icon:not(.twisty), .tree-row.active .twisty { color: var(--bg); }
 .tree-row.drop-target { background: var(--tint-blue); color: var(--tint-blue-fg); }
 .tree-row.dragging { opacity: .45; }
-.tree-row .twisty { width: 14px; display: inline-flex; color: var(--fg-subtle); transition: transform var(--t-fast); }
+.tree-row .twisty { width: 14px; display: inline-flex; color: var(--fg-subtle); }
 .tree-row > .icon:not(.twisty) { color: var(--fg-subtle); }
 /* Each kind of asset gets its own color in the tree. */
 .tree-row[data-asset="image"] > .icon:not(.twisty) { color: var(--violet); }
@@ -606,10 +604,10 @@ kbd {
   letter-spacing: .06em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: background-color var(--t-fast), transform var(--t-fast) var(--ease-snap);
+  transition: background-color var(--t-fast);
 }
 .asset-new:hover { background: color-mix(in srgb, var(--tint, var(--surface-3)) 88%, var(--fg)); }
-.asset-new:active { transform: translateY(1px); }
+.asset-new:active { filter: brightness(0.88); transition-duration: 0ms; }
 .asset-new .icon svg { width: 18px; height: 18px; }
 .asset-new[data-tool="sprite"] { --tint: var(--tint-violet); --tint-fg: var(--tint-violet-fg); }
 .asset-new[data-tool="sfx"] { --tint: var(--tint-orange); --tint-fg: var(--tint-orange-fg); }
@@ -659,7 +657,7 @@ kbd {
   animation: tab-in var(--t-med) var(--ease-snap);
   transition: background-color var(--t-fast), color var(--t-fast);
 }
-@keyframes tab-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes tab-in { from { opacity: 0; } }
 .tab:hover { color: var(--fg); background: var(--surface-3); }
 .tab[aria-selected="true"] { color: var(--fg); background: var(--editor-bg); }
 .tab[aria-selected="true"]::before {
@@ -670,10 +668,9 @@ kbd {
   top: 0;
   height: 3px;
   background: var(--tab-color, var(--pink));
-  animation: tab-bar var(--t-med) var(--ease-snap);
-  transform-origin: left;
+  animation: tab-bar var(--t-med) linear;
 }
-@keyframes tab-bar { from { transform: scaleX(0); } }
+@keyframes tab-bar { from { opacity: 0; } }
 .tab[data-asset="image"] { --tab-color: var(--violet); }
 .tab[data-asset="sfx"], .tab[data-asset="audio"] { --tab-color: var(--orange); }
 .tab[data-asset="song"] { --tab-color: var(--teal); }
@@ -684,11 +681,11 @@ kbd {
 .tab .tab-close {
   width: 20px; height: 20px; border-radius: 0; border: 0; background: transparent; color: var(--fg-subtle);
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; position: relative;
-  opacity: 0; transition: background-color var(--t-fast), transform var(--t-fast);
+  opacity: 0; transition: background-color var(--t-fast);
 }
 .tab:hover .tab-close, .tab[aria-selected="true"] .tab-close, .tab.dirty .tab-close, .tab .tab-close:focus-visible { opacity: 1; }
 .tab .tab-close:hover { background: var(--red); color: #fff; }
-.tab .tab-close:active { transform: scale(.85); }
+.tab .tab-close:active { background: color-mix(in srgb, var(--red) 70%, #000); color: #fff; }
 .tab.dirty .tab-close .icon { visibility: hidden; }
 .tab.dirty .tab-close::after { content: ""; position: absolute; width: 8px; height: 8px; background: var(--pink); }
 .tab.dirty .tab-close:hover .icon { visibility: visible; }
@@ -779,18 +776,16 @@ kbd {
   color: var(--fg-muted); background: inherit; z-index: 3; font: 700 12px/1 var(--font-mono); text-transform: uppercase; letter-spacing: .08em;
 }
 #app:not(.booting) #editor-loading { display: none; }
-/* A square that turns: the spinner. */
+/* The spinner: a square that blinks pink and yellow. Nothing turns. */
 .spinner {
   width: 14px; height: 14px; border-radius: 0;
   background: var(--pink);
-  animation: spin-square 1s var(--ease-snap) infinite;
+  animation: spin-square 0.8s steps(1) infinite;
 }
 @keyframes spin-square {
-  0% { transform: rotate(0); }
-  50% { transform: rotate(180deg) scale(.6); background: var(--yellow); }
-  100% { transform: rotate(360deg); }
+  50% { background: var(--yellow); }
 }
-@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes spin { 50% { opacity: 0.35; } }
 
 #statusbar {
   display: flex;
@@ -845,11 +840,11 @@ kbd {
   width: 64px; height: 64px; border-radius: 0; cursor: pointer;
   border: 0; background: var(--green); color: var(--ink);
   display: inline-flex; align-items: center; justify-content: center;
-  transition: transform var(--t-med) var(--ease-out), box-shadow var(--t-med) var(--ease-out), background-color var(--t-med);
+  transition: box-shadow var(--t-fast), background-color var(--t-fast), filter var(--t-fast);
   padding-left: 3px;
 }
-.play-big:hover { transform: translate(-3px, -3px); box-shadow: 3px 3px 0 var(--pink); }
-.play-big:active { transform: scale(.94); box-shadow: none; }
+.play-big:hover { box-shadow: 0 0 0 4px var(--pink); }
+.play-big:active { filter: brightness(0.88); box-shadow: inset 0 3px 4px rgba(0, 0, 0, 0.3); transition-duration: 0ms; }
 .play-big svg { fill: currentColor; }
 .paused-badge {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -902,11 +897,10 @@ kbd {
   border: var(--line) solid var(--hc-border);
   border-radius: 0;
   box-shadow: var(--shadow-sm);
-  animation: menu-in var(--t-med) var(--ease-snap);
-  transform-origin: top left;
+  animation: menu-in var(--t-fast) linear;
 }
-@keyframes menu-in { from { opacity: 0; transform: translateY(-4px) scaleY(.96); } }
-@keyframes pop { from { opacity: 0; transform: translateY(-2px); } }
+@keyframes menu-in { from { opacity: 0; } }
+@keyframes pop { from { opacity: 0; } }
 .menu-item {
   display: flex;
   align-items: center;
@@ -947,9 +941,9 @@ kbd {
   overflow: hidden;
 }
 .dialog.wide { width: min(860px, calc(100vw - 32px)); }
-.dialog[open] { animation: dialog-in var(--t-med) var(--ease-out); display: flex; flex-direction: column; }
+.dialog[open] { animation: dialog-in var(--t-fast) linear; display: flex; flex-direction: column; }
 .dialog form { display: flex; flex-direction: column; min-height: 0; max-height: calc(100vh - 48px); }
-@keyframes dialog-in { from { opacity: 0; transform: translate(8px, 8px); box-shadow: 0 0 0 var(--shadow-color); } }
+@keyframes dialog-in { from { opacity: 0; } }
 .dialog::backdrop { background: var(--backdrop); animation: fade-in var(--t-med); }
 @keyframes fade-in { from { opacity: 0; } }
 .dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 12px 8px 20px; }
@@ -972,7 +966,7 @@ kbd {
 .project-item {
   display: flex; align-items: center; gap: 10px; padding: 8px 6px 8px 10px; border-radius: 0;
   cursor: pointer; border: var(--line) solid var(--hc-border); background: var(--bg);
-  transition: background-color var(--t-fast), transform var(--t-fast) var(--ease-snap);
+  transition: background-color var(--t-fast);
 }
 .project-item:hover { background: var(--surface-3); }
 .project-item.current { background: var(--tint-pink); color: var(--tint-pink-fg); }
@@ -987,7 +981,7 @@ kbd {
 .template-card {
   display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 10px 12px; min-height: 84px;
   border: var(--line) solid var(--hc-border); border-radius: 0; background: var(--bg);
-  cursor: pointer; transition: background-color var(--t-fast), transform var(--t-fast) var(--ease-snap), box-shadow var(--t-fast) var(--ease-snap);
+  cursor: pointer; transition: background-color var(--t-fast), box-shadow var(--t-fast);
 }
 .template-card:hover { background: var(--surface-3); }
 .template-card[aria-pressed="true"] { background: var(--accent-2); color: var(--accent-2-fg); }
@@ -1070,10 +1064,10 @@ kbd {
   display: flex; align-items: center; gap: 10px; max-width: min(420px, calc(100vw - 32px)); padding: 11px 14px;
   border-radius: 0; background: var(--fg); color: var(--bg); border: var(--line) solid var(--hc-border);
   font-weight: 600;
-  box-shadow: 4px 4px 0 var(--pink); opacity: 0; transform: translateX(24px);
-  transition: opacity var(--t-med), transform var(--t-med) var(--ease-out); pointer-events: auto;
+  box-shadow: 4px 4px 0 var(--pink); opacity: 0;
+  transition: opacity var(--t-fast); pointer-events: auto;
 }
-.toast.show { opacity: 1; transform: none; }
+.toast.show { opacity: 1; }
 .toast.success { background: var(--green); color: var(--ink); box-shadow: 4px 4px 0 var(--shadow-color); }
 .toast.error { background: var(--red); color: #fff; box-shadow: 4px 4px 0 var(--shadow-color); }
 .toast.success .icon, .toast.error .icon, .toast.info .icon { color: inherit; }
@@ -1085,9 +1079,9 @@ kbd {
 #drop-overlay .drop-card {
   display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 48px;
   border: 0; border-radius: 0; background: var(--yellow); color: var(--ink); box-shadow: 8px 8px 0 var(--shadow-color);
-  animation: drop-bob 900ms var(--ease-snap) infinite alternate;
+  animation: drop-bob 900ms steps(1) infinite;
 }
-@keyframes drop-bob { to { transform: translateY(-6px); } }
+@keyframes drop-bob { 50% { background: var(--pink); color: #fff; } }
 #drop-overlay .drop-card strong { font: 800 18px/1 var(--font-display); }
 #drop-overlay .drop-card .icon { color: var(--ink); }
 

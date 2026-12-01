@@ -114,8 +114,11 @@ The site and the editor look like a game portal from the Flash years:
 - The editor's skin is `web/editor/portal.css`, loaded last: the same banner, title strips and glossy buttons.
   It has a light and a dark theme, and high contrast (Settings › Appearance), which keeps the plain
   black-and-white base from `editor.css`.
-- Motion is short and quiet. Buttons brighten on hover and sink when you click them; only the main actions glow.
-  All motion turns off when `prefers-reduced-motion` is set.
+- Nothing moves. Feedback is a change of color, brightness, border or an inset shadow, and it's quick (70 ms to
+  180 ms; a press shows at once). Buttons brighten on hover and darken with an inset shadow when you press them;
+  only the main actions get a ring. Things that change flash, things that arrive fade in, and a refused input flashes
+  red. The only things that move are the music tool's playhead and the little game on the home page. All motion
+  turns off when `prefers-reduced-motion` is set.
 - The logo is pixel art: the tile in `web/shared/logo.png` (16 × 16), the word "Cupid" in pixel letters, and "HACK
   CLUB" on a ribbon in Hack Club's red (`#ec3750`), drawn in `tools/logo.py`. Hack Club's brand asks for its name on
   the programs' logos. The script writes them as SVGs into the site's header (the ribbon over the tile and the word),

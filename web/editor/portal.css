@@ -102,7 +102,8 @@
 /* ----------------------------------------------------------------- Buttons
  * Two-tone gloss: a lighter top half, a hard line in the middle, a darker
  * bottom half and a highlight along the top edge. Hover brightens, a press
- * sinks 1px, and the main actions (.cta) get a soft gold glow. */
+ * darkens with an inset shadow at once, and the main actions (.cta) get a
+ * soft gold glow. Nothing moves. */
 
 :root:root:not([data-contrast="high"]) .btn, :root:root:not([data-contrast="high"]) .asset-tool .at-btn {
   background: linear-gradient(var(--g1), var(--g2) 48%, var(--g3) 52%, var(--g4));
@@ -114,12 +115,12 @@
   text-transform: none;
   text-shadow: 0 1px 0 var(--gshine);
   box-shadow: inset 0 1px 0 var(--gshine), 0 1px 1px rgba(0, 0, 0, 0.12);
-  transition: filter var(--t-fast), box-shadow var(--t-fast), transform var(--t-fast);
+  transition: filter var(--t-fast), box-shadow var(--t-fast);
 }
 :root:root:not([data-contrast="high"]) .btn:hover:not(:disabled), :root:root:not([data-contrast="high"]) .asset-tool .at-btn:hover:not(:disabled) { filter: brightness(1.08); color: var(--gfg); }
-:root:root:not([data-contrast="high"]) .btn:active:not(:disabled), :root:root:not([data-contrast="high"]) .asset-tool .at-btn:active:not(:disabled) { transform: translateY(1px); filter: brightness(0.94); box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.22); }
+:root:root:not([data-contrast="high"]) .btn:active:not(:disabled), :root:root:not([data-contrast="high"]) .asset-tool .at-btn:active:not(:disabled) { filter: brightness(0.9); box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.25); transition-duration: 0ms; }
 :root:root:not([data-contrast="high"]) .btn.cta:hover:not(:disabled) { transform: none; box-shadow: inset 0 1px 0 var(--gshine), 0 0 0 3px rgba(255, 204, 51, 0.5), 0 0 14px rgba(255, 204, 51, 0.4); }
-:root:root:not([data-contrast="high"]) .btn.cta:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.22); }
+:root:root:not([data-contrast="high"]) .btn.cta:active:not(:disabled) { filter: brightness(0.9); box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.25); }
 :root:root:not([data-contrast="high"]) .btn:disabled { filter: grayscale(0.5); }
 :root:root:not([data-contrast="high"]) .btn.primary, :root:root:not([data-contrast="high"]) .btn.pink, :root:root:not([data-contrast="high"]) #btn-publish { --g1: #ff92bf; --g2: #f24c8c; --g3: #de2770; --g4: #c0175b; --gline: #8f0e43; --gfg: #ffffff; --gshine: rgba(255, 255, 255, 0.5); }
 :root:root:not([data-contrast="high"]) .btn.green, :root:root:not([data-contrast="high"]) .run-controls .run-btn { --g1: #a5ea83; --g2: #5fcb3e; --g3: #43b024; --g4: #2f9216; --gline: #23700f; --gfg: #ffffff; --gshine: rgba(255, 255, 255, 0.5); }
@@ -133,7 +134,7 @@
 
 :root:root:not([data-contrast="high"]) .icon-btn { border-radius: 4px; color: var(--fg-muted); }
 :root:root:not([data-contrast="high"]) .icon-btn:hover:not(:disabled) { background: var(--surface-3); color: var(--fg); }
-:root:root:not([data-contrast="high"]) .icon-btn:active:not(:disabled) { transform: translateY(1px); }
+:root:root:not([data-contrast="high"]) .icon-btn:active:not(:disabled) { background: rgba(0, 0, 0, 0.3); transition-duration: 0ms; }
 :root:root:not([data-contrast="high"]) .icon-btn[aria-pressed="true"] { color: #fff; border-color: #164c90; background: linear-gradient(#95c8ff, #4c9cf2 48%, #2b7fdc 52%, #1d64ba); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45); }
 
 :root:root:not([data-contrast="high"]) kbd {
@@ -183,9 +184,9 @@
 
 :root:root:not([data-contrast="high"]) .brand { background: none; color: #fff; gap: 8px; padding: 0 12px 0 6px; }
 :root:root:not([data-contrast="high"]) .brand:hover { background: none; color: #fff; }
-/* The pixel-art logo hops one pixel, like the site's. */
-:root:root:not([data-contrast="high"]) .brand-mark { transition: transform var(--t-med) var(--ease-out); }
-:root:root:not([data-contrast="high"]) .brand:hover .brand-mark { animation: none; transform: translateY(-2px); }
+/* The pixel-art logo brightens on hover, like the site's. */
+:root:root:not([data-contrast="high"]) .brand-mark { transition: filter var(--t-fast); }
+:root:root:not([data-contrast="high"]) .brand:hover .brand-mark { animation: none; filter: brightness(1.15); }
 
 :root:root:not([data-contrast="high"]) .project-btn { height: 30px; border-radius: 15px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(0, 0, 0, 0.25); color: #fff; padding: 0 8px 0 12px; }
 :root:root:not([data-contrast="high"]) .project-btn:hover { background: rgba(0, 0, 0, 0.42); }
@@ -258,7 +259,7 @@
 }
 :root:root:not([data-contrast="high"]) .play-big::after { content: "Play"; font: bold 19px/1 var(--font-display); text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.35); }
 :root:root:not([data-contrast="high"]) .play-big:hover { transform: none; filter: brightness(1.08); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 0 0 4px rgba(255, 204, 51, 0.5), 0 4px 16px rgba(0, 0, 0, 0.5); }
-:root:root:not([data-contrast="high"]) .play-big:active { transform: translateY(1px); }
+:root:root:not([data-contrast="high"]) .play-big:active { filter: brightness(0.88); box-shadow: inset 0 3px 4px rgba(0, 0, 0, 0.3); }
 
 /* ----------------------------------------------------------------- Menus, dialogs, toasts */
 
@@ -269,8 +270,8 @@
 :root:root:not([data-contrast="high"]) .menu-sep { height: 1px; background: var(--hc-border); }
 
 :root:root:not([data-contrast="high"]) .dialog { border: 1px solid #12082a; border-radius: 6px; box-shadow: var(--shadow); }
-@keyframes portal-dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
-:root:root:not([data-contrast="high"]) .dialog[open] { animation: portal-dialog-in var(--t-med) var(--ease-out); }
+@keyframes portal-dialog-in { from { opacity: 0; } }
+:root:root:not([data-contrast="high"]) .dialog[open] { animation: portal-dialog-in var(--t-fast) linear; }
 :root:root:not([data-contrast="high"]) .dialog-header { padding: 9px 10px 9px 16px; color: #fff; background: linear-gradient(var(--strip-1), var(--strip-2)); border-bottom: 1px solid var(--strip-line); }
 :root:root:not([data-contrast="high"]) .dialog-header h2 { color: #fff; font: bold 16px/1.2 var(--font-display); letter-spacing: 0; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45); }
 :root:root:not([data-contrast="high"]) .dialog-header .icon-btn { color: #d6caf2; }
@@ -297,3 +298,51 @@
   --gfg: #fff; color: #fff; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.3); border-color: color-mix(in srgb, var(--tool-accent) 55%, #000);
   background: linear-gradient(color-mix(in srgb, var(--tool-accent) 55%, #fff), var(--tool-accent) 48%, color-mix(in srgb, var(--tool-accent) 85%, #000) 52%, color-mix(in srgb, var(--tool-accent) 70%, #000));
 }
+
+/* ---------------------------------------------------------------- Consistency
+ * One look for the parts that still had the editor's first, flat style. */
+
+/* Labels: Trebuchet bold in normal case everywhere, like the site's, not
+   small monospace capitals. Code, the console's output and key caps stay
+   monospace. */
+:root:root:not([data-contrast="high"]) :is(.c-label, .section-title, .field label, .menu-heading, .shortcuts h3, .panel-subtitle, .sidebar-footer, .loading-state, .paused-badge, #console-output .line.separator) {
+  font-family: var(--font-display); font-weight: bold; font-size: 12px; letter-spacing: 0; text-transform: none;
+}
+:root:root:not([data-contrast="high"]) .asset-tool { --font-mono: var(--font-display); }
+:root:root:not([data-contrast="high"]) .asset-tool .sc-code { font-family: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+:root:root:not([data-contrast="high"]) .asset-tool :is(.at-tag, .at-saved, .sfx-group-title, .sc-field-label, .mu-swing)::before,
+:root:root:not([data-contrast="high"]) .asset-tool :is(.at-tag, .at-saved, .sfx-group-title, .sc-field-label) { letter-spacing: 0; text-transform: none; }
+
+/* The color blocks (sound presets, patterns, song slots) are glossy
+   buttons in their own color, like every other button. */
+:root:root:not([data-contrast="high"]) .asset-tool :is(.sfx-preset, .mu-pat, .mu-slot) {
+  background: linear-gradient(color-mix(in srgb, var(--blk) 70%, #fff), var(--blk) 48%, color-mix(in srgb, var(--blk) 88%, #000) 52%, color-mix(in srgb, var(--blk) 74%, #000));
+  border: 1px solid color-mix(in srgb, var(--blk) 55%, #000); border-radius: 4px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 1px 1px rgba(0, 0, 0, 0.12);
+  font-family: var(--font-display); font-weight: bold;
+}
+:root:root:not([data-contrast="high"]) .asset-tool :is(.sfx-preset, .mu-pat, .mu-slot):hover { filter: brightness(1.08); }
+:root:root:not([data-contrast="high"]) .asset-tool :is(.sfx-preset, .mu-pat, .mu-slot):active { filter: brightness(0.9); box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.25); transition-duration: 0ms; }
+:root:root:not([data-contrast="high"]) .asset-tool .mu-pat.is-current { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 0 2px var(--fg); }
+:root:root:not([data-contrast="high"]) .asset-tool .mu-slot.is-playing { filter: brightness(1.25); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 0 2px var(--fg); }
+
+/* Play buttons are green and glossy, like Run; while a song plays, its
+   button turns red (stop). */
+:root:root:not([data-contrast="high"]) .asset-tool :is(.sfx-play, .mu-play) {
+  --g1: #a5ea83; --g2: #5fcb3e; --g3: #43b024; --g4: #2f9216; --gline: #23700f;
+  background: linear-gradient(var(--g1), var(--g2) 48%, var(--g3) 52%, var(--g4));
+  border: 1px solid var(--gline); border-radius: 6px; color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 1px 1px rgba(0, 0, 0, 0.15);
+}
+:root:root:not([data-contrast="high"]) .asset-tool :is(.sfx-play, .mu-play) .at-icon { filter: drop-shadow(0 -1px 0 rgba(0, 0, 0, 0.3)); }
+:root:root:not([data-contrast="high"]) .asset-tool .mu-play.playing { --g1: #ff9a90; --g2: #f04c42; --g3: #da2b20; --g4: #b91d14; --gline: #84120c; color: #fff; }
+:root:root:not([data-contrast="high"]) .asset-tool :is(.sfx-play, .mu-play):hover { filter: brightness(1.08); }
+:root:root:not([data-contrast="high"]) .asset-tool :is(.sfx-play, .mu-play):active { filter: brightness(0.88); box-shadow: inset 0 3px 4px rgba(0, 0, 0, 0.3); transition-duration: 0ms; }
+
+/* The sound tool's groups are boxes with a title strip in their color. */
+:root:root:not([data-contrast="high"]) .asset-tool .sfx-group { border-radius: 5px; overflow: hidden; }
+:root:root:not([data-contrast="high"]) .asset-tool .sfx-group .sfx-group-title {
+  background: linear-gradient(color-mix(in srgb, var(--slider-accent) 78%, #fff), color-mix(in srgb, var(--slider-accent) 78%, #000));
+  color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4); font: bold 13px/1.2 var(--font-display);
+}
+:root:root:not([data-contrast="high"]) .asset-tool .sfx-group.tint-yellow .sfx-group-title { color: #3a2600; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45); }
