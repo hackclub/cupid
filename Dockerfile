@@ -1,8 +1,7 @@
 # Cupid in one image: the engine is built with Emscripten, then a small Node
-# image runs either the YSWS site (Nuxt) or the editor.
+# image runs the YSWS site (Nuxt), which has the editor as one of its pages:
 #
-#   the site:    node platform/.output/server/index.mjs  (port 8787, the default)
-#   the editor:  node platform/scripts/serve-editor.mjs  (port 8080)
+#   node platform/.output/server/index.mjs  (port 8787, the default)
 #
 # Settings come from the environment (platform/deploy/env.example). The site
 # keeps nothing on the container's disk: its data is in PostgreSQL

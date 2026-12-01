@@ -79,9 +79,10 @@ export function loadConfig(env = null) {
     // The editor is the site's own page, /editor (app/pages/editor/).
     // EDITOR_URL points the site's links at another copy instead.
     editorUrl: env.EDITOR_URL || `${publicUrl.origin}/editor/`,
-    // Editors that may publish for a signed-in person (CORS, and where the
-    // sign-in popup may send its code). The editor at /editor/ always may.
-    editorOrigins: [...new Set([publicUrl.origin, ...list(env.EDITOR_ORIGINS ?? 'http://localhost:8765,http://127.0.0.1:8765,http://localhost:8796,http://127.0.0.1:8796')])],
+    // Other editors that may publish for a signed-in person (CORS, and where
+    // the sign-in popup may send its code). The editor at /editor/ always
+    // may; in production nothing else does unless EDITOR_ORIGINS says so.
+    editorOrigins: [...new Set([publicUrl.origin, ...list(env.EDITOR_ORIGINS ?? (production ? '' : 'http://localhost:8765,http://127.0.0.1:8765,http://localhost:8796,http://127.0.0.1:8796'))])],
 
     // Behind a reverse proxy (Nest's, or Caddy), the client's address is the
     // last one in X-Forwarded-For, believed only from the proxy: "1" trusts
