@@ -346,7 +346,8 @@ kbd {
 }
 .brand:hover { background: var(--fg); color: var(--bg); }
 .brand:hover .brand-mark { animation: heartbeat 700ms var(--ease-out); }
-.brand-mark { display: inline-flex; color: inherit; }
+/* The logo: pixel art that tools/logo.py writes into index.html. */
+.brand-mark, .brand-name { display: block; flex: none; }
 @keyframes heartbeat {
   0%, 100% { transform: scale(1); }
   20% { transform: scale(1.3); }

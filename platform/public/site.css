@@ -9,7 +9,6 @@
   color-scheme: light;
   --font-ui: Verdana, Tahoma, Geneva, "DejaVu Sans", sans-serif;
   --font-display: "Trebuchet MS", "Lucida Grande", "Lucida Sans Unicode", Verdana, sans-serif;
-  --font-logo: "Arial Black", "Arial Bold", Gadget, "Trebuchet MS", sans-serif;
   --font-mono: "Lucida Console", Monaco, "Courier New", monospace;
 
   --wall: #1c1133;
@@ -137,24 +136,13 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.95em; }
 @media (max-width: 1000px) { .banner { border-radius: 0; border-inline: 0; } }
 .brand { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 10px; align-items: center; color: #fff; }
 .brand:hover { text-decoration: none; color: #fff; }
-.brand-mark {
-  grid-row: 1 / 3; position: relative; display: grid; place-items: center; width: 46px; height: 46px;
-  border-radius: 10px; border: 1px solid #7a0c38; color: #fff;
-  background: linear-gradient(#ff8fbd, #f2478a 48%, #dc2068 52%, #b5124f);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 2px 0 rgba(0, 0, 0, 0.35);
-  transition: transform var(--t-med) var(--ease-out);
-}
-.brand-mark svg { width: 26px; height: 26px; fill: currentColor; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.35)); }
-.brand:hover .brand-mark { transform: rotate(-6deg); }
-.brand-mark.small { width: 22px; height: 22px; border-radius: 5px; display: inline-grid; vertical-align: middle; margin-right: 6px; }
-.brand-mark.small svg { width: 13px; height: 13px; }
-.brand-name {
-  font: 900 italic 32px/1 var(--font-logo); letter-spacing: -1px; color: #fff;
-  text-shadow: 2px 0 0 #c4155b, -2px 0 0 #c4155b, 0 2px 0 #c4155b, 0 -2px 0 #c4155b,
-    2px 2px 0 #c4155b, -2px -2px 0 #c4155b, 2px -2px 0 #c4155b, -2px 2px 0 #c4155b, 3px 4px 0 #160a2e;
-  padding-right: 4px;
-}
-.brand-tag { font: bold 10px/1 var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: #ffd6ea; opacity: 0.85; margin-top: 4px; }
+.brand-mark, .brand-name { display: block; }
+/* The logo is pixel art (tools/logo.py writes it into the header): the tile
+   and the word at 3 screen pixels a pixel. The tile hops one pixel. */
+.brand-mark { grid-row: 1 / 3; transition: transform var(--t-med) var(--ease-out); }
+.brand:hover .brand-mark { transform: translateY(-3px); }
+.brand-name { align-self: end; }
+.brand-tag { align-self: start; font: bold 10px/1 var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: #ffd6ea; opacity: 0.85; margin-top: 4px; }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .account-slot { display: inline-block; width: 120px; height: 26px; border-radius: 4px; background: rgba(255, 255, 255, 0.14); animation: shimmer 1.2s ease-in-out infinite alternate; }
 

@@ -116,6 +116,10 @@ The site and the editor look like a game portal from the Flash years:
   black-and-white base from `editor.css`.
 - Motion is short and quiet. Buttons brighten on hover and sink when you click them; only the main actions glow.
   All motion turns off when `prefers-reduced-motion` is set.
+- The logo is pixel art: the tile in `web/shared/logo.png` (16 × 16) and the word "Cupid" in pixel letters, drawn in
+  `tools/logo.py`. That script writes both as SVGs into the site's header, the editor's top bar and the player's
+  loading screen, and makes the tab icons. Run `python3 tools/logo.py` after changing either. Pixel art stays sharp
+  only at whole-number sizes, so the logo is shown at 2, 3 or 4 screen pixels a pixel.
 
 # The engine
 

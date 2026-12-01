@@ -15,7 +15,7 @@ HEAD = '''<!doctype html>
 <meta name="cupid-editor-url" content="">
 <meta name="cupid-player-origin" content="">
 <meta name="color-scheme" content="light">
-{robots}<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+{robots}<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/site.css">
 {script}</head>
