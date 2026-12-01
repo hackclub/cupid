@@ -147,7 +147,7 @@ export async function refreshAccount(platformUrl) {
 
 /**
  * Calls the site's API with the editor's token, e.g.
- * accountRequest('/api/account/hackatime-key'). Throws an Error with
+ * accountRequest('/api/account/games'). Throws an Error with
  * .status and .data (the site's {error, code}); 401 when not signed in (or
  * signed out by the site, which forgets the account here too).
  */
@@ -159,6 +159,21 @@ export async function accountRequest(path, { method = 'GET', body, platformUrl }
     return await api(base, path, { method, body, token });
   } catch (e) {
     if (e.status === 401 && accountToken(base) === token) save(base, null);
+    throw e;
+  }
+}
+
+/**
+ * Calls the site's API with the editor's token when signed in, and without
+ * one otherwise (heartbeats from a guest). Throws as accountRequest does.
+ */
+export async function siteRequest(path, { method = 'GET', body, platformUrl } = {}) {
+  const base = baseUrl(platformUrl);
+  const token = accountToken(base);
+  try {
+    return await api(base, path, { method, body, token });
+  } catch (e) {
+    if (e.status === 401 && token && accountToken(base) === token) save(base, null);
     throw e;
   }
 }

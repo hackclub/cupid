@@ -54,6 +54,7 @@ import {
 } from './account.js';
 import * as hackclub from './hackclub.js';
 import * as hackatime from './hackatime.js';
+import * as heartbeats from './heartbeats.js';
 import {
   adminStats, adminReports, adminHide, adminRestore, adminDelete, adminUsers, adminUser, adminSetRole,
   adminBan, adminUnban, adminDeleteUser, adminAdjustCoins, adminRemoveAvatar, adminBanAddress, adminUnbanAddress, adminAddressBans,
@@ -98,6 +99,10 @@ const API = [
   ['GET', new RegExp(`^/api/users/${NAME}$`), getProfile],
   ['GET', new RegExp(`^/api/users/${NAME}/avatar\\.png$`), getAvatar],
 
+  ['POST', /^\/api\/heartbeats$/, heartbeats.record],
+  ['POST', /^\/api\/heartbeats\/status$/, heartbeats.status],
+  ['POST', /^\/api\/heartbeats\/claim$/, heartbeats.claim],
+
   ['GET', /^\/api\/shop$/, listShop],
   ['GET', new RegExp(`^/api/shop/items/${NUM}/image\\.(?:png|jpg|gif|webp)$`), getItemImage],
   ['POST', new RegExp(`^/api/shop/items/${NUM}/order$`), orderItem],
@@ -124,7 +129,6 @@ const API = [
   ['GET', /^\/api\/account\/orders$/, myOrders],
   ['GET', /^\/api\/account\/ysws$/, myYsws],
   ['POST', /^\/api\/account\/hackclub\/refresh$/, hackclub.refreshStatus],
-  ['GET', /^\/api\/account\/hackatime-key$/, hackatime.getKey],
   ['GET', /^\/api\/account\/hackatime-projects$/, hackatime.listProjects],
   ['DELETE', /^\/api\/account\/hackatime$/, hackatime.disconnect],
 
@@ -585,12 +589,14 @@ export async function openSite(config) {
   }
   startSyncWorker(config);
   startStorageWorker(config);
+  heartbeats.startHeartbeatWorker(config);
   const server = createServer(createApp(config));
   return {
     server,
     async close() {
       stopSyncWorker();
       stopStorageWorker();
+      heartbeats.stopHeartbeatWorker();
       await new Promise((resolve) => {
         server.close(() => resolve());
         server.closeAllConnections();

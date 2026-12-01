@@ -271,10 +271,8 @@ use a nickname.
 
 Register an OAuth app in Hackatime with the scopes `profile read` and the
 redirect URI `<PUBLIC_URL>/auth/hackatime/callback`, and set
-`HACKATIME_CLIENT_ID` and `HACKATIME_CLIENT_SECRET`. Once a person connects
-Hackatime, the editor can get their API key with one click
-(`GET /api/account/hackatime-key`), and the site can count the hours for
-their games from `GET /api/v1/users/my/stats` with the game's projects
+`HACKATIME_CLIENT_ID` and `HACKATIME_CLIENT_SECRET`. The site counts the hours
+for people's games from `GET /api/v1/users/my/stats` with the game's projects
 (`filter_by_project`) and dates (`start_date`, `end_date`): `data.total_seconds`
 for the game, `data.projects` for each project, and the time in the
 `coding`, `designing` and `ai coding` categories one at a time
@@ -284,6 +282,25 @@ project's first and last day for the YSWS record. Each answer's
 `trust_factor.trust_level` is kept on the account. (The OpenAPI spec is at
 https://hackatime.hackclub.com/openapi.json.)
 The site stores the token encrypted and never stores the API key.
+
+### Coding time (heartbeats)
+
+The editor sends its heartbeats to the site, never to Hackatime, as
+Shadergator does (`src/heartbeats.js`). The site stamps each one with its own
+clock (the browser sends no times), checks it, and keeps it: under the
+account, or under a guest (a random token the editor keeps; only its hash is
+stored) before signing in. Signing in moves the guest's heartbeats to the
+account. Every 2 minutes a worker sends each connected person's heartbeats
+that are at least 2 minutes old to Hackatime
+(`POST /api/hackatime/v1/users/current/heartbeats.bulk`, 100 at a time),
+with the API key that the person's Hackatime token gets from
+`GET /api/v1/authenticated/api_keys` each time. So time from before signing
+in, or before connecting Hackatime, still counts. The same file again within
+a minute is ignored, more than 40 heartbeats in 10 minutes are kept but never
+sent, and guests and addresses have hourly limits. A heartbeat Hackatime
+refuses is never sent again; when Hackatime is down the worker tries again
+later, and when it refuses the key, sending stops until the person connects
+Hackatime again. `HACKATIME_SEND=off` stops the worker (the time waits).
 
 ### The YSWS database (Airtable)
 
@@ -370,7 +387,8 @@ platform/
   src/db.js           PostgreSQL (pg or PGlite), transactions, migrations, ids, rate limits
   src/auth.js         sessions, editor tokens, roles, CSRF and sign-in checks
   src/hackclub.js     Sign in with Hack Club, picking a username, identity details
-  src/hackatime.js    Connect Hackatime, the editor's API key, game hours
+  src/hackatime.js    Connect Hackatime, the API key for sending, game hours
+  src/heartbeats.js   coding time: kept from the editor (guests too), sent to Hackatime
   src/account.js      the account, sessions, the editor's sign-in, profiles
   src/games.js        publishing, playing, listing (and when the gallery opens), likes, reporting, settings, the source page
   src/comments.js     comments, and their reports
@@ -547,7 +565,10 @@ or admin's session, or `ADMIN_TOKEN`.
 | `GET /api/account/orders`, `/sessions`; `DELETE /sessions/<id>`; `POST /sessions/revoke-others` | session | |
 | `POST /api/account/claim` | session or editor | Smitten's editor uses this to claim old games; here it always returns nothing |
 | `POST /api/account/hackclub/refresh` | session | Fetch the verification status from Hack Club again |
-| `GET /api/account/hackatime-key`, `/hackatime-projects`; `DELETE /hackatime` | session or editor | |
+| `GET /api/account/hackatime-projects`; `DELETE /hackatime` | session or editor | |
+| `POST /api/heartbeats` (`{guest?, since?, heartbeat: {project, entity, category, language?, isWrite?, lineno?, cursorpos?, lines?}}`) | editor, session or guest token | Keeps one heartbeat; answers `{stored, status}` |
+| `POST /api/heartbeats/status` (`{guest?, since?}`) | editor, session or guest token | `{seconds, waiting, signedIn, hackatime}`: today's time and how sending to Hackatime stands |
+| `POST /api/heartbeats/claim` (`{guest}`) | session or editor | Moves a guest's heartbeats to the account: `{moved}` |
 | `GET /api/review/queue`; `GET /api/review/ships/<id>` | staff | |
 | `POST /api/review/ships/<id>/claim`, `/release`, `/approve` (`{hours, justification, bonus, feedback}`), `/reject` (`{feedback}`) | staff | |
 | `GET /api/admin/stats`, `/users?q=&role=`, `/users/<name>`, `/reports` (`{games, comments}`), `/log`, `/sync`, `/addresses`, `/request` | admin | |
@@ -560,9 +581,10 @@ or admin's session, or `ADMIN_TOKEN`.
 
 ## Limits of this version
 
-- **Hackatime is trusted.** Hours are whatever Hackatime tracked. Reviewers
-  see the time for each project and the trust level that Hackatime gives the
-  maker, but the site doesn't audit individual heartbeats.
+- **Hackatime is trusted.** Hours are whatever Hackatime tracked. The site
+  stamps and checks the editor's heartbeats before they go, but time tracked
+  in other editors goes to Hackatime directly. Reviewers see the time for each
+  project and the trust level that Hackatime gives the maker.
 - **One reviewer per ship.** There's no way to get a second opinion or to
   escalate a ship, but admins can correct someone's coins if they give a
   reason.

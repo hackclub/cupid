@@ -3,8 +3,8 @@
 
 import { h, icon, openDialog, confirmDialog } from './ui.js';
 import { settings } from './settings.js';
-import { checkKey } from './hackatime.js';
-import { account, accountRequest, refreshAccount, signIn, onChange as onAccountChange } from './account.js';
+import { formatTime, lastStatus, refreshStatus, onStatus as onHackatimeStatus } from './hackatime.js';
+import { account, refreshAccount, signIn, onChange as onAccountChange } from './account.js';
 
 function switchControl(key) {
   const btn = h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(settings.get(key)) });
@@ -33,39 +33,52 @@ function segmentedControl(key, options) {
   return { el: wrap, sync: () => { for (const [value, b] of buttons) b.setAttribute('aria-pressed', String(settings.get(key) === value)); } };
 }
 
-// Hackatime: connected through the person's Cupid account, with Hackatime's
-// own sign-in (OAuth, on the site: platform/src/hackatime.js). The editor
-// then gets the API key from the site and keeps it in this browser to send
-// heartbeats. Nobody copies or pastes the key.
+// Hackatime: the site keeps the editor's coding time, before signing in too,
+// and sends it to Hackatime once the account is connected to Hackatime with
+// Hackatime's own sign-in (OAuth, on the site: platform/src/hackatime.js and
+// heartbeats.js). The editor never holds a Hackatime key.
 function hackatimeControl() {
   const status = h('div', { class: 'setting-desc', role: 'status', style: 'min-height: 1.4em; text-align: right' });
-  const button = h('button', { type: 'button', class: 'btn green' });
-  let checked = null;
+  const button = h('button', { type: 'button', class: 'btn green' }, 'Connect Hackatime');
   const setStatus = (text, kind = '') => {
     status.textContent = text;
     status.style.color = kind === 'ok' ? 'var(--ok)' : kind === 'error' ? 'var(--bad)' : '';
   };
-  const check = async () => {
-    const key = settings.get('hackatimeKey');
-    checked = key;
-    if (!key) {
-      setStatus('Not connected yet.');
-      return;
+  const show = () => {
+    if (connecting) return; // connecting shows its own progress
+    const s = lastStatus();
+    button.hidden = false;
+    button.textContent = 'Connect Hackatime';
+    if (!s) {
+      setStatus('Checking…');
+      button.hidden = true;
+    } else if (s.error) {
+      setStatus(s.error, 'error');
+      button.hidden = true;
+    } else if (!s.signedIn) {
+      setStatus(`${formatTime(s.seconds)} today, kept on ${siteHost()} until you sign in and connect.`);
+    } else if (s.hackatime === 'connected') {
+      setStatus(`Connected. ${formatTime(s.seconds)} today.`, 'ok');
+      button.hidden = true;
+    } else if (s.hackatime === 'stopped') {
+      setStatus('Hackatime stopped taking your time. Connect it again to send what’s waiting.', 'error');
+      button.textContent = 'Reconnect';
+    } else if (s.hackatime === 'banned') {
+      setStatus('Hackatime has banned this account.', 'error');
+      button.hidden = true;
+    } else if (s.hackatime === 'off') {
+      setStatus(`Hackatime isn’t set up on ${siteHost()} yet.`, 'error');
+      button.hidden = true;
+    } else {
+      setStatus(`${formatTime(s.seconds)} today, waiting for Hackatime.`);
     }
-    setStatus('Checking…');
-    const r = await checkKey(key);
-    if (checked === key) setStatus(r.ok ? `Connected. You have tracked ${r.text} today.` : r.error, r.ok ? 'ok' : 'error');
   };
-  const render = () => {
-    const key = settings.get('hackatimeKey');
-    button.textContent = key ? 'Reconnect' : 'Connect Hackatime';
-    if (key !== checked) check();
-  };
-  button.addEventListener('click', () => connectHackatime(button, setStatus));
-  render();
+  button.addEventListener('click', () => connectHackatime(button, setStatus, show));
+  refreshStatus();
+  show();
   return {
     el: h('div', { style: 'display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 100%' }, button, status),
-    sync: render,
+    sync: show,
   };
 }
 
@@ -91,24 +104,13 @@ function openHackatimeWindow() {
   return window.open(url, 'cupid-hackatime', `popup=yes,width=${w},height=${hgt},left=${left},top=${top}`);
 }
 
-/** {key}, {missing: true} (not connected yet), or throws (with .status and .data). */
-async function fetchHackatimeKey() {
-  try {
-    return { key: (await accountRequest('/api/account/hackatime-key')).key };
-  } catch (e) {
-    if (e.status === 404 && e.data?.code === 'not-connected') return { missing: true };
-    throw e;
-  }
-}
-
 /**
- * Connect with Hackatime: signs in to the sharing site if needed, asks it for
- * the Hackatime key, and if the account isn't connected yet, opens the site's
- * Hackatime window and asks again every 2 seconds (for 3 minutes, or until
- * the settings close) until it is. Called from the click: windows are only
- * opened while it still counts.
+ * Connect Hackatime: signs in to the site if needed, then opens the site's
+ * Hackatime window and asks the site every 2 seconds (for 3 minutes, or
+ * until the settings close) until sending works. Called from the click:
+ * windows are only opened while it still counts. done() runs at the end.
  */
-function connectHackatime(button, setStatus) {
+function connectHackatime(button, setStatus, done) {
   const dialog = button.closest('dialog');
   if (connecting) {
     // A second press while waiting: bring the window back (or open it again).
@@ -119,12 +121,15 @@ function connectHackatime(button, setStatus) {
   const job = { popup: null };
   connecting = job;
   const user = account();
-  // Signed in, and the site said Hackatime isn't connected: open it right away.
-  if (user && !user.hackatime) job.popup = openHackatimeWindow();
+  // Signed in and not sending yet: open the window right away, from the click.
+  if (user && (!user.hackatime || lastStatus()?.hackatime === 'stopped')) job.popup = openHackatimeWindow();
   const closePopup = () => {
     try { if (job.popup && !job.popup.closed) job.popup.close(); } catch { /* another origin */ }
   };
+  // After a failure, its message stays until the status changes again.
+  let failed = false;
   const fail = (text) => {
+    failed = true;
     closePopup();
     setStatus(text, 'error');
   };
@@ -144,53 +149,29 @@ function connectHackatime(button, setStatus) {
         return;
       }
     }
-    setStatus('Getting your Hackatime key…');
-    let got;
-    try {
-      got = await fetchHackatimeKey();
-    } catch (e) {
-      if (e.data?.code === 'hackatime-off') fail(`Hackatime isn't set up on ${siteHost()} yet.`);
-      else fail(e.message);
+    let s = await refreshStatus();
+    if (s?.hackatime === 'off') return fail(`Hackatime isn’t set up on ${siteHost()} yet.`);
+    if (s?.hackatime === 'connected') {
+      closePopup();
       return;
     }
-    if (got.missing) {
-      refreshAccount();
-      if (!job.popup) job.popup = openHackatimeWindow();
-      if (!job.popup) {
-        setStatus('Your browser blocked the Hackatime window. Press Connect Hackatime again.', 'error');
-        return;
-      }
-      setStatus('Finish connecting in the Hackatime window. This message changes when you are done.');
-      const until = Date.now() + CONNECT_FOR;
-      while (!got.key) {
-        await new Promise((r) => setTimeout(r, CONNECT_POLL));
-        if (!dialog?.isConnected) {
-          closePopup();
-          return;
-        }
-        if (Date.now() > until) {
-          fail("Hackatime wasn't connected within 3 minutes. Press Connect Hackatime to try again.");
-          return;
-        }
-        try {
-          got = await fetchHackatimeKey();
-        } catch (e) {
-          if (e.status === 401) {
-            fail(`You were signed out of ${siteHost()}. Press Connect Hackatime to sign in again.`);
-            return;
-          }
-          // Anything else may pass (the site or Hackatime was busy): keep waiting.
-          got = {};
-        }
-      }
+    if (!job.popup) job.popup = openHackatimeWindow();
+    if (!job.popup) return fail('Your browser blocked the Hackatime window. Press Connect Hackatime again.');
+    setStatus('Finish connecting in the Hackatime window. This message changes when you are done.');
+    const until = Date.now() + CONNECT_FOR;
+    for (;;) {
+      await new Promise((r) => setTimeout(r, CONNECT_POLL));
+      if (!dialog?.isConnected) return closePopup();
+      if (Date.now() > until) return fail("Hackatime wasn't connected within 3 minutes. Press Connect Hackatime to try again.");
+      await refreshAccount();
+      if (!account()) return fail(`You were signed out of ${siteHost()}. Press Connect Hackatime to sign in again.`);
+      s = await refreshStatus();
+      if (s?.hackatime === 'connected') break;
     }
     closePopup();
-    refreshAccount();
-    // The row's sync checks the new key and shows "Connected. You have tracked N today."
-    if (settings.get('hackatimeKey') === got.key) setStatus('Connected', 'ok');
-    settings.set('hackatimeKey', got.key);
   })().finally(() => {
     if (connecting === job) connecting = null;
+    if (!failed) done();
   });
 }
 
@@ -255,7 +236,7 @@ function buildSections(shortcutGroups) {
     },
     {
       id: 'hackatime', label: 'Hackatime', icon: 'clock', rows: [
-        { key: 'hackatimeKey', label: 'Hackatime', desc: h('span', {}, h('a', { href: 'https://hackatime.hackclub.com', target: '_blank', rel: 'noopener' }, 'Hackatime'), ' tracks your coding hours for Cupid. Connect it once with your Hack Club account, and this browser remembers it.'), keywords: 'wakatime time tracking hack club hours connect sign in', control: () => hackatimeControl() },
+        { label: 'Hackatime', desc: h('span', {}, h('a', { href: 'https://hackatime.hackclub.com', target: '_blank', rel: 'noopener' }, 'Hackatime'), ' counts your coding hours for Cupid. The site keeps the time you spend here, from before you sign in too, and sends all of it to Hackatime once you connect it.'), keywords: 'wakatime time tracking hack club hours connect sign in', control: () => hackatimeControl() },
         { key: 'hackatimeArt', label: 'Send design time to Hackatime', desc: 'When you work in the sprite, sound effect and music editors, Hackatime records that time as designing. Only coding time counts toward your hours for Cupid ships.', keywords: 'sprite sound music designing art', control: () => switchControl('hackatimeArt') },
       ],
     },
@@ -339,7 +320,8 @@ export function openSettings({ section = 'appearance', shortcutGroups = [] } = {
   search.addEventListener('input', render);
   const offSettings = settings.onChange(() => { for (const s of syncs) s(); });
   const offAccount = onAccountChange(() => { for (const s of syncs) s(); });
-  const off = () => { offSettings(); offAccount(); };
+  const offHackatime = onHackatimeStatus(() => { for (const s of syncs) s(); });
+  const off = () => { offSettings(); offAccount(); offHackatime(); };
   render();
   return openDialog({
     title: 'Settings',

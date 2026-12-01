@@ -91,9 +91,9 @@ a game is plain LÖVE code: Cupid has no scene editor or engine of its own.
 1. **Publish** (in the top bar) puts the project on the site. First, you sign in with Hack Club. You can use a
    screenshot of the running game as the thumbnail. If you publish the same project again, the same game is
    updated.
-2. **Connect Hackatime** (in Settings › Hackatime, or in the status bar) gets your Hackatime key in one click.
-   After that, the editor sends heartbeats to Hackatime while you type, paint or compose. The status bar shows
-   your total for today.
+2. **Connect Hackatime** (in Settings › Hackatime, or in the status bar). The editor sends heartbeats to the site
+   while you type, paint or compose, from before you sign in too. The site keeps them and sends them to Hackatime
+   once your account is connected, earlier time included. The status bar shows your time for today.
 3. On the game's page on the site, post **devlogs** and press **Ship**. To ship, your Hack Club account must be
    verified, and you need at least `SHIP_MIN_HOURS` (1 hour) of new coding time, a thumbnail and a description.
 4. A reviewer plays the exact version that you shipped and approves the hours. You get `COINS_PER_HOUR` (10)

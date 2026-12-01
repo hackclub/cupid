@@ -5,8 +5,9 @@
 // redirect URI <PUBLIC_URL>/auth/hackatime/callback.
 //
 // What it's for:
-//   - The editor gets the person's Hackatime API key with one click
-//     (GET /api/account/hackatime-key) and sends heartbeats with it.
+//   - The heartbeats the editor sends to the site (heartbeats.js) go on to
+//     Hackatime with the person's API key, which the site asks Hackatime for
+//     with the access token each time (apiKey) and never keeps or hands out.
 //   - A game counts the hours Hackatime tracked for its projects (the
 //     editor's project it was published from, plus any its owner links,
 //     e.g. a desktop editor's). Ships are measured in those hours.
@@ -17,7 +18,7 @@
 // access token and asks /api/v1/authenticated/me who it is. Kept: the
 // Hackatime user id and the access token, encrypted (seal.js). The token is
 // never logged and never sent to browsers; the API key is fetched from
-// Hackatime each time the editor asks and isn't kept.
+// Hackatime each time the sender needs it and isn't kept.
 //
 // Game hours come from GET /api/v1/users/my/stats with the game's projects
 // (filter_by_project) and a date range: data.total_seconds is Hackatime's
@@ -383,7 +384,9 @@ export async function callback(ctx) {
   const previous = await db.tx(async () => {
     const moved = await db.all('SELECT id, hackatime_token AS token FROM users WHERE hackatime_id = $1 AND id <> $2 FOR NO KEY UPDATE', hackatimeId, user.id);
     for (const row of moved) await clearLink(row.id);
-    await db.run('UPDATE users SET hackatime_id = $1, hackatime_token = $2, hackatime_connected_at = $3, updated_at = $3 WHERE id = $4',
+    // Connecting again also starts sending heartbeats again (heartbeats.js).
+    await db.run(`UPDATE users SET hackatime_id = $1, hackatime_token = $2, hackatime_connected_at = $3, updated_at = $3,
+        hackatime_send_stopped = NULL, hackatime_send_after = NULL, hackatime_send_failures = 0 WHERE id = $4`,
       hackatimeId, encryptToken(config, user.id, accessToken), now, user.id);
     // Hours from another Hackatime account don't carry over.
     await db.run('UPDATE games SET hackatime_seconds = NULL, hackatime_new_seconds = NULL, hackatime_breakdown = NULL, hackatime_checked_at = NULL WHERE owner_id = $1', user.id);
@@ -413,19 +416,16 @@ export async function disconnect(ctx) {
 }
 
 /**
- * GET /api/account/hackatime-key (editor or session): the person's Hackatime
- * API key, for the editor's heartbeats, fetched from Hackatime each time.
- * 404 {code: 'not-connected'} when the account isn't connected (or Hackatime
- * says the token was revoked, which clears the link).
+ * The person's Hackatime API key, fetched from Hackatime with their access
+ * token each time (the site never keeps it): for sending the heartbeats the
+ * site keeps (heartbeats.js). Throws an HttpError: not connected (also when
+ * Hackatime says the token was revoked, which clears the link), banned, or
+ * Hackatime is down.
  */
-export async function getKey(ctx) {
-  const { config } = ctx;
+export async function apiKey(config, user) {
   if (!config.hackatime) throw turnedOff();
-  const user = requireUser(ctx, { editor: true });
-  if (auth(ctx).via === 'web') requireSameOrigin(ctx);
   const token = await storedToken(config, user);
   if (!token) throw notConnected();
-  await rateLimit(`hackatime-key:u:${user.id}`, 60, 'asked for your Hackatime key');
   let r;
   try {
     r = await getApi(config, '/api/v1/authenticated/api_keys', token);
@@ -439,7 +439,7 @@ export async function getKey(ctx) {
     console.error(`Hackatime: fetching an API key answered ${r.status}`);
     throw unreachable();
   }
-  return json({ key }, 200, { 'Cache-Control': 'no-store', Pragma: 'no-cache' });
+  return key;
 }
 
 /** GET /api/account/hackatime-projects (session or editor): the person's Hackatime projects, to link to games. */

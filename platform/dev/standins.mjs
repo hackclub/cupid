@@ -186,6 +186,8 @@ const TRUST_VALUES = { blue: 0, red: 1, green: 2, yellow: 0 };
  *   projects  {name: seconds}: reading gives a project's coding time in
  *             all; setting it adds (or takes away) coding time now
  *   trust     'blue' | 'green' | 'yellow' | 'red' (red: banned)
+ *   heartbeats  what the site sent to heartbeats.bulk (a file named
+ *             refuse-me.lua is refused one by one)
  * fake.next is the user id the next OAuth signs in as. In dev (autoHours),
  * a project nobody set gets a few hours, so shipping works out of the box.
  *
@@ -210,11 +212,14 @@ export function fakeHackatime({ clientId, clientSecret, interactive = false, aut
     projectCalls: 0,
     statsQueries: [],
     failing: false,
+    // Heartbeats sent with an API key: how many requests, and a status to answer every one with (429, 500…).
+    bulkRequests: 0,
+    bulkStatus: null,
     url: null,
     server: null,
     user(id) {
       if (!this.users.has(id)) {
-        const u = { id, apiKey: `ht_${randomBytes(8).toString('hex')}`, trust: 'blue', entries: [] };
+        const u = { id, apiKey: `ht_${randomBytes(8).toString('hex')}`, trust: 'blue', entries: [], heartbeats: [] };
         u.add = (project, seconds, { category = 'coding', at = Date.now(), shared = null } = {}) => {
           u.entries.push({ project, seconds: Math.round(seconds), category, at, shared });
         };
@@ -302,6 +307,27 @@ export function fakeHackatime({ clientId, clientSecret, interactive = false, aut
             return send(200, { user: u.id, project: name, seconds: this.time(u, { projects: [name] }).total });
           }
           if (this.failing) return send(500, { error: 'Internal Server Error' });
+          // Heartbeats, with a person's API key (the site sends the ones it keeps).
+          if (url.pathname === '/api/hackatime/v1/users/current/heartbeats.bulk' && req.method === 'POST') {
+            this.bulkRequests++;
+            if (this.bulkStatus) return send(this.bulkStatus, { error: 'stand-in failure' }, this.bulkStatus === 429 ? { 'Retry-After': '60' } : {});
+            const key = String(req.headers.authorization || '').replace(/^Bearer /, '');
+            const u = [...this.users.values()].find((x) => x.apiKey === key);
+            if (!u) return send(401, { error: 'Unauthorized' });
+            let list;
+            try {
+              list = JSON.parse(await readBody(req));
+            } catch {
+              return send(400, { error: 'invalid json' });
+            }
+            if (!Array.isArray(list) || list.length > 100) return send(400, { error: 'expected up to 100 heartbeats' });
+            const responses = list.map((h) => {
+              if (h.entity === 'refuse-me.lua' || typeof h.time !== 'number') return [{ error: 'refused' }, 400];
+              u.heartbeats.push({ ...h, userAgent: req.headers['user-agent'] });
+              return [{ data: { id: u.heartbeats.length, entity: h.entity, time: h.time } }, 201];
+            });
+            return send(201, { responses });
+          }
           const id = this.tokens.get(String(req.headers.authorization || '').replace(/^Bearer /, ''));
           const u = id ? this.user(id) : null;
           if (url.pathname.startsWith('/api/v1/authenticated/')) {

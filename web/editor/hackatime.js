@@ -1,14 +1,20 @@
-// Hackatime (https://hackatime.hackclub.com), Hack Club's time tracker, and
-// how the Cupid YSWS counts hours. Once Hackatime is connected (Settings ›
-// Hackatime: one click, through the person's account on the YSWS site, which
-// hands the editor their API key), the editor sends WakaTime-style
-// heartbeats while you work, and the status bar shows today's total. Publishing sends the project's name too, so the
-// site can show (and reviewers can check) the time tracked for the game.
+// Coding time for Hackatime (https://hackatime.hackclub.com), Hack Club's time
+// tracker, which is how the Cupid YSWS counts hours.
+//
+// The editor sends its heartbeats to the Cupid site, never to Hackatime: the
+// site stamps them with its own clock, checks them, keeps them and sends them
+// on to Hackatime with the person's own key (platform/src/heartbeats.js).
+// Time counts before signing in too: until then the heartbeats belong to a
+// guest, a random token kept in this browser, and signing in hands the token
+// to the site, which moves the guest's time to the account. Signing out
+// starts a new guest, so the next person's time isn't the last one's.
 //
 // Only real work counts, as Hack Club asks: a heartbeat goes out when you
 // type, click or drag in the editor or an asset tool, at most every 2
 // minutes for the same file (plus one when the file is saved). Nothing goes
-// out while you're idle or only playing the game.
+// out while you're idle or only playing the game. The browser sends no
+// times, so a heartbeat that can't reach the site is dropped, not kept for
+// later.
 //
 // What counts as what (WakaTime categories):
 //   code (Lua, shaders, JSON, text)          coding
@@ -16,17 +22,12 @@
 //                                             this off)
 // Only coding time counts toward the hours for a Cupid ship. Designing time
 // still goes to Hackatime, so it shows up there, but it earns no coins.
-//
-// Heartbeats wait in localStorage when Hackatime can't be reached and go out
-// later; they're sent in batches.
 
 import { settings } from './settings.js';
+import { account, siteRequest, onChange as onAccountChange } from './account.js';
 
-const QUEUE_KEY = 'cupid-editor.hackatime-queue';
-const MAX_QUEUE = 2000;
+const GUEST_KEY = 'cupid-editor.guest';
 const SAME_FILE_EVERY = 120; // seconds, as WakaTime plugins do
-const SEND_EVERY = 15_000;
-const VERSION = '1.0.0';
 
 const LANGUAGES = {
   lua: 'Lua', glsl: 'GLSL', frag: 'GLSL', vert: 'GLSL', json: 'JSON', md: 'Markdown', txt: 'Text', csv: 'CSV',
@@ -39,13 +40,9 @@ const BINARY = new Set(['jpg', 'jpeg', 'gif', 'bmp', 'tga', 'wav', 'ogg', 'mp3',
 
 const extOf = (path) => (/\.([^./]+)$/.exec(path || '')?.[1] || '').toLowerCase();
 
-export function hackatimeUrl() {
-  return String(settings.get('hackatimeUrl') || 'https://hackatime.hackclub.com/api/hackatime/v1').replace(/\/+$/, '');
-}
-
-export function hackatimeKey() {
-  return String(settings.get('hackatimeKey') || '').trim();
-}
+// The heartbeats the editor kept itself before the site did (an older
+// version): they had no account to go to.
+try { localStorage.removeItem('cupid-editor.hackatime-queue'); } catch { /* storage off */ }
 
 /** What Hackatime gets for a file: {category, language}, or null if it isn't tracked. */
 export function classify(path) {
@@ -55,33 +52,80 @@ export function classify(path) {
   return { category: 'coding', language: LANGUAGES[ext] || 'Text' };
 }
 
-/** Asks Hackatime for today's total with a key: {ok, text} or {ok: false, error}. */
-export async function checkKey(key = hackatimeKey()) {
-  if (!key) return { ok: false, error: "Hackatime isn't connected yet." };
+const randomToken = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+  .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+let memoryGuest = null;
+
+/** This browser's guest token (made the first time it's needed). */
+export function guestToken() {
   try {
-    const res = await fetch(`${hackatimeUrl()}/users/current/statusbar/today`, { headers: { Authorization: `Bearer ${key}` } });
-    if (res.status === 401 || res.status === 403) return { ok: false, error: "Hackatime didn't accept this browser's key. Press Reconnect in Settings › Hackatime." };
-    if (!res.ok) return { ok: false, error: `Hackatime sent back an error (${res.status}). Try again in a moment.` };
-    const data = await res.json();
-    return { ok: true, text: data?.data?.grand_total?.text || '0 mins', seconds: data?.data?.grand_total?.total_seconds || 0 };
+    let token = localStorage.getItem(GUEST_KEY);
+    if (!token) {
+      token = randomToken();
+      localStorage.setItem(GUEST_KEY, token);
+    }
+    return token;
   } catch {
-    return { ok: false, error: "Couldn't reach Hackatime. Check your internet connection." };
+    memoryGuest ??= randomToken();
+    return memoryGuest;
   }
 }
 
-function readQueue() {
-  try {
-    const q = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
-    return Array.isArray(q) ? q : [];
-  } catch {
-    return [];
-  }
+function newGuest() {
+  memoryGuest = null;
+  try { localStorage.removeItem(GUEST_KEY); } catch { /* storage off */ }
 }
 
-function writeQueue(q) {
+/** The start of today here, for "today's time". */
+const todayStart = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
+
+// The latest status from the site: {seconds, waiting, signedIn, hackatime}
+// (see /api/heartbeats/status), or {error} when it can't be reached.
+let current = null;
+const listeners = new Set();
+const publish = (status) => {
+  current = status;
+  for (const fn of listeners) fn(status);
+};
+
+/** fn(status) whenever it changes; returns an unsubscribe function. */
+export function onStatus(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+export const lastStatus = () => current;
+
+/** Asks the site for today's time and how sending to Hackatime stands. */
+export async function refreshStatus() {
   try {
-    localStorage.setItem(QUEUE_KEY, JSON.stringify(q.slice(-MAX_QUEUE)));
-  } catch { /* storage full: the oldest heartbeats are lost */ }
+    publish(await siteRequest('/api/heartbeats/status', { method: 'POST', body: { guest: guestToken(), since: todayStart() } }));
+  } catch (e) {
+    publish({ error: e.message, code: e.data?.code });
+  }
+  return current;
+}
+
+// Signing in moves this browser's guest time to the account (any request
+// with both does, so the status asks); signing out starts a new guest.
+let signedIn = Boolean(account());
+onAccountChange((user) => {
+  const now = Boolean(user);
+  if (signedIn && !now) newGuest();
+  signedIn = now;
+  refreshStatus();
+});
+
+/** A short "1 h 5 min" for seconds. */
+export function formatTime(seconds) {
+  const m = Math.floor((seconds || 0) / 60);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
 }
 
 /**
@@ -89,73 +133,38 @@ function writeQueue(q) {
  *   root: the element whose input counts as work (the editor)
  *   projectName(): the project's name (Hackatime's "project")
  *   current(): the file you're working on right now: a project path, or null
- *   onToday(text): today's total, after heartbeats go out (for the status bar)
- * Returns { saved(path), flush(), stop() }: call saved(path) when a file is saved.
+ * Returns { saved(path), stop() }: call saved(path) when a file is saved.
  */
-export function startHackatime({ projectName, root, current, onToday }) {
+export function startHackatime({ projectName, root, current: currentFile }) {
   let last = { entity: null, time: 0 };
-  let timer = null;
-  let sending = false;
-
-  const enabled = () => !!hackatimeKey();
 
   const beat = (path, { isWrite = false } = {}) => {
-    if (!enabled() || !path) return;
+    if (!path) return;
     const kind = classify(path);
     if (!kind) return;
     const time = Date.now() / 1000;
     if (!isWrite && last.entity === path && time - last.time < SAME_FILE_EVERY) return;
     last = { entity: path, time };
-    const q = readQueue();
-    q.push({
-      entity: path, type: 'file', time, project: projectName(),
-      category: kind.category, language: kind.language, is_write: isWrite,
-      editor: 'Cupid', plugin: `cupid-hackatime/${VERSION}`, operating_system: 'Web',
-      user_agent: `wakatime/v1 (web) Cupid/${VERSION} cupid-hackatime/${VERSION}`,
-    });
-    writeQueue(q);
-  };
-
-  const flush = async () => {
-    if (sending || !enabled()) return;
-    const q = readQueue();
-    if (!q.length) return;
-    sending = true;
-    const batch = q.slice(0, 25);
-    try {
-      const res = await fetch(`${hackatimeUrl()}/users/current/heartbeats.bulk`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${hackatimeKey()}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(batch),
-      });
-      // Sent, or refused for good (a bad heartbeat): either way they're done.
-      // A bad key keeps them for when it's fixed.
-      if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 403 && res.status !== 429)) {
-        writeQueue(readQueue().slice(batch.length));
-        if (res.ok && onToday) checkKey().then((r) => r.ok && onToday(r.text));
-      }
-    } catch { /* offline: try again later */ }
-    sending = false;
+    const heartbeat = { project: projectName(), entity: path, category: kind.category, language: kind.language, isWrite };
+    siteRequest('/api/heartbeats', { method: 'POST', body: { guest: guestToken(), since: todayStart(), heartbeat } })
+      .then((r) => publish(r.status))
+      .catch((e) => publish({ error: e.message, code: e.data?.code }));
   };
 
   // Typing, clicking and dragging in the editor is work on the current file.
   const onInput = (e) => {
     if (e.target.closest?.('#right-pane, .dialog, .menu, #sidebar, .topbar')) return;
-    beat(current());
+    beat(currentFile());
   };
   root.addEventListener('keydown', onInput, true);
   root.addEventListener('pointerdown', onInput, true);
-  timer = setInterval(flush, SEND_EVERY);
-  if (enabled() && onToday) checkKey().then((r) => r.ok && onToday(r.text));
+  refreshStatus();
 
   return {
     saved(path) { beat(path, { isWrite: true }); },
-    flush,
     stop() {
-      clearInterval(timer);
       root.removeEventListener('keydown', onInput, true);
       root.removeEventListener('pointerdown', onInput, true);
-      flush();
     },
   };
 }

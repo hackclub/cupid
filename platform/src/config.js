@@ -143,6 +143,9 @@ export function loadConfig(env = null) {
       url: (env.HACKATIME_URL || 'https://hackatime.hackclub.com').replace(/\/+$/, ''),
       scope: 'profile read',
     } : null,
+    // Sending the heartbeats the site keeps to Hackatime every 2 minutes
+    // (src/heartbeats.js). "off" keeps them waiting (tests send by hand).
+    hackatimeSend: !/^(0|false|no|off)$/i.test(String(env.HACKATIME_SEND ?? 'on')),
 
     // GitHub's API, to check that a game's repository is public, has a
     // README, and how many commits it has (src/github.js). GITHUB_TOKEN is

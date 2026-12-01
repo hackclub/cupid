@@ -30,6 +30,7 @@ import { db } from '../../platform/src/db.js';
 import { signRequest, EMPTY_SHA256 } from '../../platform/src/r2.js';
 import { justificationFor, startSyncWorker, stopSyncWorker, syncDue } from '../../platform/src/airtable.js';
 import { cappedSeconds } from '../../platform/src/hours.js';
+import { sendOnce } from '../../platform/src/heartbeats.js';
 import { fakeR2 } from './r2-standin.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -145,6 +146,7 @@ async function startSite(extra = {}) {
     TRUST_PROXY: '1', ADMIN_TOKEN: ADMIN, ADMIN_SLACK_IDS: 'U0BOSS',
     HACKCLUB_CLIENT_ID: HC.clientId, HACKCLUB_CLIENT_SECRET: HC.clientSecret, HACKCLUB_AUTH_URL: hc.url,
     HACKATIME_CLIENT_ID: HT.clientId, HACKATIME_CLIENT_SECRET: HT.clientSecret, HACKATIME_URL: ht.url,
+    HACKATIME_SEND: 'off',
     AIRTABLE_TOKEN: AT.token, AIRTABLE_BASE_ID: AT.baseId, AIRTABLE_URL: at.url, AIRTABLE_RETRY_BASE_MS: '100',
     GITHUB_API_URL: gh.url,
     PUBLISH_LIMIT_PER_HOUR: '6', SHIP_MIN_HOURS: '1', COINS_PER_HOUR: '10', MAX_BONUS_COINS: '50',
@@ -644,14 +646,165 @@ async function tests() {
     assert.equal(row.hackatime_id, ada.hackatimeId);
     assert.match(row.hackatime_token, /^v1\./);
   });
-  await test('the editor gets the API key; the account lists projects', async () => {
-    const k = await call('GET', '/api/account/hackatime-key', { token: ada.token });
-    assert.equal(k.status, 200);
-    assert.equal(k.data.key, ht.user(ada.hackatimeId).apiKey);
+  await test('the account lists projects; the editor never gets the API key', async () => {
+    assert.equal((await call('GET', '/api/account/hackatime-key', { token: ada.token })).status, 404);
     const p = await call('GET', '/api/account/hackatime-projects', { token: ada.token });
     assert.equal(p.status, 200);
     assert.ok(p.data.projects.some((x) => x.name === 'jumpy' && x.game?.id === game.id));
     assert.equal(ht.lastProjectsQuery.include_archived, 'true');
+  });
+
+  section('Coding time (kept by the site, then sent to Hackatime)');
+  const guest = b64url(randomBytes(32));
+  const guestHash = (token) => createHash('sha256').update(`guest|${token}`).digest('hex');
+  const beat = (entity = 'main.lua', extra = {}) => ({ project: 'jumpy', entity, category: 'coding', language: 'Lua', ...extra });
+  const heartbeatsOf = (username) => db.all('SELECT h.* FROM heartbeats h JOIN users u ON u.id = h.user_id WHERE u.username = $1 ORDER BY h.at, h.id', username);
+  const age = (username, ms = 600_000) => db.run('UPDATE heartbeats SET at = at - $1 WHERE user_id = (SELECT id FROM users WHERE username = $2)', ms, username);
+  await test("a guest's heartbeats are kept with the site's time, and repeats are ignored", async () => {
+    const before = Date.now();
+    const r = await call('POST', '/api/heartbeats', { body: { guest, heartbeat: { ...beat(), time: 1 } } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.stored, true);
+    assert.equal(r.data.status.signedIn, false);
+    assert.equal(r.data.status.hackatime, null);
+    assert.equal((await call('POST', '/api/heartbeats', { body: { guest, heartbeat: beat() } })).data.stored, false);
+    assert.equal((await call('POST', '/api/heartbeats', { body: { guest, heartbeat: beat('main.lua', { isWrite: true }) } })).data.stored, true);
+    const rows = await db.all('SELECT * FROM heartbeats WHERE guest_id = $1 ORDER BY id', guestHash(guest));
+    assert.equal(rows.length, 2);
+    assert.ok(rows[0].at >= before && rows[0].at <= Date.now(), "stamped with the site's clock, not the time sent");
+    assert.equal(rows[0].user_id, null);
+    assert.equal(rows[1].is_write, true);
+  });
+  await test('heartbeats need a guest token or an account, and must say what they are', async () => {
+    assert.equal((await call('POST', '/api/heartbeats', { body: { heartbeat: beat() } })).status, 400);
+    assert.equal((await call('POST', '/api/heartbeats', { body: { guest: 'short', heartbeat: beat() } })).status, 400);
+    assert.equal((await call('POST', '/api/heartbeats', { body: { guest, heartbeat: beat('a.lua', { category: 'gaming' }) } })).status, 400);
+    assert.equal((await call('POST', '/api/heartbeats', { body: { guest, heartbeat: { entity: 'a.lua' } } })).status, 400);
+    assert.equal((await call('POST', '/api/heartbeats', { body: { guest, heartbeat: beat('x'.repeat(301)) } })).status, 400);
+  });
+  await test("today's time adds the gaps between heartbeats, at most 2 minutes each", async () => {
+    const g = b64url(randomBytes(32));
+    const now = Date.now();
+    for (const ago of [700_000, 640_000, 40_000]) {
+      await db.run("INSERT INTO heartbeats (guest_id, at, project, entity, category) VALUES ($1, $2, 'p', 'f', 'coding')", guestHash(g), now - ago);
+    }
+    const r = await call('POST', '/api/heartbeats/status', { body: { guest: g, since: now - 3600_000 } });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.seconds, 60 + 120);
+    assert.equal(r.data.waiting, 3);
+    const later = await call('POST', '/api/heartbeats/status', { body: { guest: g, since: now - 100_000 } });
+    assert.equal(later.data.seconds, 0);
+  });
+  await test("signing in moves the guest's heartbeats to the account", async () => {
+    const cy = await person('cy-heart');
+    assert.equal((await call('POST', '/api/heartbeats/claim', { body: { guest } })).status, 401);
+    const r = await call('POST', '/api/heartbeats/claim', { token: cy.token, body: { guest } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.moved, 2);
+    assert.equal((await heartbeatsOf(cy.username)).length, 2);
+    // A heartbeat sent signed in with a guest token moves that guest's too.
+    const g = b64url(randomBytes(32));
+    await call('POST', '/api/heartbeats', { body: { guest: g, heartbeat: beat('level.lua') } });
+    const both = await call('POST', '/api/heartbeats', { token: cy.token, body: { guest: g, heartbeat: beat('menu.lua') } });
+    assert.equal(both.data.status.signedIn, true);
+    assert.equal(both.data.status.hackatime, 'not-connected');
+    assert.deepEqual((await heartbeatsOf(cy.username)).map((h) => h.entity).sort(), ['level.lua', 'main.lua', 'main.lua', 'menu.lua']);
+    assert.equal((await db.get('SELECT COUNT(*)::int AS n FROM heartbeats WHERE guest_id = $1', guestHash(g))).n, 0);
+  });
+  let dee;
+  let deeHackatime;
+  await test('the sender holds heartbeats until Hackatime is connected, then sends them with the key', async () => {
+    dee = await person('dee-heart');
+    const g = b64url(randomBytes(32));
+    await call('POST', '/api/heartbeats', { body: { guest: g, heartbeat: beat('main.lua') } });
+    await call('POST', '/api/heartbeats', { body: { guest: g, heartbeat: beat('player.lua', { lineno: 3, cursorpos: 7, lines: 40 }) } });
+    await call('POST', '/api/heartbeats/claim', { token: dee.token, body: { guest: g } });
+    await age(dee.username);
+    await sendOnce(siteConfig);
+    assert.ok((await heartbeatsOf(dee.username)).every((h) => h.sent_at === null), 'not connected yet: they wait');
+    deeHackatime = await connectHackatime(dee);
+    await sendOnce(siteConfig);
+    const rows = await heartbeatsOf(dee.username);
+    assert.ok(rows.every((h) => h.sent_at > 0));
+    assert.equal(deeHackatime.heartbeats.length, 2);
+    const sent = deeHackatime.heartbeats.find((h) => h.entity === 'player.lua');
+    assert.equal(sent.project, 'jumpy');
+    assert.equal(sent.category, 'coding');
+    assert.equal(sent.lineno, 3);
+    assert.equal(sent.lines, 40);
+    assert.equal(sent.time, rows.find((h) => h.entity === 'player.lua').at / 1000);
+    assert.match(sent.user_agent, /cupid-wakatime\//);
+    assert.match(sent.userAgent, /cupid-wakatime\//);
+    assert.equal(sent.machine, undefined);
+    await sendOnce(siteConfig);
+    assert.equal(deeHackatime.heartbeats.length, 2, 'sent once');
+  });
+  await test('heartbeats wait 2 minutes before they go', async () => {
+    await call('POST', '/api/heartbeats', { token: dee.token, body: { heartbeat: beat('fresh.lua') } });
+    await sendOnce(siteConfig);
+    assert.ok(!deeHackatime.heartbeats.some((h) => h.entity === 'fresh.lua'));
+    await age(dee.username);
+    await sendOnce(siteConfig);
+    assert.ok(deeHackatime.heartbeats.some((h) => h.entity === 'fresh.lua'));
+  });
+  await test('a heartbeat Hackatime refuses is refused for good; the rest go', async () => {
+    await call('POST', '/api/heartbeats', { token: dee.token, body: { heartbeat: beat('refuse-me.lua') } });
+    await call('POST', '/api/heartbeats', { token: dee.token, body: { heartbeat: beat('fine.lua') } });
+    await age(dee.username);
+    const requests = ht.bulkRequests;
+    await sendOnce(siteConfig);
+    const rows = await heartbeatsOf(dee.username);
+    assert.equal(rows.find((h) => h.entity === 'refuse-me.lua').refused, true);
+    assert.ok(rows.find((h) => h.entity === 'fine.lua').sent_at > 0);
+    await sendOnce(siteConfig);
+    assert.equal(ht.bulkRequests, requests + 1, 'nothing left to send');
+  });
+  await test('when Hackatime is busy, the sender tries again later', async () => {
+    await call('POST', '/api/heartbeats', { token: dee.token, body: { heartbeat: beat('busy.lua') } });
+    await age(dee.username);
+    ht.bulkStatus = 503;
+    try {
+      await sendOnce(siteConfig);
+    } finally {
+      ht.bulkStatus = null;
+    }
+    const row = await db.get('SELECT hackatime_send_after, hackatime_send_failures FROM users WHERE username = $1', dee.username);
+    assert.equal(row.hackatime_send_failures, 1);
+    assert.ok(row.hackatime_send_after > Date.now());
+    await sendOnce(siteConfig);
+    assert.ok(!deeHackatime.heartbeats.some((h) => h.entity === 'busy.lua'), 'waits until the retry time');
+    await db.run('UPDATE users SET hackatime_send_after = 0 WHERE username = $1', dee.username);
+    await sendOnce(siteConfig);
+    assert.ok(deeHackatime.heartbeats.some((h) => h.entity === 'busy.lua'));
+    assert.equal((await db.get('SELECT hackatime_send_failures AS n FROM users WHERE username = $1', dee.username)).n, 0);
+  });
+  await test('when Hackatime refuses the key, sending stops until Hackatime is connected again', async () => {
+    await call('POST', '/api/heartbeats', { token: dee.token, body: { heartbeat: beat('stopped.lua') } });
+    await age(dee.username);
+    ht.bulkStatus = 401;
+    try {
+      await sendOnce(siteConfig);
+    } finally {
+      ht.bulkStatus = null;
+    }
+    const s = await call('POST', '/api/heartbeats/status', { token: dee.token, body: {} });
+    assert.equal(s.data.hackatime, 'stopped');
+    assert.equal(s.data.waiting, 1);
+    await sendOnce(siteConfig);
+    assert.ok(!deeHackatime.heartbeats.some((h) => h.entity === 'stopped.lua'));
+    await connectHackatime(dee);
+    await sendOnce(siteConfig);
+    assert.ok(deeHackatime.heartbeats.some((h) => h.entity === 'stopped.lua'));
+  });
+  await test('past 40 heartbeats in 10 minutes, the rest are kept but never sent', async () => {
+    const now = Date.now();
+    const id = (await db.get('SELECT id FROM users WHERE username = $1', dee.username)).id;
+    for (let i = 0; i < 40; i++) {
+      await db.run("INSERT INTO heartbeats (user_id, at, project, entity, category, sent_at) VALUES ($1, $2, 'jumpy', $3, 'coding', $2)", id, now - i * 1000, `f${i}.lua`);
+    }
+    const r = await call('POST', '/api/heartbeats', { token: dee.token, body: { heartbeat: beat('burst.lua') } });
+    assert.equal(r.data.stored, true);
+    assert.equal((await db.get("SELECT flag FROM heartbeats WHERE user_id = $1 AND entity = 'burst.lua'", id)).flag, 'burst');
   });
 
   section('Ships');

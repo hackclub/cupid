@@ -23,7 +23,7 @@ import { checkProject } from './compat.js';
 import { AssetHost } from './asset-host.js';
 import { account, onChange as onAccountChange, refreshAccount, signIn, signOut, accountRequest } from './account.js';
 import { publishDialog, published, fetchRemix, rememberRemix } from './publish.js';
-import { startHackatime, hackatimeKey, checkKey } from './hackatime.js';
+import { startHackatime, onStatus as onHackatimeStatus, refreshStatus as refreshHackatimeStatus, formatTime } from './hackatime.js';
 
 const $ = (sel) => document.querySelector(sel);
 const LS = {
@@ -150,13 +150,12 @@ async function init() {
     }
   }
   window.addEventListener('hashchange', () => importRemixHash().then((r) => r || importTemplateHash()).then((r) => r || importShareHash()).catch((e) => toast(e.message, { type: 'error' })));
+  onHackatimeStatus(showHackatimeStatus);
   tracker = startHackatime({
     projectName: () => state.project?.name || 'Cupid',
     root: $('#editor-pane'),
     current: () => state.active,
-    onToday: (text) => setHackatimeStatus(text),
   });
-  updateHackatimeStatus();
 }
 
 async function loadApi() {
@@ -1646,20 +1645,42 @@ function setHackatimeStatus(text, on = true) {
   el.replaceChildren(icon('clock', 12), text);
 }
 
-async function updateHackatimeStatus() {
+// Today's time, as the site keeps it (hackatime.js), and what it still needs.
+function showHackatimeStatus(s) {
   const el = $('#status-hackatime');
-  if (!hackatimeKey()) {
-    setHackatimeStatus('Hackatime is off', false);
-    el.title = 'Cupid counts only the coding hours that Hackatime tracks. Click to connect it.';
+  const host = siteHostName();
+  if (!s || s.error) {
+    setHackatimeStatus('Time not saved', false);
+    el.title = s?.error ? `${s.error} Your coding time is only kept while ${host} can be reached.` : 'Checking your coding time…';
     return;
   }
-  el.title = 'Time that Hackatime tracked today. Only coding time counts for Cupid ships.';
-  setHackatimeStatus('Hackatime…');
-  const r = await checkKey();
-  if (r.ok) setHackatimeStatus(r.text);
-  else {
+  const today = `${formatTime(s.seconds)} today`;
+  if (!s.signedIn) {
+    setHackatimeStatus(`${today} · sign in`, false);
+    el.title = `Your coding time is kept on ${host}. Sign in and connect Hackatime, and all of it is sent there, earlier time too. Click for Hackatime settings.`;
+  } else if (s.hackatime === 'connected') {
+    setHackatimeStatus(today);
+    el.title = 'Coding time today. It goes to Hackatime a few minutes after you work. Only coding time counts for Cupid ships.';
+  } else if (s.hackatime === 'stopped') {
     setHackatimeStatus('Reconnect Hackatime', false);
-    el.title = r.error;
+    el.title = 'Hackatime stopped taking your time. Connect it again in Settings › Hackatime, and the time waiting is sent.';
+  } else if (s.hackatime === 'off') {
+    setHackatimeStatus('Hackatime is off', false);
+    el.title = `Hackatime isn't set up on ${host}.`;
+  } else if (s.hackatime === 'banned') {
+    setHackatimeStatus('Hackatime banned', false);
+    el.title = 'Hackatime has banned this account.';
+  } else {
+    setHackatimeStatus(`${today} · connect Hackatime`, false);
+    el.title = 'Your coding time is kept until you connect Hackatime, then all of it is sent. Click to connect it.';
+  }
+}
+
+function siteHostName() {
+  try {
+    return new URL(siteUrl()).host;
+  } catch {
+    return 'the Cupid site';
   }
 }
 
@@ -1668,7 +1689,6 @@ function wireYsws() {
   $('#status-hackatime').addEventListener('click', () => showSettings('hackatime'));
   onAccountChange(() => { renderAccount(); refreshYsws(); });
   settings.onChange((key) => {
-    if (key === 'hackatimeKey') updateHackatimeStatus();
     if (key === 'platformUrl') { renderPublishButton(); renderAccount(); refreshYsws(); }
   });
   let lastFocus = 0;
@@ -1676,6 +1696,7 @@ function wireYsws() {
     if (Date.now() - lastFocus < 60_000) return;
     lastFocus = Date.now();
     if (account()) refreshAccount().then(() => refreshYsws());
+    refreshHackatimeStatus();
   });
   renderAccount();
   if (account()) refreshAccount().then(() => refreshYsws());
