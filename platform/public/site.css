@@ -10,6 +10,8 @@
   --font-ui: Verdana, Tahoma, Geneva, "DejaVu Sans", sans-serif;
   --font-display: "Trebuchet MS", "Lucida Grande", "Lucida Sans Unicode", Verdana, sans-serif;
   --font-mono: "Lucida Console", Monaco, "Courier New", monospace;
+  /* Retro timing: hovers change at once; things that appear fade in a few hard steps. */
+  --t-fast: 0ms;
 
   --wall: #1c1133;
   --page: #eeebf4;
@@ -723,11 +725,11 @@ body.popup main { display: grid; place-items: center; padding: 32px 16px; backgr
 .toast {
   pointer-events: auto; max-width: min(480px, 100%); padding: 10px 14px; font-weight: bold; color: #fff; border-radius: 5px;
   background: linear-gradient(#4d2b8f, #2a1652); border: 1px solid #0d0619; border-left: 5px solid var(--pink);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4); animation: toastin var(--t-med) var(--ease-out) both;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4); animation: toastin var(--t-med) steps(3, end) both;
 }
 .toast.bad { border-left-color: #ff6a60; }
 .toast.good { border-left-color: #7fdc5a; }
-.toast.out { animation: toastout var(--t-med) var(--ease-snap) both; }
+.toast.out { animation: toastout var(--t-med) steps(3, end) both; }
 @keyframes toastin { from { opacity: 0; } to { opacity: 1; } }
 @keyframes toastout { to { opacity: 0; } }
 
@@ -736,8 +738,9 @@ dialog.c-dialog {
   padding: 0; background: var(--surface); color: var(--fg); width: min(540px, calc(100% - 32px)); max-height: calc(100vh - 32px);
   border: 1px solid #0d0619; border-radius: 6px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
 }
-dialog.c-dialog[open] { animation: dialogin var(--t-med) var(--ease-out); }
-dialog.c-dialog::backdrop { background: var(--backdrop); }
+dialog.c-dialog[open] { animation: dialogin var(--t-med) steps(3, end); }
+/* The page behind a dialog is dithered: a checkerboard of dark pixels. */
+dialog.c-dialog::backdrop { background: repeating-conic-gradient(rgba(10, 4, 25, 0.72) 0 25%, rgba(10, 4, 25, 0.42) 0 50%) 0 0 / 4px 4px; }
 @keyframes dialogin { from { opacity: 0; } to { opacity: 1; } }
 .dialog-body { padding: 14px 16px; display: grid; gap: 12px; }
 .dialog-body > h2:first-child {
@@ -768,7 +771,7 @@ dialog.c-dialog::backdrop { background: var(--backdrop); }
 .notice.info { background: var(--info-bg); color: var(--tint-blue-fg); border-color: #9fbbe8; border-left-color: var(--blue); }
 .notice a { color: inherit; text-decoration: underline; }
 
-.stagger > * { animation: c-in var(--t-med) var(--ease-snap) both; }
+.stagger > * { animation: c-in var(--t-med) steps(3, end) both; }
 .stagger > *:nth-child(2) { animation-delay: 30ms; }
 .stagger > *:nth-child(3) { animation-delay: 60ms; }
 .stagger > *:nth-child(4) { animation-delay: 90ms; }

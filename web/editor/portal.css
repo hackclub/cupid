@@ -63,6 +63,9 @@
   /* The glossy default button and the input rim, per theme. */
   --g1: #ffffff; --g2: #efeff1; --g3: #e0e0e3; --g4: #d1d1d5; --gline: #a2a2a9; --gfg: #26262b; --gshine: rgba(255, 255, 255, 0.55);
   --input-rim: #a8a8ae;
+  /* Bevels: the light and dark edges of raised and sunken things. */
+  --bevel-hi: #ffffff;
+  --bevel-lo: #8e8a99;
   --strip-1: #5b3f9a;
   --strip-2: #33205e;
   --strip-line: #1f1240;
@@ -94,6 +97,8 @@
   --backdrop: rgba(6, 2, 14, 0.65);
   --g1: #5f5f67; --g2: #47474e; --g3: #3b3b41; --g4: #303035; --gline: #121214; --gfg: #ffffff; --gshine: rgba(255, 255, 255, 0.16);
   --input-rim: #4a4a52;
+  --bevel-hi: #5c5c66;
+  --bevel-lo: #0b0b0d;
 }
 
 :root:root:not([data-contrast="high"]) body { background: var(--bg); }
@@ -344,3 +349,100 @@
   color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4); font: bold 13px/1.2 var(--font-display);
 }
 :root:root:not([data-contrast="high"]) .asset-tool .sfx-group.tint-yellow .sfx-group-title { color: #3a2600; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45); }
+
+/* ---------------------------------------------------------------- Retro
+ * The parts that still looked like a modern app get the 2000s treatment:
+ * bevels (raised things are light at the top left, sunken ones dark),
+ * square corners, solid highlights, dotted focus rings, colored
+ * scrollbars, yellow tooltip-style notes and chunkier icons.
+ *
+ * Transitions are retro too, and nothing moves: hovers change at once,
+ * menus and dialogs fade in a few hard steps, a press sinks the bevel
+ * (light and dark edges swap), and notes blink when they arrive. */
+
+:root:root:not([data-contrast="high"]) { --t-fast: 0ms; }
+
+/* Icons: thicker lines with square ends. */
+:root:root:not([data-contrast="high"]) .icon svg { stroke-width: 2.4; stroke-linecap: square; stroke-linejoin: miter; }
+
+/* Focus: a dotted ring. */
+:root:root:not([data-contrast="high"]) :focus-visible { outline: 2px dotted var(--focus); outline-offset: 1px; }
+
+/* Fields are sunken: dark at the top left, light at the bottom right. The
+   one you type in turns pale yellow, like old forms. */
+:root:root:not([data-contrast="high"]) :is(.input, .select, .number-stepper, textarea.input) {
+  border: 2px solid; border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo); border-radius: 0;
+}
+:root:root:not([data-contrast="high"]) :is(.input, .select):focus { background: #fffbe0; color: #1d1a24; box-shadow: none; }
+:root:root:not([data-contrast="high"])[data-theme="dark"] :is(.input, .select):focus { background: #2c2740; color: var(--fg); }
+
+/* Switches are square: a sunken track and a raised glossy knob. */
+:root:root:not([data-contrast="high"]) .switch {
+  border: 2px solid; border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo); border-radius: 0; background: var(--surface-3);
+}
+:root:root:not([data-contrast="high"]) .switch::after {
+  top: 1px; left: 1px; border-radius: 0; border: 1px solid; border-color: var(--bevel-hi) var(--bevel-lo) var(--bevel-lo) var(--bevel-hi);
+  background: linear-gradient(#ffffff, #dedde3);
+}
+:root:root:not([data-contrast="high"]) .switch[aria-checked="true"] { background: linear-gradient(#6fd24a, #2f9216); }
+:root:root:not([data-contrast="high"]) .switch[aria-checked="true"]::after { background: linear-gradient(#ffffff, #e6f5df); }
+
+/* Toolbar buttons are flat until you point at one: then it's raised, and
+   it sinks while you press it, like an old app's toolbar. */
+:root:root:not([data-contrast="high"]) .icon-btn { border: 1px solid transparent; border-radius: 0; }
+:root:root:not([data-contrast="high"]) .icon-btn:hover:not(:disabled) { border-color: rgba(255, 255, 255, 0.5) rgba(0, 0, 0, 0.5) rgba(0, 0, 0, 0.5) rgba(255, 255, 255, 0.5); }
+:root:root:not([data-contrast="high"]) .icon-btn:active:not(:disabled), :root:root:not([data-contrast="high"]) .icon-btn[aria-pressed="true"] {
+  border-color: rgba(0, 0, 0, 0.55) rgba(255, 255, 255, 0.4) rgba(255, 255, 255, 0.4) rgba(0, 0, 0, 0.55);
+}
+
+/* Menus and dialogs: square windows with a hard shadow and a raised edge;
+   they fade in, in three steps. */
+@keyframes retro-in { from { opacity: 0; } }
+:root:root:not([data-contrast="high"]) .menu {
+  border-radius: 0; border: 1px solid #12082a; box-shadow: inset 1px 1px 0 var(--bevel-hi), 3px 3px 0 rgba(0, 0, 0, 0.35);
+  animation: retro-in 90ms steps(3, end) both;
+}
+:root:root:not([data-contrast="high"]) .menu-item { border-radius: 0; }
+:root:root:not([data-contrast="high"]) .dialog { border-radius: 0; box-shadow: inset 1px 1px 0 var(--bevel-hi), 6px 6px 0 rgba(0, 0, 0, 0.4); }
+:root:root:not([data-contrast="high"]) .dialog[open] { animation: retro-in 120ms steps(3, end) both; }
+/* The page behind a dialog is dithered, a checkerboard of dark pixels. */
+:root:root:not([data-contrast="high"]) .dialog::backdrop {
+  background: repeating-conic-gradient(rgba(10, 4, 25, 0.72) 0 25%, rgba(10, 4, 25, 0.42) 0 50%) 0 0 / 4px 4px;
+  animation: retro-in 120ms steps(3, end) both;
+}
+
+/* Lists you pick from: raised cards; the chosen one is sunken. */
+:root:root:not([data-contrast="high"]) :is(.template-card, .project-item, .settings-nav button) { border-radius: 0; }
+:root:root:not([data-contrast="high"]) .template-card { box-shadow: inset 1px 1px 0 var(--bevel-hi), inset -1px -1px 0 var(--bevel-lo); }
+:root:root:not([data-contrast="high"]) .template-card[aria-pressed="true"] { box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.35), inset -1px -1px 0 rgba(255, 255, 255, 0.3); }
+
+/* The status bar's items are sunken panes. */
+:root:root:not([data-contrast="high"]) .status-item { border-radius: 0; border: 1px solid; border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo); }
+:root:root:not([data-contrast="high"]) .status-item.static { border-color: transparent; }
+
+/* Notes (toasts) look like old yellow tooltips, with their kind's color on
+   the left. They blink twice when they arrive; errors blink more. */
+@keyframes retro-blink { 0%, 49% { opacity: 1; } 50%, 74% { opacity: 0.25; } 75%, 100% { opacity: 1; } }
+:root:root:not([data-contrast="high"]) :is(.toast, .toast.success, .toast.error) {
+  color: #1d1a24; background: #ffffe1; border: 1px solid #1d1a24; border-left: 6px solid var(--pink); border-radius: 0;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.35);
+}
+:root:root:not([data-contrast="high"]) .toast.success { border-left-color: #2f9216; }
+:root:root:not([data-contrast="high"]) .toast.error { border-left-color: #da2b20; }
+:root:root:not([data-contrast="high"]) .toast .icon { color: #1d1a24; }
+:root:root:not([data-contrast="high"]) .toast.show { animation: retro-blink 320ms steps(1, end) 1; }
+:root:root:not([data-contrast="high"]) .toast.error.show { animation: retro-blink 320ms steps(1, end) 2; }
+
+/* Changes flash in hard steps, not a smooth glow. */
+:root:root:not([data-contrast="high"]) :is(.c-pop, .badge.danger, .dirty-dot) { animation-timing-function: steps(3, end); }
+
+/* Scrollbars in the portal's colors, with a raised thumb. */
+:root:root:not([data-contrast="high"]) * { scrollbar-color: #7a4fd0 var(--bg-2); }
+:root:root:not([data-contrast="high"]) ::-webkit-scrollbar { width: 14px; height: 14px; background: var(--bg-2); }
+:root:root:not([data-contrast="high"]) ::-webkit-scrollbar-track { background: var(--bg-2); box-shadow: inset 1px 1px 0 var(--bevel-lo); }
+:root:root:not([data-contrast="high"]) ::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, #a98af0, #7a4fd0 50%, #5b34b0); border: 1px solid #33205e;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.45), inset -1px -1px 0 rgba(0, 0, 0, 0.3);
+}
+:root:root:not([data-contrast="high"]) ::-webkit-scrollbar-thumb:hover { background: linear-gradient(90deg, #c3a8ff, #9466ea 50%, #6338bb); }
+:root:root:not([data-contrast="high"]) ::-webkit-scrollbar-corner { background: var(--bg-2); }

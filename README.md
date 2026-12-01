@@ -118,6 +118,10 @@ The site and the editor look like a game portal from the Flash years:
   only the main actions get a ring. Things that change flash, things that arrive fade in, and a refused input flashes
   red. The only things that move are the music tool's playhead and the little game on the home page. All motion
   turns off when `prefers-reduced-motion` is set.
+- The timing is retro: hovers change at once, and menus, dialogs and notes appear in a few hard steps (notes blink).
+  The editor's details are 2000s too: sunken fields that turn pale yellow while you type, square switches, toolbar
+  buttons that rise when you point at them and sink when pressed, dotted focus rings, a dithered backdrop behind
+  dialogs, yellow tooltip-style notes, purple scrollbars and thicker icons.
 - The logo is pixel art: the tile in `web/shared/logo.png` (16 × 16), the word "Cupid" in pixel letters, and "HACK
   CLUB" on a ribbon in Hack Club's red (`#ec3750`), drawn in `tools/logo.py`. Hack Club's brand asks for its name on
   the programs' logos. The script writes them as SVGs into the site's header (the ribbon over the tile and the word),
