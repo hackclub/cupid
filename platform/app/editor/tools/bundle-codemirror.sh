@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rebuilds web/editor/vendor/codemirror.js: CodeMirror 6 and its
+# Rebuilds platform/app/editor/vendor/codemirror.js: CodeMirror 6 and its
 # dependencies as one file, so the editor loads it in one request from its
 # own host. Needs Node.js. To update a package, change its version here and
 # in the header this writes.
@@ -33,7 +33,7 @@ npm install --no-audit --no-fund --silent
 {
   cat <<'HEADER'
 // CodeMirror 6 and its dependencies in one file, made by
-// web/editor/tools/bundle-codemirror.sh. Versions:
+// platform/app/editor/tools/bundle-codemirror.sh. Versions:
 //   @codemirror/state 6.5.2, view 6.38.1, language 6.11.2, commands 6.8.1,
 //   search 6.5.11, autocomplete 6.18.6, legacy-modes 6.5.1 (lua, clike,
 //   javascript), @lezer/common 1.2.3, @lezer/highlight 1.2.1,

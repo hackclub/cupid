@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 // The site (cupid.hackclub.com). Nuxt renders its pages (app/); Nuxt's
 // server also runs the site's own code for the API, signing in, the editor
 // and the player (server/ hands those requests to src/).
@@ -7,9 +9,10 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   telemetry: false,
 
-  // The design tokens are shared with the editor (web/shared/); site.css is
-  // the 2000s game-portal skin on top of them.
-  css: ['~~/../web/shared/tokens.css', '~/assets/css/site.css'],
+  // The design tokens are shared by the site, the editor and the player
+  // (web/shared/). The site's skin (site.css) comes with its layouts, and the
+  // editor's (app/editor/*.css) with its page, so neither restyles the other.
+  css: ['~~/../web/shared/tokens.css'],
   // Styles go in files, not in <style> tags in each page.
   features: { inlineStyles: false },
 
@@ -31,5 +34,10 @@ export default defineNuxtConfig({
   // tokens.css is outside platform/.
   vite: { server: { fs: { allow: ['..'] } } },
 
-  nitro: { preset: 'node-server' },
+  nitro: {
+    preset: 'node-server',
+    // The editor's examples (web/examples/), which the editor and the seed
+    // script share.
+    publicAssets: [{ dir: fileURLToPath(new URL('../web/examples', import.meta.url)), baseURL: '/editor/examples', maxAge: 0 }],
+  },
 });

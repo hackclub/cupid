@@ -16,7 +16,7 @@ export const CUPID_PATH = 'cupid.lua';
 // Every version of lua/cupid.lua that the editor has shipped: SHA-256 of
 // its text with \n line ends. When you change lua/cupid.lua, add the new
 // hash here (the site's tests check that the current one is listed):
-//   tr -d '\r' < web/editor/lua/cupid.lua | shasum -a 256
+//   tr -d '\r' < platform/app/editor/lua/cupid.lua | shasum -a 256
 export const SHIPPED_HASHES = new Set([
   '522f20f8cd365c3ead6b8e4cc3f5f5cad7410b99a1c5c3d860e1e519511b9baf', // 2026-11-29, the first
   '018c12cbc72fc75a55de5d8c10491e8dd7cd8a024e518cfd930b95f8d95f97a3', // 2026-11-30, cupid.save

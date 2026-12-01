@@ -23,9 +23,8 @@
 //   node src/server.js      (settings: deploy/env.example)
 
 import { createServer } from 'node:http';
-import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -295,51 +294,9 @@ async function playerRoute(ctx) {
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// The editor, at /editor/: the build in EDITOR_DIR, with a config.js that
-// points it at this site and at the site's sandboxed player.
-
-let editorHashes = null;
-/** The CSP hashes of index.html's inline scripts and its one inline handler. */
-async function editorScriptHashes(config) {
-  if (editorHashes) return editorHashes;
-  let html = '';
-  try {
-    html = await readFile(join(config.editorDir, 'index.html'), 'utf8');
-  } catch {
-    return [];
-  }
-  const sources = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-  for (const m of html.matchAll(/\son[a-z]+="([^"]*)"/g)) sources.push(m[1]);
-  editorHashes = sources.map((s) => `sha256-${createHash('sha256').update(s).digest('base64')}`);
-  return editorHashes;
-}
-
-function editorConfigJs(config) {
-  const sandbox = `allow-scripts allow-pointer-lock allow-downloads${config.playerOrigin ? ' allow-same-origin' : ''}`;
-  const value = { platformUrl: config.publicOrigin, playerUrl: `${config.playerOrigin || ''}/player/player.html`, playerSandbox: sandbox };
-  return `// Written by the site (server.js): this editor publishes here, and its games run in the site's player.\nglobalThis.CUPID_CONFIG = ${JSON.stringify(value)};\n`;
-}
-
-async function editorRoute(ctx) {
-  const { url, config } = ctx;
-  let rel = url.pathname.slice('/editor'.length);
-  if (rel === '/config.js') {
-    const res = new Response(ctx.request.method === 'HEAD' ? null : editorConfigJs(config), {
-      headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' },
-    });
-    return withSecurityHeaders(res, 'editor', config);
-  }
-  if (rel.endsWith('/')) rel += 'index.html';
-  const res = await staticFile(ctx, rel, config.editorDir);
-  if (res) return withSecurityHeaders(res, 'editor', config, { scriptHashes: await editorScriptHashes(config) });
-  if (rel === '/index.html') return withSecurityHeaders(text("The editor isn't built here. Run python3 build.py in the repository's root (see README.md).", 503), 'file', config);
-  return withSecurityHeaders(text('Not found.', 404), 'file', config);
-}
-
-/** Whether a path is served here (the API, signing in, the player, the editor) rather than by Nuxt's pages. */
+/** Whether a path is served here (the API, signing in, the player) rather than by Nuxt (the pages, the editor). */
 export function isSitePath(path) {
-  return path.startsWith('/api/') || path.startsWith('/auth/') || path.startsWith('/player/') || path === '/editor' || path.startsWith('/editor/');
+  return path.startsWith('/api/') || path.startsWith('/auth/') || path.startsWith('/player/');
 }
 
 /** The response for a request, or null when it's a page (Nuxt renders those: app/). */
@@ -366,11 +323,6 @@ async function route(ctx) {
     if (res) return res;
     return withSecurityHeaders(text('Not found.', 404), 'file', config);
   }
-  if (path === '/editor') {
-    return withSecurityHeaders(new Response(null, { status: 308, headers: { Location: `/editor/${url.search}` } }), 'file', config);
-  }
-  if (path.startsWith('/editor/')) return editorRoute(ctx);
-
   try {
     if (path === '/auth/hackclub') return withSecurityHeaders(hackclub.start(ctx), 'auth', config);
     if (path === '/auth/hackclub/callback') return withSecurityHeaders(await hackclub.callback(ctx), 'auth', config);

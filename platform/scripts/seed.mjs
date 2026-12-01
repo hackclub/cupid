@@ -76,8 +76,8 @@ function filesOf(dir) {
   };
   walk(dir);
   // The editor adds its helper library to every game that doesn't have one
-  // (web/editor/cupid-lib.js); do the same, so the examples run here too.
-  if (!out['cupid.lua'] && !out['cupid/init.lua']) out['cupid.lua'] = new Uint8Array(readFileSync(join(ROOT, '..', 'web', 'editor', 'lua', 'cupid.lua')));
+  // (app/editor/cupid-lib.js); do the same, so the examples run here too.
+  if (!out['cupid.lua'] && !out['cupid/init.lua']) out['cupid.lua'] = new Uint8Array(readFileSync(join(ROOT, 'app', 'editor', 'lua', 'cupid.lua')));
   return out;
 }
 

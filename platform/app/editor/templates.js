@@ -56,7 +56,7 @@ let examplesPromise = null;
 
 export function loadExampleIndex() {
   if (!examplesPromise) {
-    examplesPromise = fetch('examples/index.json', { cache: 'no-cache' })
+    examplesPromise = fetch('/editor/examples/index.json', { cache: 'no-cache' })
       .then((r) => (r.ok ? r.json() : []))
       .catch(() => []);
   }
@@ -68,7 +68,7 @@ export async function loadTemplateFiles(template) {
   if (template.id === 'blank') return { ...BLANK.files };
   const files = {};
   await Promise.all(template.files.map(async (path) => {
-    const url = `examples/${encodeURIComponent(template.id)}/${path.split('/').map(encodeURIComponent).join('/')}`;
+    const url = `/editor/examples/${encodeURIComponent(template.id)}/${path.split('/').map(encodeURIComponent).join('/')}`;
     const res = await fetch(url, { cache: 'no-cache' });
     if (!res.ok) throw new Error(`Could not load ${url} (${res.status})`);
     files[path] = classifyBytes(path, new Uint8Array(await res.arrayBuffer()));

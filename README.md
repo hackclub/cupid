@@ -14,7 +14,7 @@ Cupid has three parts:
 
 | Part | Where | What it is |
 | --- | --- | --- |
-| The editor | `web/editor/` | Cupid's browser editor for LÖVE 12. It has simple tools for art and sound (see below), publishing, sign-in with Hack Club, and Hackatime |
+| The editor | `platform/app/editor/` (the page: `platform/app/pages/editor/`) | Cupid's browser editor for LÖVE 12. It has simple tools for art and sound (see below), publishing, sign-in with Hack Club, and Hackatime |
 | The site | `platform/` | The YSWS site: games, likes, comments, devlogs, ships and reviews, coins, the shop and the admin pages. It also syncs with Hack Club's YSWS database. See [platform/README.md](platform/README.md) |
 | The engine | `love/`, `deps/`, `web/player/` | The real LÖVE 12 engine, compiled to WebAssembly, with a JIT compiler for Lua. The rest of this README is about the engine |
 
@@ -32,25 +32,19 @@ python3 build.py
 ```
 
 ```bash
-python3 serve.py
+cd platform && npm install && sh scripts/copy-player.sh && node dev/run.mjs --seed
 ```
 
-This starts the editor on http://localhost:8765. Then run this in another terminal:
-
-```bash
-cd platform && sh scripts/copy-player.sh && node dev/run.mjs --seed
-```
-
-This starts the site on http://localhost:8787. The site uses pretend versions of Hack Club Auth, Hackatime and
-Airtable (`platform/dev/standins.mjs`). This means that you can sign in, connect Hackatime, ship, review and buy
-things without registering for anything. Sign in as "Ada" to review games and to use the admin pages. The editor
-publishes to the site named in its `config.js` (`CUPID_CONFIG.platformUrl`), which the site writes for the copy at
-`/editor/`; a copy without one publishes to this local site.
+This starts the site, editor included, on http://localhost:8787 (Nuxt's development server, which reloads pages
+as you change them); the editor is http://localhost:8787/editor. The site uses pretend versions of Hack Club Auth,
+Hackatime and Airtable (`platform/dev/standins.mjs`). This means that you can sign in, connect Hackatime, ship,
+review and buy things without registering for anything. Sign in as "Ada" to review games and to use the admin pages.
+The editor is one of the site's pages, so it shares the site's sign-in.
 
 To run the tests:
 
 ```bash
-node web/editor/assets/assets.test.mjs
+node platform/app/editor/assets/assets.test.mjs
 ```
 
 ```bash
@@ -59,7 +53,7 @@ node tools/platform-tests/test.mjs
 
 ## The editor's asset tools
 
-These are simple tools for art and sound, in `web/editor/assets/`. They save files that LÖVE can load as they are, so
+These are simple tools for art and sound, in `platform/app/editor/assets/`. They save files that LÖVE can load as they are, so
 a game is plain LÖVE code: Cupid has no scene editor or engine of its own.
 
 | Tool | Opens | Saves | In the game |
@@ -69,12 +63,12 @@ a game is plain LÖVE code: Cupid has no scene editor or engine of its own.
 | Music editor | `.song` | The `.song` file and a `.wav` file next to it. The music editor is a step sequencer. A song has up to 4 channels, with patterns and an arrangement. Each channel plays a synth, a drum kit or `.sfx` sounds. The `.wav` file loops without a gap | `love.audio.newSource("music/theme.wav", "stream")` |
 
 - To make a new sprite, sound effect or song, press one of the three colored buttons at the top of the file panel.
-- `cupid.lua` (in `web/editor/lua/`) has collision, sprites, input actions, tweens and saving. It isn't one of a
+- `cupid.lua` (in `platform/app/editor/lua/`) has collision, sprites, input actions, tweens and saving. It isn't one of a
   project's files: the editor adds the latest version when it runs, exports or publishes a game, so `require("cupid")`
   works in the browser and in desktop LÖVE. A project can have its own `cupid.lua` instead. When a project opens, the
   editor removes its `cupid.lua` if it's an unchanged copy of a version that the editor shipped (from an older
   project, a remix or an imported `.love`). When you change `cupid.lua`, add its new hash to `SHIPPED_HASHES` in
-  `web/editor/cupid-lib.js`.
+  `platform/app/editor/cupid-lib.js`.
 - Games save with `cupid.save(name, value)` and get it back with `cupid.load(name, default)`. The limits are small on
   purpose: 4 KB per game in total (as JSON), values that are `true`/`false`, numbers, text or tables of those, and names
   of 1 to 32 letters, digits, `-` and `_`. A save that breaks a rule stops the game with an error. Saves stay in the
@@ -111,7 +105,7 @@ The site and the editor look like a game portal from the Flash years:
 - The site (a Nuxt app; `platform/app/assets/css/site.css`) has a tiled night-sky wallpaper, a centered page, a logo banner over a
   glossy tab bar, boxes with purple title strips, glossy buttons and small Verdana text. It has one look, with no
   light, dark or high-contrast switch.
-- The editor's skin is `web/editor/portal.css`, loaded last: the same banner, title strips and glossy buttons.
+- The editor's skin is `platform/app/editor/portal.css`, loaded last: the same banner, title strips and glossy buttons.
   It has a light and a dark theme, and high contrast (Settings › Appearance), which keeps the plain
   black-and-white base from `editor.css`.
 - Nothing moves. Feedback is a change of color, brightness, border or an inset shadow, and it's quick (70 ms to
@@ -152,7 +146,7 @@ files.
 | `deps/theora/` | libtheora 1.2.0 decoder, for `love.video` |
 | `web/native/` | Web entry point (`web_main.cpp`). It replaces the blocking `main()` of LÖVE. |
 | `web/player/` | The player page. You can use it standalone or embed it. |
-| `web/editor/` | The Cupid editor (`assets/`: the sprite, sound effect and music tools) |
+| `platform/app/editor/` | The Cupid editor, a page of the site (`assets/`: the sprite, sound effect and music tools) |
 | `web/shared/` | Design tokens shared by the editor, the player and the site |
 | `platform/` | The YSWS site (see [platform/README.md](platform/README.md)) |
 | `web/examples/` | Example projects for the editor |
@@ -355,7 +349,7 @@ The check also gives notes about these items:
 - `love.system.getOS()` returns `"Web"`.
 - Threads share one core.
 
-The rules are in `web/editor/compat-rules.json`.
+The rules are in `platform/app/editor/compat-rules.json`.
 
 ## The Lua JIT
 
@@ -417,17 +411,11 @@ python3 build.py
 Builds are incremental. The first build compiles about 400 source files. The build script has these other options:
 
 - `python3 build.py --debug`: build with assertions and no optimization.
-- `python3 build.py --web-only`: copy only the player, the editor and the examples into `dist/`.
+- `python3 build.py --web-only`: copy only the player into `dist/`.
 - `python3 build.py --profiling`: keep function names for size analysis. The output goes to `build/profiling/`.
 
-Then, serve `dist/`:
-
-```bash
-python3 serve.py
-```
-
-Open http://localhost:8765/ for the editor. Open http://localhost:8765/player.html?game=examples/hello.love for the
-player.
+To try the player on its own, serve `dist/` with `python3 serve.py` and open
+http://localhost:8765/player.html?game=<a .love file's address>.
 
 To run the test games in `tools/`, use `python3 tools/test_server.py 8772`. This server makes a zip of each game when
 the browser requests it. The server also adds the routes that the `https` test needs. For example, open
@@ -435,12 +423,13 @@ http://localhost:8772/player.html?game=tools/https.love (or `smoke`, `filedialog
 
 ## The editor
 
-The editor is `dist/index.html`. The editor stores all data in the browser (IndexedDB). The editor does not upload
+The editor is the site's page `/editor` (`platform/app/pages/editor/`, with its code in `platform/app/editor/`). It
+stores all data in the browser (IndexedDB). The editor does not upload
 anything.
 
 - Projects with a file tree. To import files, folders, `.love` files and `.zip` files, drag and drop them.
-- CodeMirror 6 editor with Lua highlighting and LÖVE 12 autocompletion. `web/editor/tools/introspect.html` generates
-  the API list (`web/editor/love-api.json`) from the real engine.
+- CodeMirror 6 editor with Lua highlighting and LÖVE 12 autocompletion. `platform/app/editor/tools/introspect.html` generates
+  the API list (`platform/app/editor/love-api.json`) from the real engine.
 - Run (F5 or Ctrl+Enter), Stop, Restart, Pause, run after save, and a pop-out window.
 - Command palette (Ctrl+Shift+P or F1), go to file (Ctrl+P) and go to function (Ctrl+Shift+O). The status bar has a
   go-to-line function.
@@ -464,8 +453,8 @@ anything.
 - Examples: platformer, particles, shaders, physics, text input, canvas and blend modes, synth.
 - The editor works on narrow screens.
 
-The editor has a bundled copy of CodeMirror (`web/editor/vendor/codemirror.js`). Thus, the editor loads from its own
-host. To rebuild this bundle, use `web/editor/tools/bundle-codemirror.sh`.
+The editor has a bundled copy of CodeMirror (`platform/app/editor/vendor/codemirror.js`). Thus, the editor loads from its own
+host. To rebuild this bundle, use `platform/app/editor/tools/bundle-codemirror.sh`.
 
 ## Publishing a game
 

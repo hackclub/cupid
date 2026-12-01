@@ -1,6 +1,6 @@
 // Tests for the asset tools' DOM-free parts: WAV, PNG, the synthesizer, the
 // song model and the cupid.lua preloading.
-//   node web/editor/assets/assets.test.mjs
+//   node platform/app/editor/assets/assets.test.mjs
 
 import assert from 'node:assert/strict';
 import { encodeWav, decodeWav } from './wav.js';
@@ -249,7 +249,7 @@ await test('each tool matches its files and makes new assets LÖVE can load', ()
 console.log('examples');
 {
   const fs = await import('node:fs');
-  const examples = new URL('../../examples/', import.meta.url);
+  const examples = new URL('../../../../web/examples/', import.meta.url);
   const index = JSON.parse(fs.readFileSync(new URL('index.json', examples), 'utf8'));
   await test('every file that an example lists exists', () => {
     for (const ex of index) {

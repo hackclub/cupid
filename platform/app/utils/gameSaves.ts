@@ -4,7 +4,7 @@
 // game starts, answered with {type: 'save-data', data}, then {type: 'save',
 // data} for each new save. This page keeps them in the browser's
 // localStorage, one per game, and checks them first: the game made them.
-// The rules are the editor's (web/editor/game-saves.js): at most SAVE_LIMIT
+// The rules are the editor's (app/editor/game-saves.js): at most SAVE_LIMIT
 // bytes of JSON, an object whose names are 1 to 32 letters, digits, - and _.
 // Browser only.
 

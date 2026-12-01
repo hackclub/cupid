@@ -194,7 +194,8 @@ function escapeHtml(s) {
 export async function buildWebExport(files, title) {
   const assets = {};
   await Promise.all(WEB_ASSETS.map(async (name) => {
-    const res = await fetch(name, { cache: 'no-cache' });
+    // The site's player (platform/player/, copied from the engine build).
+    const res = await fetch(`/player/${name}`, { cache: 'no-cache' });
     if (!res.ok) throw new Error(`Could not fetch ${name} (${res.status}).`);
     assets[name] = new Uint8Array(await res.arrayBuffer());
   }));

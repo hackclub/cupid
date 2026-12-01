@@ -149,24 +149,23 @@ function playerCsp(config) {
   ].join('; ');
 }
 
-// The editor, served at /editor/. Its two inline scripts and one inline
-// handler are allowed by their hashes (scriptHashes, read from the build's
-// index.html), not with 'unsafe-inline'. From jsDelivr it may load only the
-// zip library that it pins (exporter.js). It talks to this site and to
-// Hackatime, and it frames only the player, which runs games in a sandbox
-// (or on PLAYER_URL's host).
+// The editor (Nuxt's page at /editor): this site's own scripts, plus the
+// inline scripts Nuxt writes into the page, by hash (scriptHashes); from
+// jsDelivr only the zip library it pins (app/editor/exporter.js). It talks
+// only to this site, and it frames only the player, which runs games in a
+// sandbox (or on PLAYER_URL's host).
 const FFLATE = 'https://cdn.jsdelivr.net/npm/fflate@0.8.2/';
 function editorCsp(config, scriptHashes = []) {
   const frames = ["'self'", config.playerOrigin].filter(Boolean).join(' ');
-  const hashes = scriptHashes.map((h) => `'${h}'`).join(' ');
+  const hashes = scriptHashes.map((h) => ` '${h}'`).join('');
   return [
     "default-src 'self'",
-    `script-src 'self' ${hashes ? `'unsafe-hashes' ${hashes} ` : ''}${FFLATE}`,
+    `script-src 'self'${hashes} ${FFLATE}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "media-src 'self' data: blob:",
     "font-src 'self' data: blob:",
-    `connect-src 'self' blob: data: ${FFLATE} https://hackatime.hackclub.com`,
+    `connect-src 'self' blob: data: ${FFLATE}`,
     "worker-src 'self' blob:",
     `frame-src ${frames} blob:`,
     `child-src ${frames} blob:`,
@@ -219,10 +218,10 @@ export function withSecurityHeaders(res, kind, config, extra = {}) {
 
 /**
  * The headers for one of the site's pages (Nuxt renders them:
- * server/plugins/security.ts), as an object: 'auth' for the sign-in pages
- * (no Cross-Origin-Opener-Policy, so the editor's sign-in popup can answer
- * it), 'site' for the rest. html: the page, for the hashes of its inline
- * scripts.
+ * server/plugins/security.ts), as an object: 'editor' for the editor's
+ * pages, 'auth' for the sign-in pages (no Cross-Origin-Opener-Policy, so the
+ * editor's sign-in window can answer it), 'site' for the rest. html: the
+ * page, for the hashes of its inline scripts.
  */
 export function pageHeaders(kind, config, html = '') {
   const scriptHashes = [];

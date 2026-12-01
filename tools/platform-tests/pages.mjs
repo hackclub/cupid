@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -66,9 +66,6 @@ const ht = fakeHackatime(HT);
 const at = fakeAirtable(AT);
 const gh = fakeGitHub();
 
-// A stand-in editor build, as test.mjs makes one.
-const EDITOR_DIR = mkdtempSync(join(tmpdir(), 'cupid-pages-editor-'));
-writeFileSync(join(EDITOR_DIR, 'index.html'), '<!doctype html><title>Stand-in editor</title><script>window.x = 1</script>');
 const DATA = mkdtempSync(join(tmpdir(), 'cupid-pages-db-'));
 
 let server = null;
@@ -98,7 +95,6 @@ async function start() {
       AIRTABLE_TOKEN: AT.token, AIRTABLE_BASE_ID: AT.baseId, AIRTABLE_URL: at.url,
       GITHUB_API_URL: gh.url,
       GALLERY_OPENS_AT: '0',
-      EDITOR_DIR,
       SPONSOR_NAME: 'Orpheus <HQ>', SPONSOR_URL: 'https://hackclub.com/team/',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -117,7 +113,6 @@ function stop() {
   server?.kill();
   for (const s of [hc, ht, at, gh]) s.server?.close();
   rmSync(DATA, { recursive: true, force: true });
-  rmSync(EDITOR_DIR, { recursive: true, force: true });
 }
 
 /** The hashes of a page's inline scripts that run (not JSON data). */
@@ -248,14 +243,30 @@ async function main() {
       const big = await call('POST', '/api/heartbeats', { body: JSON.stringify({ guest, pad: 'x'.repeat(70 * 1024) }) });
       assert.equal(big.status, 413);
     });
-    await test('the editor at /editor/, with its own CSP', async () => {
-      const bare = await call('GET', '/editor');
-      assert.equal(bare.status, 308);
-      const r = await call('GET', '/editor/');
+    await test("the editor is the site's own page, with the editor's CSP (it frames the player)", async () => {
+      const r = await call('GET', '/editor', { headers: { Accept: 'text/html' } });
       assert.equal(r.status, 200);
-      assert.match(r.text, /Stand-in editor/);
+      assert.match(r.text, /<div id="app" class="booting">/);
+      assert.match(r.text, /id="editor-host"/);
+      assert.ok(!r.text.includes('class="footer"'), "the site's footer isn't on the editor");
+      const allowed = scriptSrc(r);
+      for (const hash of inlineScriptHashes(r.text)) assert.ok(allowed.includes(hash), `${hash} isn't in ${allowed}`);
+      assert.ok(!allowed.includes("'unsafe-inline'"), allowed);
+      assert.ok(allowed.includes('https://cdn.jsdelivr.net/npm/fflate@0.8.2/') && !/https:\/\/cdn\.jsdelivr\.net(\s|$)/.test(allowed), allowed);
+      assert.match(r.headers.get('content-security-policy'), /frame-src 'self'/);
       assert.equal(r.headers.get('x-frame-options'), 'SAMEORIGIN');
-      assert.ok(scriptSrc(r).includes(`'sha256-${createHash('sha256').update('window.x = 1').digest('base64')}'`));
+      assert.equal(r.headers.get('cross-origin-opener-policy'), 'same-origin-allow-popups');
+      const popout = await call('GET', '/editor/popout', { headers: { Accept: 'text/html' } });
+      assert.equal(popout.status, 200);
+      assert.equal(popout.headers.get('x-frame-options'), 'SAMEORIGIN');
+    });
+    await test("the editor's examples are served with it", async () => {
+      const r = await call('GET', '/editor/examples/index.json');
+      assert.equal(r.status, 200);
+      assert.ok(Array.isArray(r.data) && r.data.some((t) => t.id === 'starter'), r.text.slice(0, 200));
+      const lua = await call('GET', '/editor/examples/starter/main.lua');
+      assert.equal(lua.status, 200);
+      assert.match(lua.text, /function love/);
     });
     await test('the player only runs games from this site', async () => {
       assert.equal((await call('GET', '/player/player.html?game=https://evil.example/x.love')).status, 400);

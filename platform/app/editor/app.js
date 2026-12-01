@@ -160,8 +160,8 @@ async function init() {
 
 async function loadApi() {
   try {
-    const res = await fetch('love-api.json', { cache: 'no-cache' });
-    state.api = await res.json();
+    // Bundled with the editor; loaded when it's needed.
+    state.api = (await import('./love-api.json')).default;
     $('#status-engine').textContent = `LÖVE ${state.api.version}`;
     attachCompletions();
   } catch (e) {

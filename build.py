@@ -181,7 +181,7 @@ def main():
     ap.add_argument("--debug", action="store_true")
     ap.add_argument("-j", type=int, default=os.cpu_count())
     ap.add_argument("--only-compile", action="store_true")
-    ap.add_argument("--web-only", action="store_true", help="only copy player/editor files")
+    ap.add_argument("--web-only", action="store_true", help="only copy the player's files")
     ap.add_argument("--profiling", action="store_true",
                     help="keep function names (for size analysis); output to build/profiling")
     args = ap.parse_args()
@@ -263,8 +263,9 @@ def build_id():
 
 
 def copy_web():
-    """Copy the player, editor and examples next to the engine."""
-    for sub in ("player", "editor", "dev"):
+    """Copy the player next to the engine. (The editor is the site's own page:
+    platform/app/pages/editor/, with its code in platform/app/editor/.)"""
+    for sub in ("player", "dev"):
         src = WEB / sub
         if src.exists():
             # Tests and harnesses stay in the repository.
@@ -278,8 +279,6 @@ def copy_web():
         player = DIST / name
         if player.exists():
             player.write_text(player.read_text().replace("__LOVE_BUILD__", build_id()))
-    if (WEB / "examples").exists():
-        shutil.copytree(WEB / "examples", DIST / "examples", dirs_exist_ok=True)
 
 
 if __name__ == "__main__":

@@ -82,7 +82,7 @@ interface AccountState {
 
 let loading: Promise<AccountState> | null = null;
 
-// The editor at /editor/ shares the site's sign-in (web/editor/account.js):
+// The editor at /editor/ shares the site's sign-in (app/editor/account.js):
 // the site's pages say on this channel when who's signed in changes (they
 // remember the last one they saw), and refresh when the editor says so.
 const CHANNEL = 'cupid-account';

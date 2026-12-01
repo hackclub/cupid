@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Where the editor's sign-in window ends up (/signin?next=/signed-in): the
 // editor shares the site's sign-in, so there's nothing left to do here but
-// tell it and close. The editor also notices by itself (web/editor/account.js).
+// tell it and close. The editor also notices by itself (app/editor/account.js).
 definePageMeta({ layout: 'popup' });
 useHead({ title: 'Signed in', meta: [{ name: 'robots', content: 'noindex' }] });
 

@@ -1,11 +1,12 @@
 // User preferences: defaults, persistence and change notifications.
 
 const KEY = 'cupid.settings';
-// Where this copy of the editor publishes to (config.js, replaced when deploying).
+// Where this editor publishes to: CUPID_CONFIG, which the editor's page
+// (app/pages/editor/index.vue) sets from the site before the editor loads.
 const CONFIG = globalThis.CUPID_CONFIG || {};
 const OLD_KEYS = ['smitten.settings']; // the project's earlier name
 
-// Settings that come from config.js only, never from what was saved: the
+// Settings that come from CUPID_CONFIG only, never from what was saved: the
 // site this copy of the editor belongs to isn't a preference.
 const FIXED = new Set(['platformUrl']);
 

@@ -7,7 +7,7 @@
 
 // Where games run. A copy of the editor on its own host name uses the
 // player next to it. When the site serves the editor (at /editor/),
-// config.js names the site's player instead (playerUrl) and the sandbox that
+// CUPID_CONFIG names the site's player instead (playerUrl) and the sandbox that
 // it runs in (playerSandbox), so that game code never shares an origin with
 // the site and its cookies.
 import { readSave, writeSave } from './game-saves.js';
@@ -271,8 +271,8 @@ export class Runner {
  * blockers allow it); fill it later with showInPopup().
  */
 export function openPopup() {
-  // With a sandboxed player, the window is popout.html, which holds it.
-  const win = window.open(SANDBOX ? 'popout.html' : '', '_blank', 'popup,width=840,height=660');
+  // With a sandboxed player, the window is the editor's pop-out page (/editor/popout), which holds it.
+  const win = window.open(SANDBOX ? '/editor/popout' : '', '_blank', 'popup,width=840,height=660');
   if (win && !SANDBOX) {
     try {
       win.document.title = 'LÖVE';
@@ -324,8 +324,9 @@ export function showInPopup(win, loveBytes, title, saveKey = null) {
 }
 
 /**
- * The pop-out when games run in a sandbox: the window is popout.html (the
- * editor's own page), which runs the game in a sandboxed frame. It takes the
+ * The pop-out when games run in a sandbox: the window is /editor/popout (the
+ * editor's own page, app/pages/editor/popout.vue), which runs the game in a
+ * sandboxed frame. It takes the
  * game once its script has loaded.
  */
 function showInSandboxedPopup(win, loveBytes, title, saveKey) {

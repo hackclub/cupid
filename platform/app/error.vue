@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '~/assets/css/site.css';
 // Not found (and any other error a page can't recover from).
 const props = defineProps<{ error: { statusCode?: number; message?: string } }>();
 const missing = computed(() => (props.error?.statusCode ?? 404) === 404);

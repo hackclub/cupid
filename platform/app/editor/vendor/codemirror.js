@@ -1,5 +1,5 @@
 // CodeMirror 6 and its dependencies in one file, made by
-// web/editor/tools/bundle-codemirror.sh. Versions:
+// platform/app/editor/tools/bundle-codemirror.sh. Versions:
 //   @codemirror/state 6.5.2, view 6.38.1, language 6.11.2, commands 6.8.1,
 //   search 6.5.11, autocomplete 6.18.6, legacy-modes 6.5.1 (lua, clike,
 //   javascript), @lezer/common 1.2.3, @lezer/highlight 1.2.1,

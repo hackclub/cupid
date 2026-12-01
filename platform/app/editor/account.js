@@ -269,7 +269,7 @@ export function signIn({ platformUrl } = {}) {
   try {
     siteOrigin = new URL(base).origin;
   } catch {
-    return Promise.reject(new Error(`"${base}" isn't a valid web address. Check platformUrl in the editor's config.js.`));
+    return Promise.reject(new Error(`"${base}" isn't a valid web address. Check the editor's CUPID_CONFIG (app/pages/editor/index.vue).`));
   }
   const state = randomString(18);
   const verifier = randomString(32);
