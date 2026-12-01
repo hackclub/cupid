@@ -1,4 +1,10 @@
 // Small UI toolkit: element builder, icons, dialogs, menus and toasts.
+// h() and icon() build DOM; the dialogs, menus and toasts are Vue components
+// (components/OverlayHost.vue) that the functions below show.
+
+import { createApp, h as vh, nextTick, reactive, shallowReactive } from 'vue';
+import OverlayHost from './components/OverlayHost.vue';
+import EditorPromptField from './components/EditorPromptField.vue';
 
 /** h('div', {class: 'x', onclick}, child, 'text', ...) */
 export function h(tag, attrs = {}, ...children) {
@@ -100,86 +106,90 @@ export function hydrateIcons(root = document) {
 }
 
 // ---------------------------------------------------------------------------
+// Overlays: dialogs, menus and toasts are Vue components
+// (components/OverlayHost.vue and the components it draws), in one Vue app
+// mounted once, the first time one is shown, in a <div id="editor-overlays">
+// at the end of document.body. The functions below change its store.
+
+const overlays = shallowReactive({ dialogs: [], menu: null, toasts: [], toastHost: null });
+let host = null;
+let nextId = 0;
+
+function ensureHost() {
+  if (host) return;
+  const root = document.createElement('div');
+  root.id = 'editor-overlays';
+  root.style.display = 'contents';
+  document.body.append(root);
+  const app = createApp(OverlayHost, { store: overlays });
+  app.mount(root);
+  host = { app, root };
+}
+
+// When this module is replaced in development, take its overlays with it.
+import.meta.hot?.dispose(() => {
+  host?.app.unmount();
+  host?.root.remove();
+  host = null;
+});
+
+// ---------------------------------------------------------------------------
 // Dialogs
 
 /**
  * Show a modal dialog. Resolves with the value of the clicked action, or
  * null when dismissed (Escape / backdrop / close button).
+ *
+ * body: DOM nodes (a Node, an array of them, or text), or Vue content (a
+ * VNode or a component; it can inject('editorDialog') for its finish()).
+ * actions: [{label, value, primary, danger, ghost, left, submit, validate()}]
+ * onOpen(dlg, finish): runs once the <dialog> is open, with finish(value)
+ * to close it.
  */
 export function openDialog({ title, body, actions = [], className = '', onOpen, initialFocus, wide = false }) {
-  return new Promise((resolve) => {
-    const dlg = h('dialog', { class: `dialog ${wide ? 'wide' : ''} ${className}`, 'aria-label': title });
-    const form = h('form', { method: 'dialog' });
-    const closeBtn = h('button', { type: 'button', class: 'icon-btn dialog-close', title: 'Close', 'aria-label': 'Close' }, icon('x'));
-    const header = h('div', { class: 'dialog-header' }, h('h2', {}, title), closeBtn);
-    const content = h('div', { class: 'dialog-body' }, body);
-    form.append(header, content);
-    let result = null;
-    const finish = (value) => {
-      result = value;
-      dlg.close();
+  return new Promise((resolve, reject) => {
+    ensureHost();
+    const entry = {
+      id: ++nextId,
+      title,
+      body,
+      actions: actions || [],
+      className,
+      wide,
+      onOpen,
+      initialFocus,
+      closed(result) {
+        overlays.dialogs = overlays.dialogs.filter((d) => d !== entry);
+        resolve(result);
+      },
+      // onOpen threw: the promise rejects. A dialog that did open stays
+      // open until it's closed.
+      failed(err, isOpen) {
+        if (!isOpen) overlays.dialogs = overlays.dialogs.filter((d) => d !== entry);
+        reject(err);
+      },
     };
-    if (actions.length) {
-      const footer = h('div', { class: 'dialog-footer' });
-      for (const a of actions) {
-        const btn = h('button', {
-          type: a.submit ? 'submit' : 'button',
-          class: `btn ${a.primary ? 'primary' : ''} ${a.danger ? 'danger' : ''} ${a.ghost ? 'ghost' : ''}`,
-          value: a.value,
-        }, a.label);
-        btn.addEventListener('click', (e) => {
-          if (a.submit) return; // handled by submit
-          e.preventDefault();
-          if (a.validate && !a.validate()) return;
-          finish(a.value);
-        });
-        if (a.left) btn.classList.add('left');
-        footer.append(btn);
-      }
-      form.append(footer);
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const submitAction = actions.find((a) => a.submit);
-        if (!submitAction) return;
-        if (submitAction.validate && !submitAction.validate()) return;
-        finish(submitAction.value);
-      });
-    }
-    closeBtn.addEventListener('click', () => finish(null));
-    dlg.addEventListener('click', (e) => {
-      if (e.target === dlg) finish(null); // backdrop
-    });
-    dlg.addEventListener('close', () => {
-      dlg.remove();
-      resolve(result);
-    });
-    dlg.append(form);
-    document.body.append(dlg);
-    dlg.showModal();
-    dlg.finish = finish;
-    onOpen?.(dlg, finish);
-    (initialFocus ? dlg.querySelector(initialFocus) : null)?.focus();
+    overlays.dialogs = [...overlays.dialogs, entry];
   });
 }
 
 export async function promptDialog({ title, label, value = '', okLabel = 'OK', placeholder = '', validate, selectBase = false }) {
-  const input = h('input', { type: 'text', class: 'input', value, placeholder, spellcheck: 'false', autocomplete: 'off', 'aria-label': label || title });
-  const error = h('div', { class: 'field-error', role: 'alert' });
+  const state = reactive({ value: value == null ? '' : String(value), error: '' });
   const check = () => {
-    const msg = validate ? validate(input.value.trim()) : (input.value.trim() ? '' : 'Please enter a name.');
-    error.textContent = msg || '';
+    const v = state.value.trim();
+    const msg = validate ? validate(v) : (v ? '' : 'Please enter a name.');
+    state.error = msg || '';
     return !msg;
   };
-  input.addEventListener('input', () => { error.textContent = ''; });
-  const body = h('div', { class: 'field' }, label ? h('label', {}, label) : null, input, error);
   const res = await openDialog({
     title,
-    body,
+    body: vh(EditorPromptField, { state, label, title, placeholder }),
     actions: [
       { label: 'Cancel', value: null, ghost: true },
       { label: okLabel, value: 'ok', primary: true, submit: true, validate: check },
     ],
-    onOpen: () => {
+    onOpen: (dlg) => {
+      const input = dlg.querySelector('.dialog-body input');
       input.focus();
       if (selectBase) {
         const dot = value.lastIndexOf('.');
@@ -188,13 +198,15 @@ export async function promptDialog({ title, label, value = '', okLabel = 'OK', p
       } else input.select();
     },
   });
-  return res === 'ok' ? input.value.trim() : null;
+  return res === 'ok' ? state.value.trim() : null;
 }
 
 export async function confirmDialog({ title, message, okLabel = 'OK', danger = false, cancelLabel = 'Cancel' }) {
   const res = await openDialog({
     title,
-    body: h('p', { class: 'dialog-message' }, message),
+    body: message instanceof Node
+      ? h('p', { class: 'dialog-message' }, message)
+      : vh('p', { class: 'dialog-message' }, message == null ? '' : String(message)),
     actions: [
       { label: cancelLabel, value: null, ghost: true },
       { label: okLabel, value: 'ok', primary: !danger, danger, submit: true },
@@ -207,74 +219,41 @@ export async function confirmDialog({ title, message, okLabel = 'OK', danger = f
 // ---------------------------------------------------------------------------
 // Context menus
 
-let openMenu = null;
-
 export function closeMenu() {
-  if (openMenu) {
-    openMenu.remove();
-    openMenu = null;
-  }
+  if (overlays.menu) overlays.menu = null;
 }
 
 /**
- * items: [{label, icon, shortcut, action, danger, disabled} | '-']
+ * items: [{label, icon, shortcut, action, danger, disabled} | {heading} | '-']
  * anchor: {x, y} or an element (menu opens below it).
+ * Resolves with the menu element once it's shown (null if it closed first).
  */
 export function showMenu(anchor, items) {
+  const prev = overlays.menu;
   closeMenu();
-  const menu = h('div', { class: 'menu', role: 'menu' });
-  const buttons = [];
-  for (const item of items) {
-    if (item === '-') {
-      menu.append(h('div', { class: 'menu-sep', role: 'separator' }));
-      continue;
-    }
-    if (item.heading) {
-      menu.append(h('div', { class: 'menu-heading' }, item.heading));
-      continue;
-    }
-    const btn = h('button', {
-      type: 'button',
-      class: `menu-item ${item.danger ? 'danger' : ''}`,
-      role: 'menuitem',
-      disabled: item.disabled,
-    }, item.icon ? icon(item.icon) : h('span', { class: 'icon' }), h('span', { class: 'menu-label' }, item.label),
-    item.shortcut ? h('kbd', {}, item.shortcut) : null);
-    btn.addEventListener('click', () => {
-      closeMenu();
-      item.action?.();
-    });
-    buttons.push(btn);
-    menu.append(btn);
-  }
-  // A modal dialog sits in the top layer, above everything in the page: a
-  // menu opened from inside one has to live in it to show.
-  const host = (anchor instanceof Element && anchor.closest('dialog[open]')) || document.body;
-  host.append(menu);
-  openMenu = menu;
-  let x, y;
-  if (anchor instanceof Element) {
-    const r = anchor.getBoundingClientRect();
-    x = r.left;
-    y = r.bottom + 4;
-    if (x + menu.offsetWidth > innerWidth - 8) x = r.right - menu.offsetWidth;
-  } else ({ x, y } = anchor);
-  x = Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8));
-  y = Math.max(8, Math.min(y, innerHeight - menu.offsetHeight - 8));
-  menu.style.left = `${x}px`;
-  menu.style.top = `${y}px`;
-  buttons.find((b) => !b.disabled)?.focus();
-  menu.addEventListener('keydown', (e) => {
-    const i = buttons.indexOf(document.activeElement);
-    if (e.key === 'ArrowDown') { e.preventDefault(); buttons[(i + 1) % buttons.length].focus(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); buttons[(i - 1 + buttons.length) % buttons.length].focus(); }
-    else if (e.key === 'Escape') { e.preventDefault(); closeMenu(); }
-  });
-  return menu;
+  ensureHost();
+  // Escape gives focus back to what had it before (before the menu this one
+  // replaces, if focus was in that one).
+  const active = document.activeElement;
+  const returnFocus = prev?.el?.contains(active) ? prev.returnFocus : (active && active !== document.body ? active : null);
+  const menu = {
+    id: ++nextId,
+    anchor,
+    items,
+    // A modal dialog sits in the top layer, above everything in the page: a
+    // menu opened from inside one has to live in it to show.
+    host: (anchor instanceof Element && anchor.closest('dialog[open]')) || null,
+    returnFocus,
+    el: null,
+    close: () => { if (overlays.menu === menu) closeMenu(); },
+  };
+  overlays.menu = menu;
+  return nextTick().then(() => (overlays.menu === menu ? menu.el : null));
 }
 
 document.addEventListener('pointerdown', (e) => {
-  if (openMenu && !openMenu.contains(e.target)) closeMenu();
+  const menu = overlays.menu;
+  if (menu && !menu.el?.contains(e.target)) closeMenu();
 }, true);
 window.addEventListener('blur', closeMenu);
 window.addEventListener('resize', closeMenu);
@@ -283,14 +262,14 @@ window.addEventListener('resize', closeMenu);
 // Toasts
 
 export function toast(message, { type = 'info', timeout = 3200 } = {}) {
-  const host = document.getElementById('toasts');
-  const iconName = { error: 'alert', success: 'check', info: 'info' }[type] || 'info';
-  const el = h('div', { class: `toast ${type}`, role: type === 'error' ? 'alert' : 'status' }, icon(iconName), h('span', {}, message));
-  host.append(el);
-  requestAnimationFrame(() => el.classList.add('show'));
+  ensureHost();
+  overlays.toastHost = document.getElementById('toasts');
+  const t = shallowReactive({ id: ++nextId, type, message, show: false });
+  overlays.toasts = [...overlays.toasts, t];
+  requestAnimationFrame(() => { t.show = true; });
   setTimeout(() => {
-    el.classList.remove('show');
-    setTimeout(() => el.remove(), 250);
+    t.show = false;
+    setTimeout(() => { overlays.toasts = overlays.toasts.filter((x) => x !== t); }, 250);
   }, timeout);
 }
 

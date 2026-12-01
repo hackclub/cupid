@@ -173,24 +173,8 @@ const THEME = `(function () {
           </div>
         </div>
         <div class="splitter h" data-split="game" role="separator" aria-orientation="horizontal" aria-label="Resize console" tabindex="0"></div>
-        <div id="console-panel">
-          <div class="panel-header">
-            <span class="panel-title">Console</span>
-            <span id="console-badge" class="badge danger" hidden></span>
-            <div class="panel-actions">
-              <input id="console-filter" class="input small" type="search" placeholder="Filter" aria-label="Filter console output" spellcheck="false">
-              <select id="console-level" class="select small" aria-label="Show">
-                <option value="all">All</option>
-                <option value="out">Output</option>
-                <option value="err">Errors</option>
-              </select>
-              <button id="console-autoscroll" class="icon-btn small toggle" type="button" data-icon="scrollDown" title="Auto-scroll" aria-label="Auto-scroll" aria-pressed="true"></button>
-              <button id="console-copy" class="icon-btn small" type="button" data-icon="copy" title="Copy console output" aria-label="Copy console output"></button>
-              <button id="console-clear" class="icon-btn small" type="button" data-icon="clear" title="Clear console" aria-label="Clear console"></button>
-            </div>
-          </div>
-          <div id="console-output" role="log" aria-live="polite" tabindex="0"></div>
-        </div>
+        <!-- The console's header and output: app/editor/components/ConsolePanel.vue, mounted by console.js. -->
+        <div id="console-panel"></div>
       </section>
     </main>
   </div>

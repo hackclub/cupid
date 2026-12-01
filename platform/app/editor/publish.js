@@ -20,11 +20,17 @@
 //
 // Shipping (asking for review, to earn coins) happens on the site, on the
 // game's page: the dialog links there when it's done.
+//
+// The dialog's content is a Vue component (components/PublishDialog.vue,
+// with PublishSignIn, PublishForm and PublishDone); this module talks to
+// the site for it.
 
-import { h, icon, openDialog, confirmDialog, showMenu, toast, formatBytes } from './ui.js';
+import { createApp } from 'vue';
+import { h, openDialog, formatBytes } from './ui.js';
 import { buildLove, unzipToProjectFiles } from './exporter.js';
-import { account, accountToken, refreshAccount, signIn, signOut } from './account.js';
+import { account, accountToken } from './account.js';
 import { settings } from './settings.js';
+import PublishDialog from './components/PublishDialog.vue';
 
 const PUBLISHED_KEY = 'cupid-editor.published';
 const REMIXES_KEY = 'cupid-editor.remixes';
@@ -109,27 +115,62 @@ const asBytes = (data) => (typeof data === 'string' ? new TextEncoder().encode(d
 const isPng = (bytes) => bytes?.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
 
 // ---------------------------------------------------------------------------
-// The dialog
+// Sending the game, and removing it
 
-/** A "Sign in with Hack Club" card; resolves with the user or null. */
-function signInBody(base, onSignedIn) {
-  const err = h('div', { class: 'field-error', role: 'alert' });
-  const btn = h('button', { type: 'button', class: 'btn hc-btn' }, icon('heart', 16), 'Sign in with Hack Club');
-  btn.addEventListener('click', async () => {
-    err.textContent = '';
+/**
+ * Packs the project and uploads it as a new game, or as a new version of
+ * existing. say(text) tells how it's going. Remembers what the project was
+ * published as, and resolves with {id, url, version}. Throws an Error with
+ * the site's .status and .data; .gone when existing isn't on the site
+ * anymore or belongs to another account (it's forgotten then).
+ */
+async function sendGame({ base, project, files, existing, user, title, description, thumbnail, say }) {
+  say('Packing the game…');
+  const love = await buildLove(files);
+  if (love.length > MAX_GAME_BYTES) throw new Error(`The packed game is ${formatBytes(love.length)}, but the limit is 25 MB. Remove files that the game doesn't use, or make its images and sounds smaller.`);
+  if (thumbnail && thumbnail.size > MAX_THUMBNAIL_BYTES) throw new Error('The thumbnail is bigger than 1 MB. Pick a smaller one.');
+  const form = new FormData();
+  form.append('meta', JSON.stringify({
+    title,
+    description,
+    engineVersion: ENGINE_VERSION,
+    remixOf: existing ? undefined : remixOf(project.id) || undefined,
+    // The project name its Hackatime heartbeats use (hackatime.js).
+    hackatimeProject: project.name,
+  }));
+  form.append('game', new Blob([love], { type: 'application/zip' }), 'game.love');
+  if (thumbnail) form.append('thumbnail', thumbnail, 'thumbnail.png');
+  const onProgress = (f) => say(f < 1 ? `Uploading… ${Math.round(f * 100)}%` : 'Saving…');
+  let res;
+  if (existing) {
     try {
-      const user = await signIn({ platformUrl: base });
-      if (user) onSignedIn(user);
+      res = await upload('PUT', `${base}/api/games/${existing.id}`, form, accountToken(base), onProgress);
     } catch (e) {
-      err.textContent = e.message;
+      if (e.status !== 404 && e.status !== 403) throw e;
+      savePublished(project.id, null);
+      throw Object.assign(new Error(e.status === 404 ? "That game isn't on the site anymore. Press Publish to publish it as a new game." : 'That game belongs to another account. Press Publish to publish it as a new game.'), { gone: true });
     }
+  } else {
+    res = await upload('POST', `${base}/api/games`, form, accountToken(base), onProgress);
+  }
+  const game = { ...(res.game || {}), id: res.id || res.game?.id };
+  const url = game.playUrl || `${base}/play/${game.id}`;
+  savePublished(project.id, {
+    id: game.id, url, platformUrl: base, owner: user.username,
+    title: game.title || title, description, version: game.version, updatedAt: Date.now(),
   });
-  return h('div', { class: 'signin-card' },
-    h('p', {}, `Your games are kept on ${hostOf(base)}, under your account. Sign in with your Hack Club account to publish your game, post devlogs and ship your game for coins.`),
-    btn,
-    h('p', { style: { fontSize: '12px' } }, 'Don\'t have an account yet? You can make one in the window that opens. It\'s free.'),
-    err);
+  return { id: game.id, url, version: game.version };
 }
+
+/** Deletes a published game from the site, and forgets it. */
+async function removeGame(base, projectId, game) {
+  const token = accountToken(base);
+  await request(`${base}/api/games/${game.id}`, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  savePublished(projectId, null);
+}
+
+// ---------------------------------------------------------------------------
+// The dialog (components/PublishDialog.vue, in a ui.js dialog)
 
 /**
  * The Publish dialog. project: {id, name}; files: {path: data};
@@ -137,222 +178,57 @@ function signInBody(base, onSignedIn) {
  */
 export async function publishDialog({ project, files, screenshot, platformUrl } = {}) {
   const base = baseUrl(platformUrl);
-  let user = account(base);
-  if (user) refreshAccount(base).then((u) => { if (!u && user) toast('You were signed out of the site. Sign in again to publish.', { type: 'error' }); });
-  let existing = published(project.id, base);
-
-  const body = h('div', {});
-  let finish = null;
-  let result = null;
-
-  // Thumbnail: a screenshot of the running game, a PNG from the project, or none.
+  const existing = published(project.id, base);
   const pngs = Object.keys(files).filter((p) => /\.png$/i.test(p) && isPng(asBytes(files[p]))).sort();
-  let thumb = null; // {blob, url, label}
-  const setThumb = (blob, label) => {
-    if (thumb?.url) URL.revokeObjectURL(thumb.url);
-    thumb = blob ? { blob, url: URL.createObjectURL(blob), label } : null;
-    renderThumb();
+  let result = null;
+  const site = {
+    published: () => published(project.id, base),
+    send: async (opts) => {
+      result = await sendGame({ base, project, files, ...opts });
+      return result;
+    },
+    remove: (game) => removeGame(base, project.id, game),
   };
-  const thumbBox = h('button', { type: 'button', class: 'publish-thumb', title: 'Choose a thumbnail' });
-  const thumbNote = h('div', { class: 'setting-desc' });
-  function renderThumb() {
-    thumbBox.replaceChildren(thumb ? h('img', { src: thumb.url, alt: 'Thumbnail' }) : h('span', {}, 'No thumbnail', h('br'), 'Click to choose one'));
-    thumbNote.textContent = thumb ? thumb.label : 'People play games that have a picture more often. You need a thumbnail to ship your game.';
-    if (thumb) thumbBox.classList.add('c-pop');
-    setTimeout(() => thumbBox.classList.remove('c-pop'), 400);
-  }
-  async function useScreenshot() {
-    const blob = await screenshot?.();
-    if (blob) setThumb(blob, 'This screenshot of your game was taken just now.');
-    else toast('Run the game first, then take a screenshot of it.', { type: 'info' });
-  }
-  thumbBox.addEventListener('click', async () => {
-    showMenu(thumbBox, [
-      { label: 'Screenshot of the running game', icon: 'image', action: useScreenshot },
-      ...(pngs.length ? [{ heading: 'From the project' }] : []),
-      ...pngs.slice(0, 12).map((p) => ({ label: p, icon: 'image', action: () => setThumb(new Blob([asBytes(files[p])], { type: 'image/png' }), p) })),
-      '-',
-      { label: 'No thumbnail', icon: 'x', action: () => setThumb(null) },
-    ]);
-  });
-  // Start with a screenshot when the game is running, else the first PNG called cover/thumbnail/icon.
-  screenshot?.().then((blob) => {
-    if (blob && !thumb) setThumb(blob, 'This screenshot of your game was taken just now.');
-    else if (!thumb) {
-      const guess = pngs.find((p) => /(cover|thumb|thumbnail|icon|screenshot|title)\.png$/i.test(p));
-      if (guess) setThumb(new Blob([asBytes(files[guess])], { type: 'image/png' }), guess);
-      else renderThumb();
-    }
-  });
 
-  const titleInput = h('input', { class: 'input', maxlength: String(MAX_TITLE), value: existing?.title || project.name, 'aria-label': 'Title', spellcheck: 'true' });
-  const descInput = h('textarea', { class: 'input', maxlength: String(MAX_DESCRIPTION), rows: '4', placeholder: 'What is your game? How do you play it? List the keys, the goal and anything else that a player needs to know.', 'aria-label': 'Description' });
-  descInput.value = existing?.description || '';
-  const err = h('div', { class: 'field-error', role: 'alert' });
-  const progress = h('div', { class: 'setting-desc', 'aria-live': 'polite' });
-
-  function renderSignIn() {
-    body.replaceChildren(signInBody(base, (u) => { user = u; existing = published(project.id, base); renderForm(); }));
-    setActions([{ label: 'Cancel', value: null, ghost: true }]);
-  }
-
-  function renderForm() {
-    const switchBtn = h('button', { type: 'button', class: 'btn small ghost' }, 'Sign out');
-    switchBtn.addEventListener('click', async () => { await signOut({ platformUrl: base }); user = null; renderSignIn(); });
-    body.replaceChildren(...[
-      h('div', { class: 'publish-who' },
-        icon('heart', 14),
-        h('span', {}, 'Publishing as ', h('strong', {}, user.displayName || user.username), ` @${user.username}`),
-        h('span', { class: 'spacer' }),
-        switchBtn),
-      h('div', { class: 'publish-grid' },
-        h('div', { style: { display: 'grid', gap: '12px' } },
-          h('div', { class: 'field' }, h('label', {}, 'Title'), titleInput),
-          h('div', { class: 'field' }, h('label', {}, 'Description'), descInput)),
-        h('div', { class: 'field' }, h('label', {}, 'Thumbnail'), thumbBox, thumbNote)),
-      existing ? h('p', { class: 'settings-note' }, 'Publishing again updates your game at ', h('a', { href: existing.url, target: '_blank', rel: 'noopener' }, existing.url.replace(/^https?:\/\//, '')), '. The link stays the same.') : null,
-      progress,
-      err].filter(Boolean));
-    renderThumb();
-    const actions = [];
-    if (existing) actions.push({ label: 'Remove from the site', value: 'delete', ghost: true, left: true });
-    actions.push({ label: 'Cancel', value: null, ghost: true }, { label: existing ? 'Update' : 'Publish', value: 'publish', primary: true, submit: true });
-    setActions(actions);
-    setTimeout(() => titleInput.focus(), 30);
-  }
-
-  function renderDone(game, updated) {
-    const url = game.playUrl || `${base}/play/${game.id}`;
-    const copy = h('button', { type: 'button', class: 'btn small' }, icon('copy', 14), 'Copy link');
-    copy.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(url); copy.lastChild.textContent = 'Copied!'; copy.classList.add('c-pop'); } catch { /* ignore */ }
-    });
-    body.replaceChildren(h('div', { class: 'publish-done' },
-      h('span', { class: 'big-heart' }, icon('heart', 40)),
-      h('h3', { style: { margin: 0, font: '800 22px/1.1 var(--font-display)' } }, updated ? 'Updated!' : 'Published!'),
-      h('div', { class: 'share-box', style: { width: '100%' } }, h('input', { class: 'input', readonly: true, value: url }), copy),
-      h('ol', { class: 'publish-steps' },
-        h('li', {}, h('span', { class: 'n' }, '1'), h('span', {}, 'Post a devlog on the game\'s page. Say what you made since last time, and add a screenshot.')),
-        h('li', {}, h('span', { class: 'n' }, '2'), h('span', {}, 'When the game is playable and you have tracked enough time, press Ship on the game\'s page.')),
-        h('li', {}, h('span', { class: 'n' }, '3'), h('span', {}, 'A reviewer plays your game. For each hour of coding that the reviewer approves, you get coins to spend in the shop.')))));
-    setActions([{ label: 'Close', value: 'done', ghost: true }, { label: 'Open the game\'s page', value: 'open', primary: true, submit: true }]);
-  }
-
-  let footer = null;
-  function setActions(actions) {
-    if (!footer) return;
-    footer.replaceChildren(...actions.map((a) => {
-      const b = h('button', {
-        type: a.submit ? 'submit' : 'button',
-        class: `btn ${a.primary ? 'pink' : ''} ${a.ghost ? 'ghost' : ''} ${a.left ? 'left' : ''}`,
-        value: a.value ?? '',
-      }, a.label);
-      if (!a.submit) b.addEventListener('click', () => onAction(a.value));
-      return b;
-    }));
-  }
-
-  let busy = false;
-  async function doPublish() {
-    if (busy) return;
-    const title = titleInput.value.trim();
-    err.textContent = '';
-    if (!title) { err.textContent = 'Give your game a title.'; titleInput.focus(); return; }
-    busy = true;
-    footer.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-    try {
-      progress.textContent = 'Packing the game…';
-      const love = await buildLove(files);
-      if (love.length > MAX_GAME_BYTES) throw new Error(`The packed game is ${formatBytes(love.length)}, but the limit is 25 MB. Remove files that the game doesn't use, or make its images and sounds smaller.`);
-      if (thumb && thumb.blob.size > MAX_THUMBNAIL_BYTES) throw new Error('The thumbnail is bigger than 1 MB. Pick a smaller one.');
-      const form = new FormData();
-      form.append('meta', JSON.stringify({
-        title,
-        description: descInput.value.trim(),
-        engineVersion: ENGINE_VERSION,
-        remixOf: existing ? undefined : remixOf(project.id) || undefined,
-        // The project name its Hackatime heartbeats use (hackatime.js).
-        hackatimeProject: project.name,
-      }));
-      form.append('game', new Blob([love], { type: 'application/zip' }), 'game.love');
-      if (thumb) form.append('thumbnail', thumb.blob, 'thumbnail.png');
-      const onProgress = (f) => { progress.textContent = f < 1 ? `Uploading… ${Math.round(f * 100)}%` : 'Saving…'; };
-      let res;
-      if (existing) {
-        try {
-          res = await upload('PUT', `${base}/api/games/${existing.id}`, form, accountToken(base), onProgress);
-        } catch (e) {
-          if (e.status !== 404 && e.status !== 403) throw e;
-          savePublished(project.id, null);
-          existing = null;
-          throw new Error(e.status === 404 ? "That game isn't on the site anymore. Press Publish to publish it as a new game." : 'That game belongs to another account. Press Publish to publish it as a new game.');
-        }
-      } else {
-        res = await upload('POST', `${base}/api/games`, form, accountToken(base), onProgress);
-      }
-      const game = { ...(res.game || {}), id: res.id || res.game?.id };
-      const url = game.playUrl || `${base}/play/${game.id}`;
-      savePublished(project.id, {
-        id: game.id, url, platformUrl: base, owner: user.username,
-        title: game.title || title, description: descInput.value.trim(), version: game.version, updatedAt: Date.now(),
-      });
-      result = { id: game.id, url, version: game.version };
-      progress.textContent = '';
-      renderDone({ ...game, playUrl: url }, Boolean(existing));
-    } catch (e) {
-      progress.textContent = '';
-      err.textContent = e.data?.code === 'sign-in' || e.status === 401 ? 'You were signed out of the site. Sign in again.' : e.message;
-      if (e.status === 401) { user = null; renderSignIn(); }
-    } finally {
-      busy = false;
-      footer?.querySelectorAll('button').forEach((b) => { b.disabled = false; });
-    }
-  }
-
-  async function onAction(value) {
-    if (value === null) finish(null);
-    else if (value === 'done') finish(result);
-    else if (value === 'open') { window.open(result?.url || existing?.url, '_blank', 'noopener'); finish(result); }
-    else if (value === 'delete') {
-      const ok = await confirmDialog({ title: 'Remove from the site?', message: `This deletes “${existing.title}” from ${hostOf(base)}, along with its page, devlogs and plays. Your project in this editor won't be deleted.`, okLabel: 'Remove', danger: true });
-      if (!ok) return;
-      try {
-        const token = accountToken(base);
-        await request(`${base}/api/games/${existing.id}`, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {} });
-        savePublished(project.id, null);
-        toast('Your game was removed from the site.', { type: 'success' });
-        finish({ deleted: existing.id });
-      } catch (e) {
-        err.textContent = e.message;
-      }
-    } else if (value === 'publish') doPublish();
-  }
-
+  const body = document.createElement('div');
+  let app = null;
   const done = openDialog({
     title: existing ? 'Update your game' : 'Publish your game',
     body,
     className: 'publish-dialog',
     wide: true,
     actions: [],
-    onOpen: (dlg, fin) => {
-      finish = fin;
-      footer = dlg.querySelector('.dialog-footer');
+    onOpen: (dlg, finish) => {
+      // Its buttons change with what it shows, so it has a footer of its own.
+      let footer = dlg.querySelector('.dialog-footer');
       if (!footer) {
         footer = h('div', { class: 'dialog-footer' });
         (dlg.querySelector('form') || dlg).append(footer);
       }
-      const form = dlg.querySelector('form');
-      form?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        if (result) onAction('open');
-        else doPublish();
+      app = createApp(PublishDialog, {
+        base,
+        host: hostOf(base),
+        project,
+        user: account(base),
+        existing,
+        pngs,
+        pngBlob: (p) => new Blob([asBytes(files[p])], { type: 'image/png' }),
+        screenshot,
+        limits: { title: MAX_TITLE, description: MAX_DESCRIPTION },
+        site,
+        footer,
+        form: dlg.querySelector('form'),
+        finish,
       });
-      if (user) renderForm();
-      else renderSignIn();
+      app.mount(body);
     },
   });
-  const value = await done;
-  if (thumb?.url) URL.revokeObjectURL(thumb.url);
+  let value;
+  try {
+    value = await done;
+  } finally {
+    app?.unmount();
+  }
   return value === null ? result : value;
 }
 

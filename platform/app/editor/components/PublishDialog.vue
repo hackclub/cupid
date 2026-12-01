@@ -1,0 +1,237 @@
+<script setup>
+// What the Publish dialog shows (publish.js mounts it in a ui.js dialog):
+// signing in, the form, and the game's link afterwards. Its buttons change
+// with what it shows, so they go in the dialog's own footer (footer). The
+// site's side (packing, uploading, deleting) is publish.js's: site.
+import { ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue';
+import { confirmDialog, showMenu, toast } from '../ui.js';
+import { refreshAccount, signOut } from '../account.js';
+import PublishSignIn from './PublishSignIn.vue';
+import PublishForm from './PublishForm.vue';
+import PublishDone from './PublishDone.vue';
+
+const props = defineProps({
+  base: { type: String, required: true },
+  host: { type: String, required: true },
+  /** {id, name} */
+  project: { type: Object, required: true },
+  /** Who's signed in when the dialog opens, or null. */
+  user: { type: Object, default: null },
+  /** What the project was published as when the dialog opens, or null. */
+  existing: { type: Object, default: null },
+  /** The project's PNGs (paths), and pngBlob(path). */
+  pngs: { type: Array, default: () => [] },
+  pngBlob: { type: Function, required: true },
+  /** Promise<Blob|null>: a screenshot of the running game. */
+  screenshot: { type: Function, default: null },
+  /** {title, description}: the longest each can be. */
+  limits: { type: Object, required: true },
+  /** {published(), send({existing, user, title, description, thumbnail, say}), remove(game)} */
+  site: { type: Object, required: true },
+  /** The dialog's footer and form (elements), and its finish(value). */
+  footer: { default: null },
+  form: { default: null },
+  finish: { type: Function, required: true },
+});
+
+const SHOT_LABEL = 'This screenshot of your game was taken just now.';
+
+const user = ref(props.user);
+const existing = ref(props.existing);
+const view = ref(user.value ? 'form' : 'signin'); // 'signin' | 'form' | 'done'
+const title = ref(props.existing?.title || props.project.name);
+const description = ref(props.existing?.description || '');
+const thumb = shallowRef(null); // {blob, url, label}
+const busy = ref(false);
+const progress = ref('');
+const error = ref('');
+const result = ref(null); // {id, url, version} once published
+const done = ref(null); // {url, updated}
+const formView = ref(null);
+
+if (user.value) {
+  refreshAccount(props.base).then((u) => {
+    if (!u && user.value) toast('You were signed out of the site. Sign in again to publish.', { type: 'error' });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// The thumbnail: a screenshot of the running game, a PNG from the project, or none.
+
+let unmounted = false;
+function setThumb(blob, label) {
+  if (unmounted) return;
+  if (thumb.value?.url) URL.revokeObjectURL(thumb.value.url);
+  thumb.value = blob ? { blob, url: URL.createObjectURL(blob), label } : null;
+}
+
+async function useScreenshot() {
+  const blob = await props.screenshot?.();
+  if (blob) setThumb(blob, SHOT_LABEL);
+  else toast('Run the game first, then take a screenshot of it.', { type: 'info' });
+}
+
+function chooseThumb(anchor) {
+  showMenu(anchor, [
+    { label: 'Screenshot of the running game', icon: 'image', action: useScreenshot },
+    ...(props.pngs.length ? [{ heading: 'From the project' }] : []),
+    ...props.pngs.slice(0, 12).map((p) => ({ label: p, icon: 'image', action: () => setThumb(props.pngBlob(p), p) })),
+    '-',
+    { label: 'No thumbnail', icon: 'x', action: () => setThumb(null) },
+  ]);
+}
+
+// Start with a screenshot when the game is running, else the first PNG called cover/thumbnail/icon.
+new Promise((resolve) => resolve(props.screenshot?.())).catch(() => null).then((blob) => {
+  if (thumb.value) return;
+  if (blob) setThumb(blob, SHOT_LABEL);
+  else {
+    const guess = props.pngs.find((p) => /(cover|thumb|thumbnail|icon|screenshot|title)\.png$/i.test(p));
+    if (guess) setThumb(props.pngBlob(guess), guess);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Signing in and out
+
+function onSignedIn(u) {
+  user.value = u;
+  existing.value = props.site.published();
+  view.value = 'form';
+}
+
+async function onSignOut() {
+  await signOut({ platformUrl: props.base });
+  user.value = null;
+  view.value = 'signin';
+}
+
+// ---------------------------------------------------------------------------
+// Publishing, and removing the game
+
+async function doPublish() {
+  if (busy.value || view.value !== 'form') return;
+  const name = title.value.trim();
+  error.value = '';
+  if (!name) {
+    error.value = 'Give your game a title.';
+    formView.value?.focusTitle();
+    return;
+  }
+  busy.value = true;
+  try {
+    const res = await props.site.send({
+      existing: existing.value,
+      user: user.value,
+      title: name,
+      description: description.value.trim(),
+      thumbnail: thumb.value?.blob || null,
+      say: (text) => { progress.value = text; },
+    });
+    result.value = res;
+    progress.value = '';
+    done.value = { url: res.url, updated: Boolean(existing.value) };
+    view.value = 'done';
+  } catch (e) {
+    progress.value = '';
+    error.value = e.data?.code === 'sign-in' || e.status === 401 ? 'You were signed out of the site. Sign in again.' : e.message;
+    // The game isn't on the site anymore (or isn't this account's): publishing makes a new one.
+    if (e.gone) existing.value = null;
+    if (e.status === 401) {
+      user.value = null;
+      view.value = 'signin';
+    }
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function removeGame() {
+  const game = existing.value;
+  if (!game) return;
+  const ok = await confirmDialog({ title: 'Remove from the site?', message: `This deletes “${game.title}” from ${props.host}, along with its page, devlogs and plays. Your project in this editor won't be deleted.`, okLabel: 'Remove', danger: true });
+  if (!ok) return;
+  try {
+    await props.site.remove(game);
+    toast('Your game was removed from the site.', { type: 'success' });
+    props.finish({ deleted: game.id });
+  } catch (e) {
+    error.value = e.message;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The footer's buttons
+
+const actions = computed(() => {
+  if (view.value === 'signin') return [{ label: 'Cancel', value: null, ghost: true }];
+  if (view.value === 'done') {
+    return [
+      { label: 'Close', value: 'done', ghost: true },
+      { label: 'Open the game\'s page', value: 'open', primary: true, submit: true },
+    ];
+  }
+  return [
+    ...(existing.value ? [{ label: 'Remove from the site', value: 'delete', ghost: true, left: true }] : []),
+    { label: 'Cancel', value: null, ghost: true },
+    { label: existing.value ? 'Update' : 'Publish', value: 'publish', primary: true, submit: true },
+  ];
+});
+
+// A submit button submits the dialog's form (so Enter in the title publishes);
+// without a form, it acts on its click like the others.
+const submits = (a) => Boolean(a.submit && props.form);
+
+function onAction(value) {
+  if (value === null) props.finish(null);
+  else if (value === 'done') props.finish(result.value);
+  else if (value === 'open') {
+    window.open(result.value?.url || existing.value?.url, '_blank', 'noopener');
+    props.finish(result.value);
+  } else if (value === 'delete') removeGame();
+  else if (value === 'publish') doPublish();
+}
+
+function onSubmit(e) {
+  e.preventDefault();
+  if (result.value) onAction('open');
+  else doPublish();
+}
+
+onMounted(() => props.form?.addEventListener('submit', onSubmit));
+onBeforeUnmount(() => {
+  unmounted = true;
+  props.form?.removeEventListener('submit', onSubmit);
+  if (thumb.value?.url) URL.revokeObjectURL(thumb.value.url);
+});
+</script>
+
+<template>
+  <PublishSignIn v-if="view === 'signin'" :base="base" :host="host" @signed-in="onSignedIn" />
+  <PublishForm
+    v-else-if="view === 'form'"
+    ref="formView"
+    v-model:title="title"
+    v-model:description="description"
+    :user="user"
+    :existing="existing"
+    :thumb="thumb"
+    :progress="progress"
+    :error="error"
+    :limits="limits"
+    @choose-thumb="chooseThumb"
+    @sign-out="onSignOut"
+  />
+  <PublishDone v-else-if="view === 'done'" :url="done.url" :updated="done.updated" />
+  <Teleport :to="footer" :disabled="!footer">
+    <button
+      v-for="a in actions"
+      :key="a.label"
+      :type="submits(a) ? 'submit' : 'button'"
+      :class="['btn', { pink: a.primary, ghost: a.ghost, left: a.left }]"
+      :value="a.value ?? ''"
+      :disabled="busy"
+      @click="submits(a) || onAction(a.value)"
+    >{{ a.label }}</button>
+  </Teleport>
+</template>
