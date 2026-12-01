@@ -3,7 +3,7 @@
 word "Cupid" in pixel letters (LETTERS below). This script writes both, as
 SVGs of square pixels, wherever they're used:
 
-  platform/public/partials/header.html  the site's header
+  platform/app/components/SiteLogo.vue  the site's header (Nuxt)
   platform/public/favicon.svg           the site's tab icon (and the PNGs below)
   platform/public/favicon-32.png, apple-touch-icon.png
   web/editor/index.html                 the editor's top bar and tab icon
@@ -272,11 +272,11 @@ def main():
     # The icon as a data: address, with no > in it, so ICON_LINK finds the whole tag.
     icon_link = '<link rel="icon" href="data:image/svg+xml,' + quote(icon.replace('"', "'"), safe=" =:/'") + '">'
 
-    for rel in ['platform/public/partials/header.html', 'web/editor/index.html', 'web/player/player.html']:
+    for rel in ['platform/app/components/SiteLogo.vue', 'web/editor/index.html', 'web/player/player.html']:
         path = ROOT / rel
         text = path.read_text()
         new = fill_markers(text)
-        if rel != 'platform/public/partials/header.html':
+        if rel != 'platform/app/components/SiteLogo.vue':
             new = ICON_LINK.sub(lambda _: icon_link, new, count=1)
         if not MARKER.search(text):
             sys.exit(f'{rel} has no <!--logo:...--> markers')

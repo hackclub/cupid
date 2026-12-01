@@ -2,6 +2,8 @@
 // the web's Request and Response (as Node's fetch does); server.js converts
 // to and from Node's http module.
 
+import { createHash } from 'node:crypto';
+
 /** An error with an HTTP status and a message that's safe to show people. */
 export class HttpError extends Error {
   constructor(status, message, extra = {}) {
@@ -102,14 +104,18 @@ export function cookie(config, name, value, { maxAge, path = '/' } = {}) {
 // ---------------------------------------------------------------------------
 // Security headers
 
-// The site's pages: only this site's own scripts, styles and images; games
-// run in the player, in an iframe (from PLAYER_URL when it's set).
-function siteCsp(config) {
+// The site's pages (Nuxt's): only this site's own scripts and images, plus
+// the few inline scripts Nuxt writes into a page, allowed by their hashes
+// (scriptHashes); games run in the player, in an iframe (from PLAYER_URL
+// when it's set). Vue sets some style attributes, hence 'unsafe-inline' for
+// styles only.
+function siteCsp(config, scriptHashes = []) {
   const frames = ["'self'", config.playerOrigin].filter(Boolean).join(' ');
+  const hashes = scriptHashes.map((h) => ` '${h}'`).join('');
   return [
     "default-src 'self'",
-    "script-src 'self'",
-    "style-src 'self'",
+    `script-src 'self'${hashes}`,
+    "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self'",
     "connect-src 'self'",
@@ -180,7 +186,8 @@ const PERMISSIONS = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(
 
 /**
  * Adds the headers every response gets. kind: 'site' | 'auth' | 'player' | 'editor' | 'file'.
- * extra.scriptHashes: for 'editor', the hashes of its inline scripts.
+ * extra.scriptHashes: for 'editor', 'site' and 'auth', the hashes of the
+ * page's inline scripts.
  * 'auth' pages (sign-in, the editor's sign-in popup) are like 'site' pages
  * but without Cross-Origin-Opener-Policy, which would cut the popup off from
  * the editor that opened it.
@@ -199,7 +206,7 @@ export function withSecurityHeaders(res, kind, config, extra = {}) {
     h.set('X-Frame-Options', 'SAMEORIGIN');
     h.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   } else if (kind === 'site' || kind === 'auth') {
-    h.set('Content-Security-Policy', siteCsp(config));
+    h.set('Content-Security-Policy', siteCsp(config, extra.scriptHashes));
     h.set('X-Frame-Options', 'DENY');
     if (kind === 'site') h.set('Cross-Origin-Opener-Policy', 'same-origin');
   } else {
@@ -208,6 +215,28 @@ export function withSecurityHeaders(res, kind, config, extra = {}) {
   }
   if (config.secureCookies) h.set('Strict-Transport-Security', 'max-age=31536000');
   return res;
+}
+
+/**
+ * The headers for one of the site's pages (Nuxt renders them:
+ * server/plugins/security.ts), as an object: 'auth' for the sign-in pages
+ * (no Cross-Origin-Opener-Policy, so the editor's sign-in popup can answer
+ * it), 'site' for the rest. html: the page, for the hashes of its inline
+ * scripts.
+ */
+export function pageHeaders(kind, config, html = '') {
+  const scriptHashes = [];
+  for (const m of String(html).matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi)) {
+    const attrs = m[1] || '';
+    if (/\ssrc\s*=/i.test(attrs)) continue;
+    // JSON (Nuxt's payload) is data, not a script, and needs no hash. Import
+    // maps (type="importmap") do: the browser checks them against script-src.
+    const type = /\stype\s*=\s*["']?([^"'\s>]+)/i.exec(attrs)?.[1]?.toLowerCase();
+    if (type === 'application/json' || type?.endsWith('+json')) continue;
+    scriptHashes.push(`sha256-${createHash('sha256').update(m[2]).digest('base64')}`);
+  }
+  const res = withSecurityHeaders(new Response(null), kind, config, { scriptHashes: [...new Set(scriptHashes)] });
+  return Object.fromEntries(res.headers.entries());
 }
 
 // ---------------------------------------------------------------------------

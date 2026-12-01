@@ -5,7 +5,7 @@
 
 | Deployment | Command | Port | What it is |
 | --- | --- | --- | --- |
-| `cupid-site` | `node platform/src/server.js` (the default) | 8787 | The YSWS site, and the editor at `/editor/` |
+| `cupid-site` | `node platform/.output/server/index.mjs` (the default: Nuxt's build) | 8787 | The YSWS site, and the editor at `/editor/` |
 | `cupid-editor` | `node platform/scripts/serve-editor.mjs` | 8080 | The editor on its own host name (the old address) |
 
 The site serves the editor at https://cupid.hackclub.com/editor/. Games that

@@ -5,8 +5,10 @@ dist
 **/node_modules
 platform/data
 platform/data-dev
-platform/public/player
-platform/public/tokens.css
+platform/player
+platform/.nuxt
+platform/.output
+platform/legacy
 platform/.env
 tools
 **/.DS_Store

@@ -6,7 +6,11 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// platform/: CUPID_ROOT, or the folder above src/. When the site runs from
+// Nuxt's build (.output/), this file is bundled elsewhere, and then the
+// folder it was started from is used (the Dockerfile sets CUPID_ROOT).
+const nextToSrc = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+export const ROOT = resolve(process.env.CUPID_ROOT || (existsSync(join(nextToSrc, 'migrations')) ? nextToSrc : process.cwd()));
 
 const int = (value, fallback) => {
   const n = Number.parseInt(value, 10);
@@ -57,6 +61,8 @@ export function loadConfig(env = null) {
     secureCookies: publicUrl.protocol === 'https:',
     production,
     publicDir: join(ROOT, 'public'),
+    // The player and the engine, copied from the build by scripts/copy-player.sh.
+    playerDir: resolve(env.PLAYER_DIR || join(ROOT, 'player')),
 
     // Everything is kept in PostgreSQL (src/db.js). Without DATABASE_URL,
     // outside production, PGlite keeps it in platform/data/pg.

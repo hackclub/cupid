@@ -1,7 +1,7 @@
 #!/bin/sh
-# Copies Cupid's player from a build into public/player/, where the site
-# serves it (player.html, player.js, player.css, play.html, love.mjs and
-# love.wasm), and the shared design tokens into public/tokens.css.
+# Copies Cupid's player from a build into player/, where the site serves it
+# at /player/ (player.html, player.js, player.css, play.html, love.mjs and
+# love.wasm). The pages take the design tokens from web/shared/ themselves.
 #
 #   sh scripts/copy-player.sh              # from ../dist (python3 build.py)
 #   sh scripts/copy-player.sh path/to/dist
@@ -9,8 +9,7 @@ set -eu
 
 here=$(cd "$(dirname "$0")/.." && pwd)
 src=${1:-"$here/../dist"}
-dest="$here/public/player"
-tokens="$here/../web/shared/tokens.css"
+dest="$here/player"
 
 if [ ! -d "$src" ]; then
   echo "No build at $src. Build Cupid first (python3 build.py in the repository root) or pass the dist folder." >&2
@@ -33,11 +32,4 @@ mkdir -p "$dest"
 for f in player.html player.js player.css play.html love.mjs love.wasm; do
   if [ -f "$src/$f" ]; then cp "$src/$f" "$dest/$f"; fi
 done
-if [ -f "$src/tokens.css" ]; then
-  cp "$src/tokens.css" "$here/public/tokens.css"
-elif [ -f "$tokens" ]; then
-  cp "$tokens" "$here/public/tokens.css"
-else
-  echo "No tokens.css found (web/shared/tokens.css): the site will look unstyled." >&2
-fi
-echo "Copied the player from $src to $dest, and the design tokens to public/tokens.css."
+echo "Copied the player from $src to $dest."

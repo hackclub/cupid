@@ -21,7 +21,7 @@ import { forgetSave } from './game-saves.js';
 import { createShareLink, readShareHash } from './share.js';
 import { checkProject } from './compat.js';
 import { AssetHost } from './asset-host.js';
-import { account, onChange as onAccountChange, refreshAccount, signIn, signOut, accountRequest } from './account.js';
+import { account, onChange as onAccountChange, refreshAccount, sharesSession, signIn, signOut, accountRequest } from './account.js';
 import { publishDialog, published, fetchRemix, rememberRemix } from './publish.js';
 import { startHackatime, onStatus as onHackatimeStatus, refreshStatus as refreshHackatimeStatus, formatTime } from './hackatime.js';
 
@@ -1695,11 +1695,12 @@ function wireYsws() {
   window.addEventListener('focus', () => {
     if (Date.now() - lastFocus < 60_000) return;
     lastFocus = Date.now();
-    if (account()) refreshAccount().then(() => refreshYsws());
+    if (account() || sharesSession()) refreshAccount().then(() => refreshYsws());
     refreshHackatimeStatus();
   });
   renderAccount();
-  if (account()) refreshAccount().then(() => refreshYsws());
+  // Sharing the site's session, someone may have signed in on the site.
+  if (account() || sharesSession()) refreshAccount().then(() => refreshYsws());
 }
 
 // For debugging and automated checks.

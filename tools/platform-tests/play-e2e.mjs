@@ -5,7 +5,8 @@
 //   node tools/platform-tests/play-e2e.mjs [dist]
 //
 // dist is a build of Cupid (python3 build.py), ../../dist by default; the
-// player is copied from it into platform/public/player. CHROME is the
+// player is copied from it into platform/player, and the site is Nuxt's
+// build (platform/.output: SKIP_BUILD=1 uses the one there). CHROME is the
 // browser to use (by default Google Chrome, Chromium or Playwright's
 // Chromium). The game prints a line once it has run for half a second; the
 // check passes when that line reaches the console from inside the iframe.
@@ -115,9 +116,10 @@ async function startSite(dir, extraEnv) {
   const HT = { clientId: 'e2e-ht', clientSecret: randomBytes(8).toString('hex') };
   const hc = await fakeHackclub(HC).start();
   const ht = await fakeHackatime({ ...HT, autoHours: true }).start();
-  const child = spawn(process.execPath, [join(ROOT, 'platform', 'src', 'server.js')], {
+  const child = spawn(process.execPath, [join(ROOT, 'platform', '.output', 'server', 'index.mjs')], {
+    cwd: join(ROOT, 'platform'),
     env: {
-      PATH: process.env.PATH, ENV_FILE: join(dir, 'none'), PORT: String(PORT), HOST: '127.0.0.1', PUBLIC_URL: `http://localhost:${PORT}`, DATABASE_URL: 'pglite:memory',
+      PATH: process.env.PATH, CUPID_ROOT: join(ROOT, 'platform'), ENV_FILE: join(dir, 'none'), PORT: String(PORT), HOST: '127.0.0.1', PUBLIC_URL: `http://localhost:${PORT}`, DATABASE_URL: 'pglite:memory',
       HACKCLUB_CLIENT_ID: HC.clientId, HACKCLUB_CLIENT_SECRET: HC.clientSecret, HACKCLUB_AUTH_URL: hc.url,
       HACKATIME_CLIENT_ID: HT.clientId, HACKATIME_CLIENT_SECRET: HT.clientSecret, HACKATIME_URL: ht.url, ...extraEnv,
     },
@@ -187,6 +189,9 @@ async function check(name, extraEnv) {
 }
 
 execFileSync('sh', [join(ROOT, 'platform', 'scripts', 'copy-player.sh'), dist], { stdio: 'inherit' });
+if (!process.env.SKIP_BUILD) {
+  execFileSync(process.execPath, [join(ROOT, 'platform', 'node_modules', 'nuxt', 'bin', 'nuxt.mjs'), 'build'], { cwd: join(ROOT, 'platform'), stdio: ['ignore', 'ignore', 'inherit'] });
+}
 const a = await check('player sandboxed, no origin of its own', {});
 const c = await check('player on its own host (PLAYER_URL)', { PLAYER_URL: `http://127.0.0.1:${PORT}` });
 process.exit(a && c ? 0 : 1);

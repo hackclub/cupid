@@ -1,6 +1,16 @@
 // The editor's account on the Cupid YSWS site (platform/), for
-// publishing. The site runs on another origin, so the editor never sees
-// the person's password or the site's cookie: it gets an editor token.
+// publishing, coins and Hackatime.
+//
+// When the site serves the editor itself (/editor/ on the site's origin, as
+// on cupid.hackclub.com), the editor is part of the site: it uses the site's
+// own sign-in (its session cookie), so signing in on either signs in both,
+// and signing out of either signs out both. Signing in opens the site's
+// sign-in page in a small window and waits until the site says who's signed
+// in. Other tabs hear about it on the "cupid-account" BroadcastChannel.
+//
+// An editor on another origin (an older copy on its own host, or one running
+// locally) can't use the site's cookie: it gets an editor token instead, as
+// described at the end of this comment.
 //
 //   account(platformUrl?)       the signed-in user {username, displayName, ...} or null
 //   signIn({platformUrl}?)      opens the site's sign-in popup; resolves with the user, or null.
@@ -21,9 +31,11 @@
 //                               (a 401 forgets the account)
 //
 // platformUrl defaults to the editor's "platformUrl" setting. Accounts are
-// kept per site in localStorage under "cupid-editor.account".
+// kept per site in localStorage under "cupid-editor.account" (with no token
+// when the editor shares the site's session).
 //
-// How signing in works (platform/src/account.js has the site's side):
+// How an editor on another origin signs in (platform/src/account.js has the
+// site's side):
 //   1. The editor makes a random verifier and state, and opens
 //      <site>/editor-auth?origin=<this origin>&state=…&challenge=<SHA-256 of the verifier>.
 //   2. There, the person signs in to the site if needed, sees which editor
@@ -40,6 +52,9 @@ import { settings } from './settings.js';
 
 const KEY = 'cupid-editor.account';
 const MESSAGE = 'cupid-sign-in';
+const CHANNEL = 'cupid-account';
+const SIGN_IN_POLL = 1500;
+const SIGN_IN_FOR = 15 * 60_000;
 
 export const accountEvents = new EventTarget();
 
@@ -92,6 +107,20 @@ export function accountToken(platformUrl) {
   return readAll()[baseUrl(platformUrl)]?.token || null;
 }
 
+/** Whether this editor is served by the site itself, and so shares its sign-in (see the top). */
+export function sharesSession(platformUrl) {
+  try {
+    return new URL(baseUrl(platformUrl)).origin === location.origin;
+  } catch {
+    return false;
+  }
+}
+
+// The site's pages and other editor tabs say when who's signed in changes.
+const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(CHANNEL) : null;
+const announce = () => { try { channel?.postMessage({ changed: Date.now() }); } catch { /* closed */ } };
+channel?.addEventListener('message', () => { if (sharesSession()) refreshAccount(); });
+
 /** Forgets the account without asking the site (it already said the token doesn't work). */
 export function clearAccount(platformUrl) {
   save(baseUrl(platformUrl), null);
@@ -106,6 +135,17 @@ export function onChange(fn) {
 
 // Other tabs, and switching sites in Settings.
 addEventListener('storage', (e) => { if (e.key === KEY) emit(); });
+
+// An editor that shares the site's session drops a token it signed in with
+// before (when it still worked like an editor on another origin): from now
+// on the site's own sign-in is the one that counts.
+if (sharesSession()) {
+  const entry = readAll()[baseUrl()];
+  if (entry?.token) {
+    fetch(`${baseUrl()}/api/auth/editor/token`, { method: 'DELETE', headers: { Authorization: `Bearer ${entry.token}` } }).catch(() => {});
+    save(baseUrl(), entry.user ? { user: entry.user, shared: true } : null);
+  }
+}
 settings.onChange((key) => { if (key === 'platformUrl') emit(); });
 
 async function api(base, path, { method = 'GET', body, token } = {}) {
@@ -129,19 +169,21 @@ async function api(base, path, { method = 'GET', body, token } = {}) {
 /** Asks the site who's signed in, and updates (or clears) the account. Offline, it keeps what it has. */
 export async function refreshAccount(platformUrl) {
   const base = baseUrl(platformUrl);
+  const shared = sharesSession(base);
   const entry = readAll()[base];
-  if (!entry) return null;
+  if (!entry && !shared) return null;
   try {
-    const { user } = await api(base, '/api/account', { token: entry.token });
+    // Sharing the site's session, the cookie goes along by itself.
+    const { user } = await api(base, '/api/account', { token: shared ? null : entry.token });
     if (!user) throw Object.assign(new Error('Signed out.'), { status: 401 });
-    save(base, { ...entry, user });
+    save(base, shared ? { user, shared: true } : { ...entry, user });
     return user;
   } catch (e) {
     if (e.status === 401) {
       save(base, null);
       return null;
     }
-    return entry.user;
+    return entry?.user ?? null;
   }
 }
 
@@ -153,12 +195,13 @@ export async function refreshAccount(platformUrl) {
  */
 export async function accountRequest(path, { method = 'GET', body, platformUrl } = {}) {
   const base = baseUrl(platformUrl);
+  const shared = sharesSession(base);
   const token = accountToken(base);
-  if (!token) throw Object.assign(new Error(`Sign in to ${hostOf(base)} first.`), { status: 401, data: { code: 'sign-in' } });
+  if (!token && !(shared && account(base))) throw Object.assign(new Error(`Sign in to ${hostOf(base)} first.`), { status: 401, data: { code: 'sign-in' } });
   try {
-    return await api(base, path, { method, body, token });
+    return await api(base, path, { method, body, token: shared ? null : token });
   } catch (e) {
-    if (e.status === 401 && accountToken(base) === token) save(base, null);
+    if (e.status === 401 && (shared || accountToken(base) === token)) save(base, null);
     throw e;
   }
 }
@@ -181,6 +224,14 @@ export async function siteRequest(path, { method = 'GET', body, platformUrl } = 
 export async function signOut({ platformUrl } = {}) {
   const base = baseUrl(platformUrl);
   const token = accountToken(base);
+  if (sharesSession(base)) {
+    // One sign-in for the site and the editor: this signs the site out too,
+    // before anything here hears of it (and asks the site who's signed in).
+    await api(base, '/api/auth/signout', { method: 'POST' }).catch(() => {});
+    save(base, null);
+    announce();
+    return;
+  }
   save(base, null);
   if (token) await api(base, '/api/auth/editor/token', { method: 'DELETE', token }).catch(() => {});
 }
@@ -212,6 +263,7 @@ export function signIn({ platformUrl } = {}) {
     return pendingSignIn.promise;
   }
   const base = baseUrl(platformUrl);
+  if (sharesSession(base)) return signInOnSite(base);
   const host = hostOf(base);
   let siteOrigin;
   try {
@@ -328,6 +380,75 @@ export function signIn({ platformUrl } = {}) {
       onOpen: (dlg, fin) => { finishDialog = fin; },
     }).then(() => finish(null));
     urlReady.catch((e) => { status.textContent = e.message; });
+  });
+  return pending.promise;
+}
+
+/**
+ * Signing in when the editor shares the site's session: the site's own
+ * sign-in page in a small window, and a dialog that waits until the site
+ * says who's signed in (asking every 1.5 seconds, or at once when a page of
+ * the site says so). Resolves with the user, or null if cancelled.
+ */
+function signInOnSite(base) {
+  const host = hostOf(base);
+  const url = `${base}/signin?next=${encodeURIComponent('/signed-in')}`;
+  let popup = openPopup(url);
+  const pending = { popup };
+  pendingSignIn = pending;
+  pending.promise = new Promise((resolve) => {
+    let finishDialog = null;
+    let done = false;
+    let timer = 0;
+    const until = Date.now() + SIGN_IN_FOR;
+
+    const message = h('p', { class: 'dialog-message', style: { margin: '0 0 12px' } });
+    const setMessage = () => {
+      message.textContent = popup
+        ? `Finish signing in to ${host} in the window that opened. You can also make an account there. This signs you in on the site and here at once.`
+        : `Your browser blocked the sign-in window. Press the button below to open it and sign in to ${host}.`;
+    };
+    setMessage();
+    const reopen = h('button', { type: 'button', class: 'btn' }, 'Open the sign-in window');
+    reopen.addEventListener('click', () => {
+      popup = openPopup(url);
+      pending.popup = popup;
+      setMessage();
+    });
+
+    const finish = (user) => {
+      if (done) return;
+      done = true;
+      clearInterval(timer);
+      channel?.removeEventListener('message', check);
+      if (pendingSignIn === pending) pendingSignIn = null;
+      try { if (popup && !popup.closed) popup.close(); } catch { /* cut off by the sign-in pages */ }
+      if (user) announce();
+      resolve(user);
+      finishDialog?.(user ? 'signed-in' : null);
+    };
+
+    let asking = false;
+    async function check() {
+      if (done || asking) return;
+      if (Date.now() > until) return finish(null);
+      asking = true;
+      try {
+        const user = await refreshAccount(base);
+        if (user) finish(user);
+      } finally {
+        asking = false;
+      }
+    }
+    channel?.addEventListener('message', check);
+    timer = setInterval(check, SIGN_IN_POLL);
+
+    openDialog({
+      title: `Sign in to ${host}`,
+      body: h('div', {}, message, h('div', { style: { display: 'flex', gap: '8px' } }, reopen)),
+      actions: [{ label: 'Cancel', value: null, ghost: true }],
+      onOpen: (dlg, fin) => { finishDialog = fin; },
+    }).then(() => finish(null));
   });
   return pending.promise;
 }

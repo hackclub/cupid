@@ -2,25 +2,29 @@
   "name": "cupid-ysws",
   "version": "0.1.0",
   "private": true,
-  "description": "Cupid's YSWS site: publish, play and ship LÖVE games made in the Cupid editor, with Hack Club sign-in, Hackatime hours, reviews, coins and a shop. A Node server with PostgreSQL (pg; PGlite for development and tests) and files in Cloudflare R2 or PostgreSQL.",
+  "description": "Cupid's YSWS site: publish, play and ship L\u00d6VE games made in the Cupid editor, with Hack Club sign-in, Hackatime hours, reviews, coins and a shop. Nuxt (Vue pages; the server runs the site's API from src/), PostgreSQL (pg; PGlite for development and tests) and files in Cloudflare R2 or PostgreSQL.",
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "start": "node src/server.js",
+    "build": "nuxt build",
+    "start": "node .output/server/index.mjs",
     "dev": "node dev/run.mjs",
+    "postinstall": "nuxt prepare",
     "copy-player": "sh scripts/copy-player.sh",
     "seed": "node scripts/seed.mjs",
     "admin": "node scripts/admin.mjs",
     "move-files-to-r2": "node scripts/move-files-to-r2.mjs",
-    "pages": "python3 dev/pages.py",
-    "test": "node ../tools/platform-tests/test.mjs"
+    "test": "node ../tools/platform-tests/test.mjs && node ../tools/platform-tests/pages.mjs"
   },
   "dependencies": {
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.0"
+    "@electric-sql/pglite": "^0.6.0",
+    "nuxt": "^4.7.1",
+    "vue": "^3.5.46",
+    "vue-router": "^5.6.0"
   }
 }

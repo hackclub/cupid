@@ -108,7 +108,7 @@ and Airtable, how to deploy, and the API.
 `web/shared/tokens.css` has the design tokens that the editor, the asset tools, the player and the site all share.
 The site and the editor look like a game portal from the Flash years:
 
-- The site (`platform/public/site.css`) has a tiled night-sky wallpaper, a centered page, a logo banner over a
+- The site (a Nuxt app; `platform/app/assets/css/site.css`) has a tiled night-sky wallpaper, a centered page, a logo banner over a
   glossy tab bar, boxes with purple title strips, glossy buttons and small Verdana text. It has one look, with no
   light, dark or high-contrast switch.
 - The editor's skin is `web/editor/portal.css`, loaded last: the same banner, title strips and glossy buttons.

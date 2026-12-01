@@ -317,7 +317,8 @@ export async function publishDialog({ project, files, screenshot, platformUrl } 
       const ok = await confirmDialog({ title: 'Remove from the site?', message: `This deletes “${existing.title}” from ${hostOf(base)}, along with its page, devlogs and plays. Your project in this editor won't be deleted.`, okLabel: 'Remove', danger: true });
       if (!ok) return;
       try {
-        await request(`${base}/api/games/${existing.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${accountToken(base)}` } });
+        const token = accountToken(base);
+        await request(`${base}/api/games/${existing.id}`, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {} });
         savePublished(project.id, null);
         toast('Your game was removed from the site.', { type: 'success' });
         finish({ deleted: existing.id });

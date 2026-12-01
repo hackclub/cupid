@@ -308,33 +308,9 @@ async function main() {
 
 async function tests() {
   section('Pages and headers');
-  await test('the landing page, gallery and others are pages with the header and footer', async () => {
-    for (const path of ['/', '/games', '/devlogs', '/shop', '/account', '/review', '/admin', '/play/0000000000', '/u/nobody']) {
-      const r = await call('GET', path);
-      assert.equal(r.status, 200, path);
-      const html = r.text();
-      assert.match(html, /class="topbar"/, path);
-      assert.match(html, /class="footer"/, path);
-      assert.match(html, /<link rel="stylesheet" href="\/tokens.css">/, path);
-      assert.match(r.headers.get('content-security-policy'), /script-src 'self'/);
-      assert.equal(r.headers.get('x-frame-options'), 'DENY');
-      assert.equal(r.headers.get('cross-origin-opener-policy'), 'same-origin');
-    }
-  });
-  await test('sign-in pages keep their opener (no COOP) and send no referrer', async () => {
-    for (const path of ['/signin', '/signup', '/editor-auth', '/hackatime-connected']) {
-      const r = await call('GET', path);
-      assert.equal(r.status, 200, path);
-      assert.equal(r.headers.get('cross-origin-opener-policy'), null, path);
-      assert.equal(r.headers.get('referrer-policy'), 'no-referrer', path);
-    }
-  });
-  await test('pages only at their own paths: .html, partials and unknown paths are 404s', async () => {
-    for (const path of ['/games.html', '/play.html', '/partials/header.html', '/nope']) assert.equal((await call('GET', path)).status, 404, path);
-  });
-  await test('the editor URL is written into pages: the editor at /editor/', async () => {
-    const r = await call('GET', '/');
-    assert.ok(r.text().includes(`<meta name="cupid-editor-url" content="${BASE}/editor/">`));
+  await test("pages are Nuxt's (pages.mjs checks them): on its own, the site's server answers only the rest", async () => {
+    for (const path of ['/', '/games', '/play/0000000000', '/signin', '/games.html']) assert.equal((await call('GET', path)).status, 404, path);
+    assert.equal((await call('GET', '/api/config')).status, 200);
   });
   await test('the site serves the editor at /editor/: its own CSP, inline scripts by hash only', async () => {
     const bare = await call('GET', '/editor');
@@ -602,7 +578,6 @@ async function tests() {
     const f = await call('GET', `/api/games/${game.id}/source/file?path=main.lua`);
     assert.match(f.text(), /love\.draw/);
     assert.equal((await call('GET', `/api/games/${game.id}/source/file?path=nope.lua`)).status, 404);
-    assert.equal((await call('GET', `/play/${game.id}/source`)).status, 200);
   });
 
   section('Devlogs');
@@ -1514,18 +1489,7 @@ const ship = (m, body = {}) => call('POST', `/api/games/${m.id}/ships`, { sessio
 
 async function ruleTests() {
   section('Website rules');
-  await test('every page links to Hack Club, the terms and privacy policy, the fulfillment bounty and security', async () => {
-    for (const path of ['/', '/games', '/shop', '/play/0000000000']) {
-      const html = (await call('GET', path)).text();
-      for (const href of ['https://hackclub.com/', 'https://hackclub.com/privacy-and-terms', 'https://forms.hackclub.com/bounty', 'https://security.hackclub.com/']) {
-        assert.ok(html.includes(`href="${href}"`), `${path} has no link to ${href}`);
-      }
-      assert.match(html, /Terms &amp; Privacy Policy/);
-    }
-  });
-  await test('without SPONSOR_NAME, the landing page names no one and the log warns before launch', async () => {
-    const html = (await call('GET', '/')).text();
-    assert.ok(!html.includes('hero-sponsor') && !html.includes('<!--#sponsor-->'));
+  await test('without SPONSOR_NAME, the site names no one and the log warns before launch', async () => {
     assert.ok(serverLog.some((l) => l.includes('SPONSOR_NAME is not set')), 'no warning in the log');
     assert.equal((await call('GET', '/api/config')).data.sponsor, null);
   });
@@ -2292,11 +2256,7 @@ async function migrationTests() {
 /** With SPONSOR_NAME and SPONSOR_URL (part 2): the landing page names them above the title. */
 async function sponsorChecks() {
   section('The sponsor');
-  await test('the landing page says who runs the program, above the title, linked and escaped', async () => {
-    const html = (await call('GET', '/')).text();
-    const line = '<p class="hero-sponsor">Run by <a href="https://hackclub.com/team/" rel="noopener">Orpheus &lt;HQ&gt;</a> at <a href="https://hackclub.com/" rel="noopener">Hack Club</a></p>';
-    assert.ok(html.includes(line), html.slice(html.indexOf('hero-text'), html.indexOf('hero-text') + 400));
-    assert.ok(html.indexOf('hero-sponsor') < html.indexOf('id="hero-title"'));
+  await test('the site says who runs the program (pages.mjs checks the landing page)', async () => {
     assert.deepEqual((await call('GET', '/api/config')).data.sponsor, { name: 'Orpheus <HQ>', url: 'https://hackclub.com/team/' });
     assert.ok(!serverLog.slice(partTwoLog).some((l) => l.includes('SPONSOR_NAME is not set')));
   });

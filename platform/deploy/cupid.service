@@ -24,7 +24,8 @@ WorkingDirectory=/opt/cupid/platform
 # Settings (deploy/env.example), readable by the cupid user:
 #   chown root:cupid /etc/cupid/env && chmod 640 /etc/cupid/env
 Environment=ENV_FILE=/etc/cupid/env
-ExecStart=/usr/bin/node src/server.js
+Environment=CUPID_ROOT=/opt/cupid/platform
+ExecStart=/usr/bin/node .output/server/index.mjs
 Restart=on-failure
 RestartSec=5
 

@@ -1,0 +1,303 @@
+<script setup lang="ts">
+// Review: the ship queue (oldest first) and one ship at a time: the game as
+// shipped, running; its code and hours (by category, with the caps); its
+// devlogs; and approving (hours, bonus, the evidence for the YSWS database,
+// feedback) or sending it back with feedback. Opening a ship claims it for
+// a while, so two reviewers don't do the same one.
+useHead({
+  title: 'Review',
+  meta: [
+    { name: 'description', content: DESCRIPTION },
+    { property: 'og:title', content: 'Review' },
+    { property: 'og:description', content: DESCRIPTION },
+    { name: 'robots', content: 'noindex' },
+  ],
+});
+
+const route = useRoute();
+const { ready } = useAccount();
+const signInUrl = useSignInUrl();
+
+const queue = ref<any>(null);
+const notice = ref<{ kind: 'bad' | 'warn'; text: string } | null>(null);
+const denied = ref(false);
+const currentId = ref<number | null>(null);
+// What the right side shows: the hint to pick a ship, a ship loading, an
+// error, a ship, or that no other ships are waiting.
+const detail = ref<{ state: 'pick' | 'loading' | 'error' | 'ship' | 'clear'; message?: string; data?: any }>({ state: 'pick' });
+const detailKey = ref(0);
+const detailEl = ref<HTMLElement | null>(null);
+
+async function loadQueue() {
+  try {
+    queue.value = await api('/api/review/queue');
+  } catch (e: any) {
+    if (e.status === 401) navigateTo(signInUrl.value, { replace: true });
+    else notice.value = { kind: 'bad', text: e.message };
+    return;
+  }
+  if (!queue.value.airtable) {
+    notice.value = { kind: 'warn', text: 'Sending ships to the YSWS database (Airtable) is turned off on this site. Approved ships wait in a queue until an admin sets it up.' };
+  }
+}
+
+function queueMeta(s: any, decided: boolean) {
+  return decided
+    ? `${s.flag === 'hackatime-banned' ? 'out of the queue (Hackatime ban)' : s.status} · ${s.reviewer || ''} · ${timeAgo(s.reviewedAt)}`
+    : `${hoursText(s.hours)} · ${s.owner.displayName} · ${timeAgo(s.createdAt)}${s.claimedBy && !s.claimedByYou ? ` · opened by ${s.claimedBy}` : ''}`;
+}
+
+async function open(id: number) {
+  currentId.value = id;
+  detail.value = { state: 'loading' };
+  let data: any;
+  try {
+    const peek = await api(`/api/review/ships/${id}`);
+    if (peek.ship.status === 'pending' && !(peek.claim && !peek.claim.byYou)) {
+      await send(`/api/review/ships/${id}/claim`).catch((e) => toast(e.message, 'bad'));
+    }
+    data = await api(`/api/review/ships/${id}`);
+  } catch (e: any) {
+    detail.value = { state: 'error', message: e.message };
+    return;
+  }
+  if (currentId.value !== id) return;
+  loadQueue();
+  detail.value = { state: 'ship', data };
+  detailKey.value++;
+  await nextTick();
+  detailEl.value?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
+async function next() {
+  const done = currentId.value;
+  currentId.value = null;
+  await loadQueue();
+  const following = queue.value?.waiting.find((s: any) => s.id !== done && !s.claimedBy);
+  if (following) open(following.id);
+  else {
+    detail.value = { state: 'clear' };
+    detailKey.value++;
+  }
+}
+
+onMounted(async () => {
+  const { user } = await ready();
+  if (!user) {
+    navigateTo(signInUrl.value, { replace: true });
+    return;
+  }
+  if (!hasRole(user, 'reviewer')) {
+    denied.value = true;
+    return;
+  }
+  await loadQueue();
+  const wanted = Number(route.query.ship);
+  if (wanted) open(wanted);
+});
+
+// The parts of the ship that's open.
+const data = computed(() => (detail.value.state === 'ship' ? detail.value.data : null));
+const trust = computed(() => TRUST[data.value?.owner?.hackatimeTrust]);
+
+/** The notes after the code link: checked or not, found, README, commits. */
+const codeNotes = computed(() => {
+  const code = data.value?.code;
+  if (!code) return [];
+  const notes: [string, string][] = [];
+  if (!code.checked) notes.push([code.host === 'GitHub' ? 'not checked' : `on ${code.host}`, 'yellow']);
+  else {
+    if (code.exists === false) notes.push(['GitHub can’t find it', 'bad']);
+    if (code.readme === false) notes.push(['no README', 'bad']);
+    if (code.commits != null) notes.push([`${code.commits} commit${code.commits === 1 ? '' : 's'}${code.fewCommits ? ` for ${hoursText(data.value.ship.hours)}` : ''}`, code.fewCommits ? 'orange' : 'green']);
+  }
+  return notes;
+});
+
+const hours = computed(() => {
+  const d = data.value;
+  if (!d) return null;
+  const { ship } = d;
+  const c = ship.categories || {};
+  const per = ship.categoryBreakdown || {};
+  const live = d.hours;
+  return {
+    live,
+    rows: Object.entries(ship.breakdown || {}).map(([name, hrs]: [string, any]) => ({
+      name,
+      coding: per[name] ? hoursText(per[name].coding || 0) : '–',
+      designing: per[name] ? hoursText(per[name].designing || 0) : '–',
+      ai: per[name] ? hoursText(per[name].ai || 0) : '–',
+      all: hoursText(hrs),
+      now: live?.breakdown?.[name] != null ? hoursText(live.breakdown[name]) : '–',
+    })),
+    since: ship.since ? `Counted from ${day(ship.since)}, when the last approved ship was shipped, to ${day(ship.createdAt)}.` : `All the time tracked until ${day(ship.createdAt)}.`,
+    split: 'coding' in c ? `${hoursText(c.coding || 0)} coding, ${hoursText(c.designing || 0)} art and sound (doesn’t count), ${hoursText(c.ai || 0)} AI coding (counts a third). ` : null,
+  };
+});
+
+const fromMaker = computed(() => data.value && (data.value.ship.note || Object.keys(data.value.ship.survey || {}).length));
+const earlier = computed(() => (data.value ? [...data.value.history, ...data.value.otherShips] : []));
+const earlierMeta = (s: any) => `${timeAgo(s.createdAt)} · ${hoursText(s.approvedHours ?? s.hours)}${s.feedback ? ` · “${s.feedback}”` : ''}`;
+</script>
+
+<script lang="ts">
+const DESCRIPTION = 'Make a game in your browser, ship it, and get real things for the hours that you put in. Cupid is a Hack Club program for teenagers.';
+const TRUST: Record<string, [string, string]> = { blue: ['Blue', 'blue'], green: ['Green', 'green'], yellow: ['Yellow: look closely', 'yellow'], red: ['Banned by Hackatime', 'bad'] };
+const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '');
+</script>
+
+<template>
+  <div class="wrap page">
+    <div class="section-title">
+      <h1>Review</h1>
+      <div id="review-counts" class="row">
+        <template v-if="queue">
+          <span class="c-chip yellow">{{ queue.counts.pending }} waiting</span>
+          <span class="c-chip blue">{{ queue.counts.today }} today</span>
+          <span class="c-chip green">{{ queue.counts.approved }} approved</span>
+        </template>
+      </div>
+    </div>
+    <div id="review-notice"><div v-if="notice" :class="['notice', notice.kind]">{{ notice.text }}</div></div>
+    <div class="review-layout mt-16">
+      <div :hidden="denied">
+        <div class="c-label mb-8">Waiting, oldest first</div>
+        <div id="queue" class="queue">
+          <template v-if="queue">
+            <button v-for="s in queue.waiting" :key="s.id" type="button" class="queue-item" :aria-current="String(s.id === currentId)" @click="open(s.id)">
+              <img v-if="s.thumbnail" :src="s.thumbnail" alt=""><span v-else class="ph" />
+              <span><div class="t">{{ s.gameTitle }}</div><div class="m">{{ queueMeta(s, false) }}</div></span>
+            </button>
+            <div v-if="!queue.waiting.length" class="empty"><h3>All clear</h3><p class="muted">No ships are waiting.</p></div>
+          </template>
+        </div>
+        <div class="c-label mt-24 mb-8">Decided lately</div>
+        <div id="decided" class="queue">
+          <template v-if="queue">
+            <button v-for="s in queue.decided" :key="s.id" type="button" class="queue-item" :aria-current="String(s.id === currentId)" @click="open(s.id)">
+              <img v-if="s.thumbnail" :src="s.thumbnail" alt=""><span v-else class="ph" />
+              <span><div class="t">{{ s.gameTitle }}</div><div class="m">{{ queueMeta(s, true) }}</div></span>
+            </button>
+          </template>
+        </div>
+      </div>
+      <div id="detail" ref="detailEl">
+        <div v-if="denied" class="empty"><h3>Only reviewers can see this page</h3><p class="muted">Ask an admin if you’d like to help review.</p></div>
+        <div v-else-if="detail.state === 'loading'" class="panel"><span class="spinner" /> Loading…</div>
+        <div v-else-if="detail.state === 'error'" class="notice bad">{{ detail.message }}</div>
+        <div v-else-if="detail.state === 'clear'" :key="detailKey" class="empty c-in"><h3>All clear</h3><p class="muted">No other ships are waiting.</p></div>
+        <div v-else-if="data && hours" :key="detailKey" class="stack c-in">
+          <div class="row between">
+            <div>
+              <div class="row mb-8">
+                <StatusChip :status="data.ship.status" />
+                <span class="c-chip blue">v{{ data.ship.gameVersion }}</span>
+                <span v-if="data.claim && !data.claim.byYou" class="c-chip orange">Opened by {{ data.claim.by }}</span>
+                <span v-if="data.ship.flag === 'hackatime-banned'" class="c-chip bad">Out of the queue: Hackatime ban</span>
+              </div>
+              <h2><NuxtLink v-if="data.game" :to="`/play/${data.game.id}`">{{ data.ship.gameTitle }}</NuxtLink><template v-else>{{ data.ship.gameTitle }}</template></h2>
+            </div>
+            <div class="row">
+              <NuxtLink v-if="data.game" class="c-btn small" :to="`/play/${data.game.id}/source`"><Icon name="code" :size="14" />Source</NuxtLink>
+              <a class="c-btn small" :href="data.ship.fileUrl" download><Icon name="download" :size="14" />Shipped .love</a>
+            </div>
+          </div>
+
+          <ReviewStage :ship="data.ship" :thumbnail="data.game?.thumbnail" />
+
+          <div class="panel">
+            <dl class="kv">
+              <dt>Maker</dt>
+              <dd><NuxtLink v-if="data.owner" :to="`/u/${data.owner.username}`">{{ data.owner.displayName }} (@{{ data.owner.username }})</NuxtLink><template v-else>–</template></dd>
+              <dt>Hack Club</dt>
+              <dd><span v-if="data.owner" :class="['c-chip', data.owner.eligible ? 'green' : 'bad']">{{ data.owner.verification }}</span><template v-else>–</template></dd>
+              <dt>Code</dt>
+              <dd>
+                <span v-if="!data.code" class="muted">No repository (shipped before they were required)</span>
+                <span v-else class="row">
+                  <a :href="data.code.url" rel="noopener" target="_blank">{{ data.code.url.replace(/^https:\/\//, '') }}</a>
+                  <span v-for="(n, i) in codeNotes" :key="i" :class="['c-chip', n[1]]">{{ n[0] }}</span>
+                </span>
+              </dd>
+              <dt>Hackatime</dt>
+              <dd>
+                <span class="row">
+                  <span v-if="trust" :class="['c-chip', trust[1]]">{{ trust[0] }}</span><span v-else class="muted">{{ data.owner?.hackatimeTrust || 'unknown' }}</span>
+                  <span v-if="data.owner?.hackatimeId" class="mono">ID {{ data.owner.hackatimeId }}</span>
+                  <CopyButton v-if="data.owner?.hackatimeId" :text="String(data.owner.hackatimeId)" label="Copy the ID" />
+                </span>
+              </dd>
+              <dt>Slack</dt>
+              <dd>{{ data.owner?.slackId || '–' }}</dd>
+              <dt>Shipped</dt>
+              <dd>{{ timeAgo(data.ship.createdAt) }}</dd>
+              <dt>Description</dt>
+              <dd class="prose">{{ data.game?.description || '–' }}</dd>
+            </dl>
+          </div>
+
+          <section class="panel tint-blue">
+            <div class="row between">
+              <div><div class="c-label inherit">New time in this ship</div><div class="big-hours">{{ hoursText(data.ship.hours) }}</div></div>
+              <div><div class="c-label inherit">Tracked for the game in all</div><div>{{ hoursText(data.ship.trackedHours) }}</div></div>
+              <div><div class="c-label inherit">Approved in earlier ships</div><div>{{ hoursText(data.game?.approvedHoursTotal || 0) }}</div></div>
+            </div>
+            <p v-if="hours.split" class="mt-8">{{ hours.split }}<b>The caps allow {{ hoursText(data.ship.suggestedHours) }}.</b></p>
+            <p class="fine mt-8">{{ hours.since }}</p>
+            <div v-if="hours.rows.length" class="table-wrap mt-16">
+              <table class="data">
+                <thead><tr><th>Hackatime project</th><th>Coding</th><th>Art and sound (doesn’t count)</th><th>AI coding</th><th>In all</th><th>In all, now</th></tr></thead>
+                <tbody>
+                  <tr v-for="r in hours.rows" :key="r.name">
+                    <td class="mono">{{ r.name }}</td><td>{{ r.coding }}</td><td>{{ r.designing }}</td><td>{{ r.ai }}</td><td><b>{{ r.all }}</b></td><td>{{ r.now }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-if="hours.live" class="fine mt-8">Now: {{ hoursText(hours.live.sinceLastApproved) }} since the last approved ship ({{ hoursText(hours.live.categories?.coding || 0) }} coding, {{ hoursText(hours.live.categories?.designing || 0) }} art and sound, {{ hoursText(hours.live.categories?.ai || 0) }} AI coding).</p>
+            <p v-if="data.hoursError" class="fine mt-8">Couldn’t get the current hours from Hackatime: {{ data.hoursError }}</p>
+          </section>
+
+          <div v-if="fromMaker" class="panel">
+            <h3>From the maker</h3>
+            <p v-if="data.ship.note" class="prose mt-8">{{ data.ship.note }}</p>
+            <p v-if="data.ship.survey?.heard" class="fine mt-8">How they heard about Cupid: {{ data.ship.survey.heard }}</p>
+          </div>
+
+          <ReviewDecision v-if="data.ship.status === 'pending'" :data="data" @done="next" />
+          <div v-else class="panel">
+            <h3>{{ data.ship.status === 'approved' ? `Approved by ${data.ship.reviewer} for ${hoursText(data.ship.approvedHours)} (${data.ship.coins} coins)` : `Sent back by ${data.ship.reviewer}` }}</h3>
+            <p v-if="data.ship.feedback" class="prose mt-8">{{ data.ship.feedback }}</p>
+            <p v-if="data.ship.features" class="fine mt-8">Specific technical features: {{ data.ship.features }}</p>
+            <p v-if="data.ship.justification" class="fine mt-8">Justification: {{ data.ship.justification }}</p>
+            <p v-if="data.ship.additional" class="fine mt-8">Additional justification: {{ data.ship.additional }}</p>
+            <p v-if="data.sync" class="fine mt-8">Sync to the YSWS database: {{ data.sync.status }}{{ data.sync.error ? ` (${data.sync.error})` : '' }}</p>
+          </div>
+
+          <div class="panel">
+            <h3>Devlogs ({{ data.devlogs.length }})</h3>
+            <div v-if="data.devlogs.length" class="timeline mt-16">
+              <article v-for="(d, i) in data.devlogs" :key="d.id ?? i" class="entry">
+                <div class="entry-head">{{ timeAgo(d.createdAt) }}<span class="c-chip">v{{ d.gameVersion }}</span><span v-if="d.hours != null" class="c-chip blue">{{ hoursText(d.hours) }}</span></div>
+                <div class="entry-body"><p class="prose">{{ d.body }}</p><img v-if="d.image" :src="d.image" alt="" loading="lazy" @click="lightbox(d.image)"></div>
+              </article>
+            </div>
+            <p v-else class="muted mt-8">This game has no devlogs.</p>
+          </div>
+
+          <div v-if="earlier.length" class="panel">
+            <h3>Earlier ships</h3>
+            <div class="list mt-16">
+              <div v-for="(s, i) in earlier" :key="i" class="list-row">
+                <div><div class="title">{{ s.gameTitle }} v{{ s.gameVersion }}</div><div class="meta">{{ earlierMeta(s) }}</div></div>
+                <StatusChip :status="s.status" />
+              </div>
+            </div>
+          </div>
+        </div>
+        <div v-else class="empty"><h3>Pick a ship</h3><p class="muted">When you open a ship from the queue, it is held for you for a while, so that nobody else reviews it at the same time.</p></div>
+      </div>
+    </div>
+  </div>
+</template>

@@ -6,8 +6,9 @@
 // PostgreSQL in WebAssembly, no install), files included; DATABASE_URL picks
 // another (postgres://… for a real one, pglite:memory for a fresh start).
 //
-//   node dev/run.mjs            (PORT, default 8787)
+//   node dev/run.mjs            (PORT, default 8787; Nuxt's development server)
 //   node dev/run.mjs --seed     also publish the editor's examples as games
+//   node dev/run.mjs --built    the production build (npx nuxt build first)
 //
 // Ada (Slack U0DEVADMIN) is an admin. Never use this for a real site.
 
@@ -29,7 +30,7 @@ const at = await fakeAirtable(AT).start(Number(process.env.AIRTABLE_PORT || 8783
 const gh = await fakeGitHub().start(Number(process.env.GITHUB_PORT || 8784));
 console.log(`Stand-ins: Hack Club Auth ${hc.url}, Hackatime ${ht.url}, Airtable ${at.url}, GitHub ${gh.url} (every repository there is public, with a README)`);
 
-if (!existsSync(join(ROOT, 'public', 'player', 'player.html'))) {
+if (!existsSync(join(ROOT, 'player', 'player.html'))) {
   console.log('No player yet: run `sh scripts/copy-player.sh` so games can run.');
 }
 
@@ -37,6 +38,7 @@ const env = {
   ...process.env,
   ENV_FILE: join(ROOT, 'dev', 'no.env'),
   CUPID_DEV: '1',
+  CUPID_ROOT: ROOT,
   PORT: String(port),
   PUBLIC_URL: process.env.PUBLIC_URL || `http://localhost:${port}`,
   DATABASE_URL: process.env.DATABASE_URL || 'pglite:data-dev/pg',
@@ -58,16 +60,20 @@ const env = {
   // GALLERY_OPENS_AT=2 to see it closed, as it is on a new site.
   GALLERY_OPENS_AT: process.env.GALLERY_OPENS_AT || '0',
 };
-const server = spawn(process.execPath, [join(ROOT, 'src', 'server.js')], { env, stdio: 'inherit' });
+// Nuxt's development server: the pages, with the site's own server code in
+// it (server/). --built runs the production build instead (npx nuxt build
+// first), as the site runs on Orchard.
+const server = process.argv.includes('--built')
+  ? spawn(process.execPath, [join(ROOT, '.output', 'server', 'index.mjs')], { cwd: ROOT, env, stdio: 'inherit' })
+  : spawn(process.execPath, [join(ROOT, 'node_modules', 'nuxt', 'bin', 'nuxt.mjs'), 'dev', '--port', String(port), '--no-fork'], { cwd: ROOT, env, stdio: 'inherit' });
 
 if (process.argv.includes('--seed')) {
-  for (let i = 0; i < 50; i++) {
+  // Nuxt answers before the site's server code is ready: wait for the API.
+  for (let i = 0; i < 600; i++) {
     try {
-      await fetch(`http://127.0.0.1:${port}/api/config`);
-      break;
-    } catch {
-      await new Promise((r) => setTimeout(r, 100));
-    }
+      if ((await fetch(`http://127.0.0.1:${port}/api/config`)).ok) break;
+    } catch { /* not listening yet */ }
+    await new Promise((r) => setTimeout(r, 100));
   }
   const seed = spawn(process.execPath, [join(ROOT, 'scripts', 'seed.mjs'), `http://localhost:${port}`], { stdio: 'inherit' });
   seed.on('exit', (code) => console.log(code ? 'Seeding failed.' : `Seeded. Open http://localhost:${port}`));

@@ -4,6 +4,8 @@ data/
 # Local settings (copy deploy/env.example)
 .env
 # Copied from the engine build by scripts/copy-player.sh
-public/player/
-public/tokens.css
+player/
+# Nuxt's build
+.nuxt/
+.output/
 data-dev/

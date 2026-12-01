@@ -1,8 +1,8 @@
 # Cupid in one image: the engine is built with Emscripten, then a small Node
-# image runs either the YSWS site or the editor.
+# image runs either the YSWS site (Nuxt) or the editor.
 #
-#   the site:    node platform/src/server.js          (port 8787, the default)
-#   the editor:  node platform/scripts/serve-editor.mjs (port 8080)
+#   the site:    node platform/.output/server/index.mjs  (port 8787, the default)
+#   the editor:  node platform/scripts/serve-editor.mjs  (port 8080)
 #
 # Settings come from the environment (platform/deploy/env.example). The site
 # keeps nothing on the container's disk: its data is in PostgreSQL
@@ -21,19 +21,23 @@ FROM node:24-slim
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=8787 \
-    TRUST_PROXY=1
+    TRUST_PROXY=1 \
+    CUPID_ROOT=/app/platform
 WORKDIR /app
-# The site's dependencies (pg, and PGlite for development) first, so they're
-# cached until the lock file changes.
+# The site's dependencies first, so they're cached until the lock file
+# changes. Nuxt and Vue are only needed to build it: they go after the build.
 COPY platform/package.json platform/package-lock.json platform/
-RUN cd platform && npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
+RUN cd platform && npm ci --include=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
 COPY platform platform
 COPY web/shared web/shared
+# The pages (Nuxt): .output/ holds the built server and everything it needs.
+RUN cd platform && npx nuxt build && npm prune --omit=dev --ignore-scripts && npm cache clean --force \
+ && rm -rf .nuxt legacy
 COPY --from=engine /src/dist dist
 RUN sh platform/scripts/copy-player.sh /app/dist \
- && node platform/scripts/precompress.mjs platform/public/player \
+ && node platform/scripts/precompress.mjs platform/player \
  && rm -rf platform/data platform/data-dev platform/dev/data-dev
 EXPOSE 8787
 # Runs as the unprivileged "node" user; it needs to write nowhere.
 USER node
-CMD ["node", "platform/src/server.js"]
+CMD ["node", "platform/.output/server/index.mjs"]

@@ -36,7 +36,7 @@ import { closeDb, db, describeDatabase, ensureSecret, openDb, ID_PATTERN } from 
 import { initStorage, startStorageWorker, stopStorageWorker } from './storage.js';
 import { HttpError, decodePart, errorResponse, json, preflight, redirect, withCors, withPublicCors, withSecurityHeaders } from './http.js';
 import { loadAuth } from './auth.js';
-import { COMPRESSIBLE, encodedFile, encodedText } from './compress.js';
+import { COMPRESSIBLE, encodedFile } from './compress.js';
 import {
   getConfig, listGames, publishGame, getGame, updateGame, patchGame, deleteGame,
   getGameFile, getThumbnail, countPlay, likeGame, reportGame, uploadLimit, getSource, getSourceFile,
@@ -228,11 +228,11 @@ const TYPES = {
 };
 
 /**
- * A file under public/ (or another root, such as the editor's build), with
- * an ETag and 304s, compressed if the request accepts that (compress.js);
+ * A file under root (the player's or the editor's build), with an ETag and
+ * 304s, compressed if the request accepts that (compress.js);
  * null if there's none.
  */
-async function staticFile(ctx, path, root = ctx.config.publicDir) {
+async function staticFile(ctx, path, root) {
   const decoded = decodePart(path);
   if (decoded === null) return null;
   const file = normalize(join(root, decoded));
@@ -267,73 +267,6 @@ async function staticFile(ctx, path, root = ctx.config.publicDir) {
   return new Response(encoded ? encoded.body() : Readable.toWeb(createReadStream(file)), { headers });
 }
 
-const escapeAttr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const escapeText = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-const partials = new Map();
-async function partial(ctx, name) {
-  let text = partials.get(name);
-  if (text === undefined) {
-    text = await readFile(join(ctx.config.publicDir, 'partials', `${name}.html`), 'utf8').catch(() => '');
-    if (!process.env.CUPID_DEV) partials.set(name, text);
-  }
-  return text;
-}
-
-/**
- * "Run by <name> at Hack Club" for the landing page (SPONSOR_NAME and
- * SPONSOR_URL): Hack Club's YSWS website rules ask for the HQ member who
- * runs the program, where people see it without scrolling. Nothing when
- * it isn't set.
- */
-function sponsorLine(config) {
-  const s = config.sponsor;
-  if (!s) return '';
-  const name = s.url ? `<a href="${escapeAttr(s.url)}" rel="noopener">${escapeText(s.name)}</a>` : `<b>${escapeText(s.name)}</b>`;
-  return `<p class="hero-sponsor">Run by ${name} at <a href="https://hackclub.com/" rel="noopener">Hack Club</a></p>`;
-}
-
-/**
- * One of the site's pages, with the shared header and footer
- * (public/partials/), the editor's URL and the program's name filled in,
- * and on a game's page its title and description, for link previews.
- */
-async function page(ctx, name, { status = 200, meta = null } = {}) {
-  let html = await readFile(join(ctx.config.publicDir, name), 'utf8');
-  const header = await partial(ctx, 'header');
-  const footer = await partial(ctx, 'footer');
-  // The replacements are functions: in a replacement string, a title like
-  // "$& and $'" would paste parts of the page into itself.
-  html = html
-    .replace('<!--#header-->', () => header)
-    .replace('<!--#footer-->', () => footer)
-    .replace(/<meta name="cupid-editor-url" content="[^"]*">/, () => `<meta name="cupid-editor-url" content="${escapeAttr(ctx.config.editorUrl)}">`)
-    .replace(/<meta name="cupid-player-origin" content="[^"]*">/, () => `<meta name="cupid-player-origin" content="${escapeAttr(ctx.config.playerOrigin || '')}">`)
-    .replace('<!--#sponsor-->', () => sponsorLine(ctx.config));
-  if (meta) {
-    html = html
-      .replace(/<title>[^<]*<\/title>/, () => `<title>${escapeText(meta.title)} · ${escapeText(ctx.config.programName)}</title>`)
-      .replace(/(<meta (?:name="description"|property="og:description") content=")[^"]*(">)/g, (_, open, close) => `${open}${escapeAttr(meta.description)}${close}`)
-      .replace(/(<meta property="og:title" content=")[^"]*(">)/, (_, open, close) => `${open}${escapeAttr(meta.title)}${close}`);
-    if (meta.image) html = html.replace('</head>', () => `<meta property="og:image" content="${escapeAttr(meta.image)}">\n</head>`);
-  }
-  const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding' };
-  const encoded = await encodedText(html, ctx.request.headers.get('Accept-Encoding'));
-  if (encoded) headers['Content-Encoding'] = encoded.encoding;
-  return new Response(ctx.request.method === 'HEAD' ? null : encoded ? encoded.body : html, { status, headers });
-}
-
-async function playMeta(ctx, id) {
-  if (!new RegExp(`^${ID_PATTERN}$`).test(id)) return null;
-  const game = await db.get("SELECT id, title, description, has_thumbnail, version FROM games WHERE id = $1 AND status = 'public'", id);
-  if (!game) return null;
-  return {
-    title: game.title,
-    description: game.description ? game.description.slice(0, 200) : 'A game made with Cupid. Play it in your browser.',
-    image: game.has_thumbnail ? `${ctx.origin}/api/games/${id}/thumbnail.png?v=${game.version}` : null,
-  };
-}
-
 // The player only runs games from this site: ?game= must be one of our
 // /api/games/<id>/<name>.love URLs (or a ship's).
 function checkPlayerParams(url) {
@@ -346,31 +279,17 @@ function checkPlayerParams(url) {
 
 const text = (body, status) => new Response(body, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 
-// Pages served at their own paths, and their kind (security headers).
-const PAGES = {
-  '/games': ['games.html', 'site'],
-  '/devlogs': ['devlogs.html', 'site'],
-  '/shop': ['shop.html', 'site'],
-  '/account': ['account.html', 'site'],
-  '/review': ['review.html', 'site'],
-  '/admin': ['admin.html', 'site'],
-  '/signin': ['signin.html', 'auth'],
-  '/signup': ['signup.html', 'auth'],
-  '/editor-auth': ['editor-auth.html', 'auth'],
-  '/hackatime-connected': ['hackatime-connected.html', 'auth'],
-};
-
 async function playerRoute(ctx) {
   const { url, config } = ctx;
   const path = url.pathname;
   if (path === '/player/player.html' || path === '/player/') {
     const problem = checkPlayerParams(url);
     if (problem) return withSecurityHeaders(text(problem, 400), 'file', config);
-    const res = await staticFile(ctx, '/player/player.html');
+    const res = await staticFile(ctx, '/player.html', config.playerDir);
     if (!res) return withSecurityHeaders(text('The player is missing. Run scripts/copy-player.sh (see README.md).', 503), 'file', config);
     return withSecurityHeaders(res, 'player', config);
   }
-  const res = await staticFile(ctx, path);
+  const res = await staticFile(ctx, path.slice('/player'.length), config.playerDir);
   // The sandboxed player has no origin: its scripts and the engine need CORS.
   if (res) return withPublicCors(withSecurityHeaders(res, 'file', config));
   return null;
@@ -418,6 +337,12 @@ async function editorRoute(ctx) {
   return withSecurityHeaders(text('Not found.', 404), 'file', config);
 }
 
+/** Whether a path is served here (the API, signing in, the player, the editor) rather than by Nuxt's pages. */
+export function isSitePath(path) {
+  return path.startsWith('/api/') || path.startsWith('/auth/') || path.startsWith('/player/') || path === '/editor' || path.startsWith('/editor/');
+}
+
+/** The response for a request, or null when it's a page (Nuxt renders those: app/). */
 async function route(ctx) {
   const { request, url, config } = ctx;
   const path = url.pathname;
@@ -430,30 +355,23 @@ async function route(ctx) {
     }
   }
   if (path.startsWith('/api/')) return withSecurityHeaders(await handleApi(ctx), 'file', config);
+  // The player's host serves only the player and game files.
+  if (ctx.onPlayerHost && !path.startsWith('/player/')) return withSecurityHeaders(text('Not found.', 404), 'file', config);
+  if (!isSitePath(path)) return null;
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return withSecurityHeaders(json({ error: 'Method not allowed.' }, 405, { Allow: 'GET, HEAD' }), 'file', config);
   }
   if (path.startsWith('/player/')) {
     const res = await playerRoute(ctx);
     if (res) return res;
+    return withSecurityHeaders(text('Not found.', 404), 'file', config);
   }
-  // The player's host serves only the player and game files.
-  if (ctx.onPlayerHost) return withSecurityHeaders(text('Not found.', 404), 'file', config);
-
   if (path === '/editor') {
     return withSecurityHeaders(new Response(null, { status: 308, headers: { Location: `/editor/${url.search}` } }), 'file', config);
   }
   if (path.startsWith('/editor/')) return editorRoute(ctx);
 
   try {
-    if (path === '/' || path === '/index.html') return withSecurityHeaders(await page(ctx, 'index.html'), 'site', config);
-    const play = /^\/play\/([^/]+)\/?$/.exec(path);
-    if (play) return withSecurityHeaders(await page(ctx, 'play.html', { meta: await playMeta(ctx, play[1]) }), 'site', config);
-    const source = /^\/play\/([^/]+)\/source\/?$/.exec(path);
-    if (source) return withSecurityHeaders(await page(ctx, 'source.html', { meta: await playMeta(ctx, source[1]) }), 'site', config);
-    if (/^\/u\/[^/]+\/?$/.test(path)) return withSecurityHeaders(await page(ctx, 'profile.html'), 'site', config);
-    const known = PAGES[path.replace(/\/$/, '')];
-    if (known) return withSecurityHeaders(await page(ctx, known[0]), known[1], config);
     if (path === '/auth/hackclub') return withSecurityHeaders(hackclub.start(ctx), 'auth', config);
     if (path === '/auth/hackclub/callback') return withSecurityHeaders(await hackclub.callback(ctx), 'auth', config);
     if (path === '/auth/hackatime') return withSecurityHeaders(hackatime.start(ctx), 'auth', config);
@@ -462,13 +380,7 @@ async function route(ctx) {
     if (e instanceof HttpError) return withSecurityHeaders(text(e.message, e.status), 'file', config);
     throw e;
   }
-
-  if (!path.endsWith('.html') && !path.startsWith('/partials/')) {
-    // Pages are only served at their own paths, above.
-    const res = await staticFile(ctx, path);
-    if (res) return withSecurityHeaders(res, 'site', config);
-  }
-  return withSecurityHeaders(await page(ctx, '404.html', { status: 404 }), 'site', config);
+  return withSecurityHeaders(text('Not found.', 404), 'file', config);
 }
 
 // ---------------------------------------------------------------------------
@@ -488,10 +400,10 @@ function fromProxy(peer, config) {
  * X-Forwarded-For (the one the proxy saw; earlier ones the client can make
  * up). A direct connection can't pretend to be someone else.
  */
-function clientIp(req, config) {
-  const peer = (req.socket.remoteAddress || '0.0.0.0').replace(/^::ffff:/, '');
+function clientIp(peerAddress, forwardedFor, config) {
+  const peer = (peerAddress || '0.0.0.0').replace(/^::ffff:/, '');
   if (!fromProxy(peer, config)) return { ip: peer, peer };
-  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const forwarded = String(forwardedFor || '').split(',').map((s) => s.trim()).filter(Boolean);
   return { ip: (forwarded.at(-1) || peer).replace(/^::ffff:/, ''), peer };
 }
 
@@ -532,7 +444,7 @@ export function createApp(config) {
       return;
     }
     const onPlayerHost = Boolean(playerHost && String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim() === playerHost);
-    const ctx = { config, url, origin: config.publicOrigin, onPlayerHost, ...clientIp(req, config), bodyTooBig: false };
+    const ctx = { config, url, origin: config.publicOrigin, onPlayerHost, ...clientIp(req.socket.remoteAddress, req.headers['x-forwarded-for'], config), bodyTooBig: false };
     const headers = new Headers();
     for (let i = 0; i < req.rawHeaders.length; i += 2) headers.append(req.rawHeaders[i], req.rawHeaders[i + 1]);
     const hasBody = req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS';
@@ -545,7 +457,8 @@ export function createApp(config) {
 
     let response;
     try {
-      response = await route(ctx);
+      // Pages are Nuxt's; on their own (tests, scripts) this answers only the rest.
+      response = (await route(ctx)) ?? withSecurityHeaders(text('Not found.', 404), 'file', config);
     } catch (e) {
       response = withSecurityHeaders(errorResponse(e), 'file', config);
     }
@@ -576,11 +489,53 @@ export function createApp(config) {
   };
 }
 
+/** Cuts a web request body off past max bytes, setting ctx.bodyTooBig. */
+function limitedWebBody(body, ctx, max) {
+  let seen = 0;
+  return body.pipeThrough(new TransformStream({
+    transform(chunk, controller) {
+      seen += chunk.byteLength;
+      if (seen > max) {
+        ctx.bodyTooBig = true;
+        controller.error(new Error('The request body is too big.'));
+        return;
+      }
+      controller.enqueue(chunk);
+    },
+  }));
+}
+
+/**
+ * Answers a web Request (Nuxt's server hands over the paths isSitePath()
+ * names): the Response, or null for a page. conn: {peer, forwardedFor,
+ * host}, the connection's address and those two headers.
+ */
+export async function handleWeb(config, request, { peer, forwardedFor, host } = {}) {
+  const incoming = new URL(request.url);
+  const url = new URL(incoming.pathname + incoming.search, config.publicOrigin);
+  const playerHost = config.playerOrigin ? new URL(config.playerOrigin).host : null;
+  const onPlayerHost = Boolean(playerHost && String(host || '').split(',')[0].trim() === playerHost);
+  const ctx = { config, url, origin: config.publicOrigin, onPlayerHost, ...clientIp(peer, forwardedFor, config), bodyTooBig: false };
+  const hasBody = request.method !== 'GET' && request.method !== 'HEAD' && request.method !== 'OPTIONS';
+  ctx.request = new Request(url, {
+    method: request.method,
+    headers: request.headers,
+    body: hasBody && request.body ? limitedWebBody(request.body, ctx, bodyLimit(config, request.method, url.pathname)) : undefined,
+    duplex: 'half',
+  });
+  try {
+    return await route(ctx);
+  } catch (e) {
+    return withSecurityHeaders(errorResponse(e), 'file', config);
+  }
+}
+
 /**
  * Opens the database (and migrates it), settles SECRET, picks the file
- * storage and starts the background workers: {server (not listening yet), close()}.
+ * storage and starts the background workers. Returns stop(), which stops
+ * the workers and closes the database.
  */
-export async function openSite(config) {
+export async function startServices(config) {
   await openDb(config.databaseUrl);
   await ensureSecret(config);
   await initStorage(config);
@@ -590,20 +545,38 @@ export async function openSite(config) {
   startSyncWorker(config);
   startStorageWorker(config);
   heartbeats.startHeartbeatWorker(config);
+  return async function stop() {
+    stopSyncWorker();
+    stopStorageWorker();
+    heartbeats.stopHeartbeatWorker();
+    await closeDb();
+  };
+}
+
+/** startServices() and a Node server for everything but the pages (tests, scripts): {server (not listening yet), close()}. */
+export async function openSite(config) {
+  const stop = await startServices(config);
   const server = createServer(createApp(config));
   return {
     server,
     async close() {
-      stopSyncWorker();
-      stopStorageWorker();
-      heartbeats.stopHeartbeatWorker();
       await new Promise((resolve) => {
         server.close(() => resolve());
         server.closeAllConnections();
       });
-      await closeDb();
+      await stop();
     },
   };
+}
+
+/** What's on and off, for the logs at start. */
+export function logSettings(config) {
+  console.log(`Data in ${describeDatabase(config.databaseUrl)}`);
+  if (config.playerOrigin) console.log(`The player runs on ${config.playerOrigin}.`);
+  console.log(config.hackclub ? `Hack Club sign-in: on (${config.hackclub.url})` : 'Hack Club sign-in: OFF (set HACKCLUB_CLIENT_ID and HACKCLUB_CLIENT_SECRET), so nobody can sign in.');
+  console.log(config.hackatime ? `Hackatime: on (${config.hackatime.url})${config.hackatimeSend ? '' : ', but sending heartbeats is off (HACKATIME_SEND)'}` : 'Hackatime: off (HACKATIME_CLIENT_ID is not set), so hours can\'t be counted for ships.');
+  console.log(config.airtable ? `YSWS sync: on (Airtable table "${config.airtable.table}", ${config.airtable.fields} fields)` : 'YSWS sync: off (AIRTABLE_TOKEN is not set), so approved ships wait in the queue.');
+  if (!config.adminToken) console.log('ADMIN_TOKEN is not set, so scripts/admin.mjs won\'t work (admins can still use /admin).');
 }
 
 export async function startServer(config = loadConfig()) {
@@ -621,12 +594,8 @@ export async function startServer(config = loadConfig()) {
   }
   const { server } = site;
   server.listen(config.port, config.host, () => {
-    console.log(`${config.programName} on ${config.publicOrigin} (listening on ${config.host}:${config.port}, data in ${describeDatabase(config.databaseUrl)})`);
-    if (config.playerOrigin) console.log(`The player runs on ${config.playerOrigin}.`);
-    console.log(config.hackclub ? `Hack Club sign-in: on (${config.hackclub.url})` : 'Hack Club sign-in: OFF (set HACKCLUB_CLIENT_ID and HACKCLUB_CLIENT_SECRET), so nobody can sign in.');
-    console.log(config.hackatime ? `Hackatime: on (${config.hackatime.url})` : 'Hackatime: off (HACKATIME_CLIENT_ID is not set), so hours can\'t be counted for ships.');
-    console.log(config.airtable ? `YSWS sync: on (Airtable table "${config.airtable.table}", ${config.airtable.fields} fields)` : 'YSWS sync: off (AIRTABLE_TOKEN is not set), so approved ships wait in the queue.');
-    if (!config.adminToken) console.log('ADMIN_TOKEN is not set, so scripts/admin.mjs won\'t work (admins can still use /admin).');
+    console.log(`${config.programName}'s API on ${config.publicOrigin} (listening on ${config.host}:${config.port}; the pages are Nuxt's)`);
+    logSettings(config);
   });
   const stop = () => {
     site.close().catch((e) => console.error(e.message)).finally(() => process.exit(0));
