@@ -139,11 +139,13 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.95em; }
 .brand { display: inline-grid; justify-items: center; gap: 4px; color: #fff; }
 .brand:hover { text-decoration: none; color: #fff; }
 /* The logo is pixel art that tools/logo.py writes into the header: Hack
-   Club's red ribbon (2x) over the tile (2x) and the word (3x). The tile is as
-   tall as the word; its empty top row and left column are pulled out of the
-   way so their edges line up. The tile brightens on hover. */
+   Club's red ribbon over the tile and the word, all at 2x so their pixels
+   are the same size. The word is as tall as the tile down to its baseline;
+   the tile's empty top row and left column are pulled out of the way so
+   their edges line up. The gap is a whole number of pixels (8px is 4), so
+   the tile and the word sit on one pixel grid. The tile brightens on hover. */
 .brand-ribbon, .brand-mark, .brand-name { display: block; }
-.brand-row { display: flex; align-items: flex-start; gap: 9px; }
+.brand-row { display: flex; align-items: flex-start; gap: 8px; }
 .brand-mark { margin: -2px 0 0 -2px; transition: filter var(--t-fast); }
 .brand:hover .brand-mark { filter: brightness(1.15); }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

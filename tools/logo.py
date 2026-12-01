@@ -37,22 +37,34 @@ LOGO_PNG = ROOT / 'web' / 'shared' / 'logo.png'
 WORD = 'Cupid'
 WORD_FILL, WORD_OUTLINE, WORD_SHADOW = '#ffffff', '#b5124f', '#160a2e'
 
-# Pixel letters, 9 rows each: 7 rows up to the baseline and 2 below it.
+# Pixel letters, 15 rows each: 12 rows up to the baseline and 3 below it.
+# With its outline the word is 14 pixels tall to the baseline, like the tile,
+# so the two are drawn at the same scale and line up top and bottom.
 LETTERS = {
-    'C': ['.####.', '##..##', '##....', '##....', '##....', '##..##', '.####.', '......', '......'],
-    'u': ['.....', '.....', '##.##', '##.##', '##.##', '##.##', '.####', '.....', '.....'],
-    'p': ['.....', '.....', '####.', '##.##', '##.##', '##.##', '####.', '##...', '##...'],
-    'i': ['##', '..', '##', '##', '##', '##', '##', '..', '..'],
-    'd': ['...##', '...##', '.####', '##.##', '##.##', '##.##', '.####', '.....', '.....'],
+    'C': ['..######..', '.########.', '####..####', '###....###', '###.......', '###.......',
+          '###.......', '###.......', '###....###', '####..####', '.########.', '..######..',
+          '..........', '..........', '..........'],
+    'u': ['.........', '.........', '.........', '.........', '###...###', '###...###',
+          '###...###', '###...###', '###...###', '###...###', '.########', '..#######',
+          '.........', '.........', '.........'],
+    'p': ['.........', '.........', '.........', '.........', '#######..', '########.',
+          '###...###', '###...###', '###...###', '###...###', '########.', '#######..',
+          '###......', '###......', '###......'],
+    'i': ['###', '###', '###', '...', '###', '###', '###', '###', '###', '###', '###', '###',
+          '...', '...', '...'],
+    'd': ['......###', '......###', '......###', '......###', '..#######', '.########',
+          '###...###', '###...###', '###...###', '###...###', '.########', '..#######',
+          '.........', '.........', '.........'],
 }
+LETTER_GAP = 2  # columns between letters
 
 # "HACK CLUB" in small pixel capitals, 5 rows tall, on a ribbon in Hack
 # Club's red that goes over the tile and the word: Hack Club's brand asks for
 # its name on the programs' logos. RIBBON_WIDTH fits the site's header, where
-# the ribbon is drawn at 2x over the tile (2x) and the word (3x), so that its
-# notched ends stick out a little on both sides.
+# the ribbon, the tile and the word are all drawn at 2x, so that its notched
+# ends stick out a little on both sides.
 HC_TEXT = 'HACK CLUB'
-RIBBON_WIDTH = 66
+RIBBON_WIDTH = 72
 RIBBON_FILL, RIBBON_EDGE, RIBBON_TEXT = '#ec3750', '#8f1d2c', '#ffffff'
 CAPS = {
     'H': ['#.#', '#.#', '###', '#.#', '#.#'],
@@ -192,14 +204,15 @@ def mark_layers(rows):
 
 
 def word_layers():
+    rows = len(LETTERS[WORD[0]])
     columns = []
     for i, letter in enumerate(WORD):
         glyph = LETTERS[letter]
         if i:
-            columns.append([False] * 9)
-        columns += [[glyph[y][x] == '#' for y in range(9)] for x in range(len(glyph[0]))]
+            columns += [[False] * rows] * LETTER_GAP
+        columns += [[glyph[y][x] == '#' for y in range(rows)] for x in range(len(glyph[0]))]
     # One pixel of outline all round, and one row of shadow under it.
-    width, height = len(columns) + 2, 9 + 3
+    width, height = len(columns) + 2, rows + 3
     fill = {(x + 1, y + 1) for x, column in enumerate(columns) for y, on in enumerate(column) if on}
     outline = {(x + dx, y + dy) for x, y in fill for dx in (-1, 0, 1) for dy in (-1, 0, 1)} - fill
     # Gaps that the outline closes off (inside the C) are outline too, so the

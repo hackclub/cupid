@@ -331,7 +331,7 @@ kbd {
 
 .brand {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   align-self: stretch;
   gap: 8px;
   padding: 0 14px 0 12px;
@@ -348,6 +348,13 @@ kbd {
 .brand:hover .brand-mark { filter: brightness(1.15); }
 /* The logo: pixel art that tools/logo.py writes into index.html. */
 .brand-mark, .brand-name { display: block; flex: none; }
+/* The pixel-art logo (tools/logo.py): the tile and the word are both 2x, and
+   the word's top and baseline line up with the tile's edges (the tile has an
+   empty top row). They're placed from the top, not centred: the bar is 47px
+   inside its border, and centring would put them on a half pixel, which
+   blurs pixel art on 1x screens. */
+.brand-mark { margin-top: calc(var(--topbar-h) / 2 - 17px); }
+.brand-name { margin-top: calc(var(--topbar-h) / 2 - 15px); }
 @keyframes heartbeat {
   0%, 100% { filter: none; }
   25% { filter: brightness(1.5); }
