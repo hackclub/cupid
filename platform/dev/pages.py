@@ -43,7 +43,6 @@ def page(name, title, main, script=None, desc=DESC, popup=False, robots=False):
     )
     (OUT / name).write_text(html)
 
-HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.6 1.1 4.4 2.6.8-1.5 2.3-2.6 4.4-2.6 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21z"/></svg>'
 
 page('index.html', 'Cupid · Make a game, get real things for it', '''
 <div class="wrap page">
