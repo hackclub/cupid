@@ -59,7 +59,7 @@ node tools/platform-tests/test.mjs
 ## The editor's asset tools
 
 These are simple tools for art, sound and scenes, in `web/editor/assets/`. The sprite, sound and music tools save
-files that LÖVE can load as they are. Scenes need the helper library, `cupid.lua`, which every project gets.
+files that LÖVE can load as they are. Scenes need the helper library, `cupid.lua`, which the editor adds to every game.
 
 | Tool | Opens | Saves | In the game |
 | --- | --- | --- | --- |
@@ -69,9 +69,12 @@ files that LÖVE can load as they are. Scenes need the helper library, `cupid.lu
 | Music editor | `.song` | The `.song` file and a `.wav` file next to it. The music editor is a step sequencer. A song has up to 4 channels, with patterns and an arrangement. Each channel plays a synth, a drum kit or `.sfx` sounds. The `.wav` file loops without a gap | `love.audio.newSource("music/theme.wav", "stream")` |
 
 - To make a new sprite, scene, sound effect or song, press one of the four colored buttons at the top of the file panel.
-- `cupid.lua` (in `web/editor/lua/`) has scenes, collision, input actions, tweens and saving. The editor adds it to
-  every project and every exported `.love`, but it never replaces a project's own copy. The **Scene starter** template
-  shows the whole flow.
+- `cupid.lua` (in `web/editor/lua/`) has scenes, collision, input actions, tweens and saving. It isn't one of a
+  project's files: the editor adds the latest version when it runs, exports or publishes a game, so `require("cupid")`
+  works in the browser and in desktop LÖVE. A project can have its own `cupid.lua` instead. When a project opens, the
+  editor removes its `cupid.lua` if it's an unchanged copy of a version that the editor shipped (from an older
+  project, a remix or an imported `.love`). When you change `cupid.lua`, add its new hash to `SHIPPED_HASHES` in
+  `web/editor/cupid-lib.js`. The **Scene starter** template shows the whole flow.
 - Games save with `cupid.save(name, value)` and get it back with `cupid.load(name, default)`. The limits are small on
   purpose: 4 KB per game in total (as JSON), values that are `true`/`false`, numbers, text or tables of those, and names
   of 1 to 32 letters, digits, `-` and `_`. A save that breaks a rule stops the game with an error. Saves stay in the

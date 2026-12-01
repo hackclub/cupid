@@ -356,6 +356,12 @@ async function tests() {
     assert.equal((await call('GET', '/editor/nope.js')).status, 404);
     assert.equal((await call('GET', '/editor/..%2f..%2fplatform%2fpackage.json')).status, 404);
   });
+  await test('the editor knows the current cupid.lua as a version it shipped (cupid-lib.js)', async () => {
+    const { SHIPPED_HASHES } = await import('../../web/editor/cupid-lib.js');
+    const text = readFileSync(new URL('../../web/editor/lua/cupid.lua', import.meta.url), 'utf8').replace(/\r/g, '');
+    const hash = createHash('sha256').update(text).digest('hex');
+    assert.ok(SHIPPED_HASHES.has(hash), `Add '${hash}' to SHIPPED_HASHES in web/editor/cupid-lib.js`);
+  });
   await test("the editor's config.js: this site, and games in the site's sandboxed player", async () => {
     const r = await call('GET', '/editor/config.js');
     assert.equal(r.status, 200);

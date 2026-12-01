@@ -1,13 +1,13 @@
 // Project templates: the built-in blank project plus the examples listed in
-// examples/index.json (plain folders of files next to the editor). Every
-// template gets cupid.lua, Cupid's helper library (cupid-lib.js).
+// examples/index.json (plain folders of files next to the editor). Their
+// games can require("cupid"): running and exporting add the helper library
+// (cupid-lib.js), so it isn't one of the project's files.
 //
 // An example in index.json can list "open": the files that open in tabs
 // when you make a project from it (the first one is shown). Without it,
 // main.lua opens.
 
 import { classifyBytes } from './file-types.js';
-import { withCupid } from './cupid-lib.js';
 
 export const BLANK = {
   id: 'blank',
@@ -65,7 +65,7 @@ export function loadExampleIndex() {
 
 /** Fetch an example's files: {path: string | Uint8Array}. */
 export async function loadTemplateFiles(template) {
-  if (template.id === 'blank') return withCupid({ ...BLANK.files });
+  if (template.id === 'blank') return { ...BLANK.files };
   const files = {};
   await Promise.all(template.files.map(async (path) => {
     const url = `examples/${encodeURIComponent(template.id)}/${path.split('/').map(encodeURIComponent).join('/')}`;
@@ -73,5 +73,5 @@ export async function loadTemplateFiles(template) {
     if (!res.ok) throw new Error(`Could not load ${url} (${res.status})`);
     files[path] = classifyBytes(path, new Uint8Array(await res.arrayBuffer()));
   }));
-  return withCupid(files);
+  return files;
 }

@@ -1,14 +1,27 @@
 // cupid.lua, Cupid's helper library for LÖVE (lua/cupid.lua next to the
-// editor): scenes from the scene editor, collisions, input actions and
-// tweens.
+// editor): scenes from the scene editor, collisions, input actions, tweens
+// and saving.
 //
-// It's "preloaded": every new project and every template gets a copy, and
-// running, exporting and publishing add it to a game that doesn't have one,
-// so that require("cupid") always works. A project's own cupid.lua (or a
-// cupid/ folder with an init.lua) is never replaced.
+// It isn't one of a project's files. Running, exporting and publishing add
+// the latest version to the game, so that require("cupid") always works,
+// in the browser and in desktop LÖVE. A project can have its own cupid.lua
+// (or a cupid/ folder with an init.lua) instead, and then the game gets
+// that. An unchanged copy of a version the editor shipped (from an older
+// project, a remix or an imported .love) is removed when the project opens
+// (isShippedCupid), so the game gets the latest version instead.
 
 const LIB_URL = new URL('./lua/cupid.lua', import.meta.url);
 export const CUPID_PATH = 'cupid.lua';
+
+// Every version of lua/cupid.lua that the editor has shipped: SHA-256 of
+// its text with \n line ends. When you change lua/cupid.lua, add the new
+// hash here (the site's tests check that the current one is listed):
+//   tr -d '\r' < web/editor/lua/cupid.lua | shasum -a 256
+export const SHIPPED_HASHES = new Set([
+  '522f20f8cd365c3ead6b8e4cc3f5f5cad7410b99a1c5c3d860e1e519511b9baf', // 2026-11-29, the first
+  '018c12cbc72fc75a55de5d8c10491e8dd7cd8a024e518cfd930b95f8d95f97a3', // 2026-11-30, cupid.save
+  '6aa9055d84b5eb3092ccbb2154fbb6c381d4c693921f5d1d69ec8fd9502359ec', // 2026-12-01, no longer in projects
+]);
 
 let textPromise = null;
 
@@ -22,6 +35,9 @@ export function cupidLibText() {
     .catch((e) => { textPromise = null; throw e; });
   return textPromise;
 }
+
+/** Where the library's source can be read. */
+export const CUPID_SOURCE_URL = LIB_URL.href;
 
 /** Whether require("cupid") would fail for these files: {path: data}. */
 export function needsCupid(files) {
@@ -40,5 +56,17 @@ export async function withCupid(files) {
   } catch (e) {
     console.warn("cupid.lua couldn't be added to the game:", e);
     return files;
+  }
+}
+
+/** Whether a cupid.lua (string or bytes) is an unchanged copy of a shipped version. */
+export async function isShippedCupid(data) {
+  try {
+    const text = typeof data === 'string' ? data : new TextDecoder().decode(data);
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text.replace(/\r/g, '')));
+    const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    return SHIPPED_HASHES.has(hex);
+  } catch {
+    return false; // no crypto.subtle (a page that isn't https): keep it
   }
 }

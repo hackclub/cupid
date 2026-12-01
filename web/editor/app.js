@@ -16,7 +16,7 @@ import { FileTree, readDataTransfer } from './file-tree.js';
 import { initLayout } from './layout.js';
 import { BLANK, loadExampleIndex, loadTemplateFiles } from './templates.js';
 import { buildLove, buildWebExport, unzipToProjectFiles, slugify } from './exporter.js';
-import { withCupid } from './cupid-lib.js';
+import { withCupid, isShippedCupid, CUPID_PATH, CUPID_SOURCE_URL } from './cupid-lib.js';
 import { forgetSave } from './game-saves.js';
 import { createShareLink, readShareHash } from './share.js';
 import { checkProject } from './compat.js';
@@ -196,6 +196,7 @@ async function openProject(id) {
   $('#game-title').textContent = project.name;
   document.title = `${project.name} · Cupid`;
   tree.setProject(id);
+  await dropShippedCupid();
   await refreshEntries();
   renderPublishButton();
 
@@ -207,6 +208,17 @@ async function openProject(id) {
   else showEmptyEditor();
   renderTabs();
   consolePanel.separator(`Opened ${project.name}`);
+}
+
+/**
+ * Removes the project's cupid.lua when it's an unchanged copy of a version
+ * the editor shipped (from an older project, a remix or an imported .love):
+ * the game then gets the latest version when it runs (cupid-lib.js). A
+ * cupid.lua that someone changed stays.
+ */
+async function dropShippedCupid() {
+  const data = await store.readFile(state.project.id, CUPID_PATH);
+  if (data !== undefined && await isShippedCupid(data)) await store.deleteEntry(state.project.id, CUPID_PATH);
 }
 
 async function refreshEntries() {
@@ -873,6 +885,7 @@ async function importFiles(items, dir = '') {
     if (!ok) return;
   }
   await store.writeFiles(state.project.id, files);
+  await dropShippedCupid();
   await refreshEntries();
   // Refresh open buffers that were replaced.
   for (const p of existing) {
@@ -1231,6 +1244,7 @@ function showHelpMenu() {
     '-',
     { label: 'How the Cupid YSWS works', icon: 'heart', action: () => openSite('/#how') },
     { label: 'LÖVE documentation', icon: 'book', action: () => window.open('https://love2d.org/wiki/Main_Page', '_blank', 'noopener') },
+    { label: 'cupid.lua, the helper library', icon: 'code', action: () => window.open(CUPID_SOURCE_URL, '_blank', 'noopener') },
     { label: 'Lua compatibility notes', icon: 'info', action: () => window.open('https://github.com/Mostlime12195/cupid#lua-compatibility', '_blank', 'noopener') },
     { label: 'Cupid on GitHub', icon: 'globe', action: () => window.open('https://github.com/Mostlime12195/cupid', '_blank', 'noopener') },
   ]);

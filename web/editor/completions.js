@@ -158,7 +158,7 @@ export function createLoveCompletions(api, cm, getProjectFiles = () => []) {
     const options = getProjectFiles().filter((p) => p.endsWith('.lua') && p !== 'main.lua' && p !== 'conf.lua').map((p) => ({
       label: p.slice(0, -4).replace(/\/init$/, '').replace(/\//g, '.'), type: 'variable', detail: p,
     }));
-    // Running and exporting add cupid.lua when the project has none.
+    // Running and exporting add cupid.lua (cupid-lib.js) when the project has none.
     if (!options.some((o) => o.label === 'cupid')) options.push({ label: 'cupid', type: 'variable', detail: "Cupid's helper library" });
     return options;
   }

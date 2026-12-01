@@ -2,9 +2,10 @@
 --
 --   local cupid = require("cupid")
 --
--- Every Cupid project has this file. If you delete it, the editor puts it
--- back when you run or export the game. If you change it, the editor keeps
--- your version.
+-- The editor adds this file to your game when you run, export or publish
+-- it, so it isn't one of your project's files. To change it, put your own
+-- cupid.lua in the project (start from a copy of this one). The editor then
+-- uses yours.
 --
 -- What's in it:
 --   scenes      cupid.scene.go("level2") loads scenes/level2.scene, which
