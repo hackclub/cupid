@@ -173,6 +173,7 @@
 /* ----------------------------------------------------------------- Top bar: the site's banner */
 
 :root:root:not([data-contrast="high"]) .topbar {
+  padding-left: 6px;
   color: #fff;
   background:
     radial-gradient(circle at 6% -70%, rgba(255, 90, 160, 0.5), transparent 50%),
@@ -381,7 +382,7 @@
   border: 2px solid; border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo); border-radius: 0; background: var(--surface-3);
 }
 :root:root:not([data-contrast="high"]) .switch::after {
-  top: 1px; left: 1px; border-radius: 0; border: 1px solid; border-color: var(--bevel-hi) var(--bevel-lo) var(--bevel-lo) var(--bevel-hi);
+  box-sizing: border-box; top: 1px; left: 1px; border-radius: 0; border: 1px solid; border-color: var(--bevel-hi) var(--bevel-lo) var(--bevel-lo) var(--bevel-hi);
   background: linear-gradient(#ffffff, #dedde3);
 }
 :root:root:not([data-contrast="high"]) .switch[aria-checked="true"] { background: linear-gradient(#6fd24a, #2f9216); }
@@ -446,3 +447,48 @@
 }
 :root:root:not([data-contrast="high"]) ::-webkit-scrollbar-thumb:hover { background: linear-gradient(90deg, #c3a8ff, #9466ea 50%, #6338bb); }
 :root:root:not([data-contrast="high"]) ::-webkit-scrollbar-corner { background: var(--bg-2); }
+
+/* ---------------------------------------------------------------- One kind of button
+ * Every button on the top bar is the same glossy button: 30 px tall, 4 px
+ * corners, Verdana bold, 16 px icons. Color tells them apart: green runs,
+ * pink publishes, and the rest are dark glossy. A button that is on (the
+ * file panel, a running game, a pressed toggle) is sunken. The small
+ * buttons on the panels' title strips are the same thing, 24 px. */
+
+:root:root:not([data-contrast="high"]) .topbar :is(.btn, .icon-btn, .project-btn, .account-btn, .coins),
+:root:root:not([data-contrast="high"]) .panel-header .icon-btn {
+  --g1: #7f6cab; --g2: #5b4888; --g3: #483671; --g4: #3a2b5d; --gline: #170c30; --gfg: #ffffff; --gshine: rgba(255, 255, 255, 0.32);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 30px; min-height: 30px; border: 1px solid var(--gline); border-radius: 4px;
+  background: linear-gradient(var(--g1), var(--g2) 48%, var(--g3) 52%, var(--g4));
+  color: var(--gfg); font: bold 12px/1 var(--font-ui); letter-spacing: 0; text-transform: none; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 0 var(--gshine), 0 1px 1px rgba(0, 0, 0, 0.25);
+}
+:root:root:not([data-contrast="high"]) .topbar :is(.btn, .project-btn, .account-btn, .coins) { padding: 0 12px; }
+:root:root:not([data-contrast="high"]) .topbar .project-btn { padding-right: 8px; }
+:root:root:not([data-contrast="high"]) .topbar .icon-btn { width: 30px; padding: 0; }
+:root:root:not([data-contrast="high"]) .panel-header .icon-btn { width: 24px; height: 24px; min-height: 24px; padding: 0; }
+:root:root:not([data-contrast="high"]) .topbar :is(.btn, .icon-btn) .icon svg { width: 16px; height: 16px; }
+:root:root:not([data-contrast="high"]) .topbar .project-btn .chev { color: #e6ddfa; }
+:root:root:not([data-contrast="high"]) .topbar .coins { color: #ffe27a; }
+
+:root:root:not([data-contrast="high"]) .topbar :is(.btn, .icon-btn, .project-btn, .account-btn, .coins):hover:not(:disabled),
+:root:root:not([data-contrast="high"]) .panel-header .icon-btn:hover:not(:disabled) {
+  border-color: var(--gline); color: var(--gfg); filter: brightness(1.14);
+  background: linear-gradient(var(--g1), var(--g2) 48%, var(--g3) 52%, var(--g4));
+}
+:root:root:not([data-contrast="high"]) .topbar :is(.btn, .icon-btn, .project-btn, .account-btn, .coins):active:not(:disabled),
+:root:root:not([data-contrast="high"]) .topbar :is(.btn, .icon-btn)[aria-pressed="true"],
+:root:root:not([data-contrast="high"]) .topbar #btn-run.running,
+:root:root:not([data-contrast="high"]) .panel-header .icon-btn:active:not(:disabled),
+:root:root:not([data-contrast="high"]) .panel-header .icon-btn[aria-pressed="true"] {
+  border-color: var(--gline); color: var(--gfg); filter: brightness(0.86);
+  background: linear-gradient(var(--g4), var(--g3) 48%, var(--g2) 52%, var(--g1));
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45);
+}
+:root:root:not([data-contrast="high"]) .topbar :is(.btn, .icon-btn):disabled,
+:root:root:not([data-contrast="high"]) .panel-header .icon-btn:disabled { opacity: 0.45; filter: grayscale(0.4); }
+
+/* The two colored ones. */
+:root:root:not([data-contrast="high"]) .topbar #btn-run { --g1: #a5ea83; --g2: #5fcb3e; --g3: #43b024; --g4: #2f9216; --gline: #1d5a0f; --gshine: rgba(255, 255, 255, 0.55); font-size: 13px; padding: 0 14px 0 11px; }
+:root:root:not([data-contrast="high"]) .topbar #btn-publish { --g1: #ff92bf; --g2: #f24c8c; --g3: #de2770; --g4: #c0175b; --gline: #6e0a33; --gshine: rgba(255, 255, 255, 0.5); }

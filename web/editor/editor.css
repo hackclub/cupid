@@ -371,7 +371,8 @@ kbd {
 .project-btn:hover { background: var(--surface-3); }
 .project-btn:hover .chev { color: var(--fg); }
 .project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-btn .chev { color: var(--fg-subtle); transition: color var(--t-fast); }
+.project-btn .chev { display: inline-flex; align-items: center; color: var(--fg-subtle); transition: color var(--t-fast); }
+.project-btn .chev svg { display: block; }
 
 /* Run: a green block. Running: it turns into a dark block with a live dot. */
 .run-controls .run-btn {
