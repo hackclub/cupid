@@ -1583,7 +1583,6 @@ function renderAccount() {
       p ? { label: 'This game\'s page (ship it here)', icon: 'rocket', action: () => window.open(p.url, '_blank', 'noopener') } : null,
       { label: 'Your games and ships', icon: 'user', shortcut: pending ? `${pending} in review` : undefined, action: () => openSite('/account') },
       { label: `Shop · ${coins} coin${coins === 1 ? '' : 's'}`, icon: 'coin', action: () => openSite('/shop') },
-      { label: 'Settings for the Cupid site', icon: 'settings', action: () => showSettings('publish') },
       '-',
       { label: 'Sign out', icon: 'logOut', action: () => signOut() },
     ].filter(Boolean));
@@ -1659,7 +1658,7 @@ async function updateHackatimeStatus() {
   const r = await checkKey();
   if (r.ok) setHackatimeStatus(r.text);
   else {
-    setHackatimeStatus('Check your Hackatime key', false);
+    setHackatimeStatus('Reconnect Hackatime', false);
     el.title = r.error;
   }
 }

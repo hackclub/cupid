@@ -5,6 +5,10 @@ const KEY = 'cupid.settings';
 const CONFIG = globalThis.CUPID_CONFIG || {};
 const OLD_KEYS = ['smitten.settings']; // the project's earlier name
 
+// Settings that come from config.js only, never from what was saved: the
+// site this copy of the editor belongs to isn't a preference.
+const FIXED = new Set(['platformUrl']);
+
 export const DEFAULTS = {
   // Appearance
   theme: 'system',          // 'system' | 'light' | 'dark'
@@ -56,7 +60,7 @@ function load() {
   if (saved.autorun === undefined && typeof legacy('lws.autorun') === 'boolean') migrated.autorun = legacy('lws.autorun');
   if (saved.clearConsoleOnRun === undefined && typeof legacy('lws.clearOnRun') === 'boolean') migrated.clearConsoleOnRun = legacy('lws.clearOnRun');
   const v = { ...DEFAULTS, ...migrated };
-  for (const k of Object.keys(DEFAULTS)) if (k in saved && typeof saved[k] === typeof DEFAULTS[k]) v[k] = saved[k];
+  for (const k of Object.keys(DEFAULTS)) if (k in saved && !FIXED.has(k) && typeof saved[k] === typeof DEFAULTS[k]) v[k] = saved[k];
   return v;
 }
 

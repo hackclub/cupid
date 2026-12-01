@@ -202,7 +202,7 @@ export function signIn({ platformUrl } = {}) {
   try {
     siteOrigin = new URL(base).origin;
   } catch {
-    return Promise.reject(new Error(`"${base}" isn't a valid web address. Check the address in Settings › Cupid site.`));
+    return Promise.reject(new Error(`"${base}" isn't a valid web address. Check platformUrl in the editor's config.js.`));
   }
   const state = randomString(18);
   const verifier = randomString(32);

@@ -1,8 +1,8 @@
 // Hackatime (https://hackatime.hackclub.com), Hack Club's time tracker, and
-// how the Cupid YSWS counts hours. With an API key in Settings › Hackatime
-// (one click with "Connect Hackatime" through the YSWS site, or pasted), the
-// editor sends WakaTime-style heartbeats while you work, and the status bar
-// shows today's total. Publishing sends the project's name too, so the
+// how the Cupid YSWS counts hours. Once Hackatime is connected (Settings ›
+// Hackatime: one click, through the person's account on the YSWS site, which
+// hands the editor their API key), the editor sends WakaTime-style
+// heartbeats while you work, and the status bar shows today's total. Publishing sends the project's name too, so the
 // site can show (and reviewers can check) the time tracked for the game.
 //
 // Only real work counts, as Hack Club asks: a heartbeat goes out when you
@@ -57,10 +57,10 @@ export function classify(path) {
 
 /** Asks Hackatime for today's total with a key: {ok, text} or {ok: false, error}. */
 export async function checkKey(key = hackatimeKey()) {
-  if (!key) return { ok: false, error: "You haven't added an API key yet." };
+  if (!key) return { ok: false, error: "Hackatime isn't connected yet." };
   try {
     const res = await fetch(`${hackatimeUrl()}/users/current/statusbar/today`, { headers: { Authorization: `Bearer ${key}` } });
-    if (res.status === 401 || res.status === 403) return { ok: false, error: "That key doesn't work with Hackatime. Copy it again from your Hackatime settings." };
+    if (res.status === 401 || res.status === 403) return { ok: false, error: "Hackatime didn't accept this browser's key. Press Reconnect in Settings › Hackatime." };
     if (!res.ok) return { ok: false, error: `Hackatime sent back an error (${res.status}). Try again in a moment.` };
     const data = await res.json();
     return { ok: true, text: data?.data?.grand_total?.text || '0 mins', seconds: data?.data?.grand_total?.total_seconds || 0 };

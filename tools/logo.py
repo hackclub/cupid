@@ -32,29 +32,27 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parent.parent
 LOGO_PNG = ROOT / 'web' / 'shared' / 'logo.png'
 
-# The word: white letters, a dark pink outline around them, and a dark
-# shadow one pixel below, like the tile's.
+# The word: white letters that turn pale pink halfway down (a gloss, like the
+# tile's light top), a dark pink outline around them, and a dark shadow one
+# pixel below, like the tile's.
 WORD = 'Cupid'
-WORD_FILL, WORD_OUTLINE, WORD_SHADOW = '#ffffff', '#b5124f', '#160a2e'
+WORD_FILL, WORD_FILL_LOW, WORD_OUTLINE, WORD_SHADOW = '#ffffff', '#ffcde1', '#b5124f', '#160a2e'
 
-# Pixel letters, 15 rows each: 12 rows up to the baseline and 3 below it.
-# With its outline the word is 14 pixels tall to the baseline, like the tile,
-# so the two are drawn at the same scale and line up top and bottom.
+# Pixel letters, 13 rows each: 10 rows up to the baseline and 3 below it.
+# With its outline the word is 12 pixels tall to the baseline, two less than
+# the tile, so it sits centred on the tile with a pixel to spare above and
+# below. Both are drawn at the same scale.
+BASELINE = 10
 LETTERS = {
-    'C': ['..######..', '.########.', '####..####', '###....###', '###.......', '###.......',
-          '###.......', '###.......', '###....###', '####..####', '.########.', '..######..',
-          '..........', '..........', '..........'],
-    'u': ['.........', '.........', '.........', '.........', '###...###', '###...###',
-          '###...###', '###...###', '###...###', '###...###', '.########', '..#######',
-          '.........', '.........', '.........'],
-    'p': ['.........', '.........', '.........', '.........', '#######..', '########.',
-          '###...###', '###...###', '###...###', '###...###', '########.', '#######..',
-          '###......', '###......', '###......'],
-    'i': ['###', '###', '###', '...', '###', '###', '###', '###', '###', '###', '###', '###',
-          '...', '...', '...'],
-    'd': ['......###', '......###', '......###', '......###', '..#######', '.########',
-          '###...###', '###...###', '###...###', '###...###', '.########', '..#######',
-          '.........', '.........', '.........'],
+    'C': ['..#####..', '.#######.', '###...###', '###......', '###......', '###......', '###......',
+          '###...###', '.#######.', '..#####..', '.........', '.........', '.........'],
+    'u': ['.........', '.........', '.........', '###...###', '###...###', '###...###', '###...###',
+          '###...###', '.########', '..#######', '.........', '.........', '.........'],
+    'p': ['.........', '.........', '.........', '#######..', '########.', '###...###', '###...###',
+          '###...###', '########.', '#######..', '###......', '###......', '###......'],
+    'i': ['###', '###', '...', '###', '###', '###', '###', '###', '###', '###', '...', '...', '...'],
+    'd': ['......###', '......###', '......###', '..#######', '.########', '###...###', '###...###',
+          '###...###', '.########', '..#######', '.........', '.........', '.........'],
 }
 LETTER_GAP = 2  # columns between letters
 
@@ -226,7 +224,9 @@ def word_layers():
     outline |= {(x, y) for x in range(width) for y in range(height)} - outside - fill
     shape = fill | outline
     shadow = {(x, y + 1) for x, y in shape} - shape
-    return width, height, [(WORD_SHADOW, shadow), (WORD_OUTLINE, outline), (WORD_FILL, fill)]
+    # Rows are 1 lower than the letters' because of the outline.
+    low = {(x, y) for x, y in fill if y - 1 >= BASELINE // 2}
+    return width, height, [(WORD_SHADOW, shadow), (WORD_OUTLINE, outline), (WORD_FILL, fill - low), (WORD_FILL_LOW, low)]
 
 
 def ribbon_layers(width=RIBBON_WIDTH):

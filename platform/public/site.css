@@ -140,13 +140,15 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.95em; }
 .brand:hover { text-decoration: none; color: #fff; }
 /* The logo is pixel art that tools/logo.py writes into the header: Hack
    Club's red ribbon over the tile and the word, all at 2x so their pixels
-   are the same size. The word is as tall as the tile down to its baseline;
-   the tile's empty top row and left column are pulled out of the way so
-   their edges line up. The gap is a whole number of pixels (8px is 4), so
-   the tile and the word sit on one pixel grid. The tile brightens on hover. */
+   are the same size. The tile's empty top row and left column are pulled
+   out of the way; the word, two pixels shorter than the tile down to its
+   baseline, sits one pixel (2px) lower, centred on it. The gap is a whole
+   number of pixels (8px is 4), so the tile and the word sit on one pixel
+   grid. The tile brightens on hover. */
 .brand-ribbon, .brand-mark, .brand-name { display: block; }
 .brand-row { display: flex; align-items: flex-start; gap: 8px; }
 .brand-mark { margin: -2px 0 0 -2px; transition: filter var(--t-fast); }
+.brand-name { margin-top: 2px; }
 .brand:hover .brand-mark { filter: brightness(1.15); }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .account-slot { display: inline-block; width: 120px; height: 26px; border-radius: 4px; background: rgba(255, 255, 255, 0.14); animation: shimmer 1.2s ease-in-out infinite alternate; }

@@ -43,8 +43,9 @@ cd platform && sh scripts/copy-player.sh && node dev/run.mjs --seed
 
 This starts the site on http://localhost:8787. The site uses pretend versions of Hack Club Auth, Hackatime and
 Airtable (`platform/dev/standins.mjs`). This means that you can sign in, connect Hackatime, ship, review and buy
-things without registering for anything. Sign in as "Ada" to review games and to use the admin pages. By default,
-the editor publishes to this site. You can change that in Settings › Cupid site.
+things without registering for anything. Sign in as "Ada" to review games and to use the admin pages. The editor
+publishes to the site named in its `config.js` (`CUPID_CONFIG.platformUrl`), which the site writes for the copy at
+`/editor/`; a copy without one publishes to this local site.
 
 To run the tests:
 

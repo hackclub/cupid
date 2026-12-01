@@ -4,7 +4,7 @@
 import { h, icon, openDialog, confirmDialog } from './ui.js';
 import { settings } from './settings.js';
 import { checkKey } from './hackatime.js';
-import { account, accountRequest, refreshAccount, signIn, signOut, onChange as onAccountChange } from './account.js';
+import { account, accountRequest, refreshAccount, signIn, onChange as onAccountChange } from './account.js';
 
 function switchControl(key) {
   const btn = h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(settings.get(key)) });
@@ -33,55 +33,39 @@ function segmentedControl(key, options) {
   return { el: wrap, sync: () => { for (const [value, b] of buttons) b.setAttribute('aria-pressed', String(settings.get(key) === value)); } };
 }
 
-function textControl(key, placeholder = '') {
-  const input = h('input', { type: 'text', class: 'input', spellcheck: 'false', autocomplete: 'off', placeholder });
-  input.value = settings.get(key);
-  input.addEventListener('change', () => settings.set(key, input.value.trim() || placeholder));
-  return { el: input, sync: () => { if (document.activeElement !== input) input.value = settings.get(key); } };
-}
-
-// The Hackatime API key: hidden while you're not typing it, checked with
-// Hackatime. "Connect with Hackatime" gets it from the sharing site instead
-// of pasting it: the site's account connects to Hackatime once
-// (platform/src/hackatime.js), and the editor asks the site for the key.
-function hackatimeKeyControl() {
-  const input = h('input', { type: 'password', class: 'input', spellcheck: 'false', autocomplete: 'off', placeholder: 'Paste your API key', style: 'width: 220px; max-width: 100%; flex: 1 1 160px' });
-  input.value = settings.get('hackatimeKey');
-  const status = h('div', { class: 'setting-desc', role: 'status', style: 'min-height: 1.4em' });
+// Hackatime: connected through the person's Cupid account, with Hackatime's
+// own sign-in (OAuth, on the site: platform/src/hackatime.js). The editor
+// then gets the API key from the site and keeps it in this browser to send
+// heartbeats. Nobody copies or pastes the key.
+function hackatimeControl() {
+  const status = h('div', { class: 'setting-desc', role: 'status', style: 'min-height: 1.4em; text-align: right' });
+  const button = h('button', { type: 'button', class: 'btn green' });
   let checked = null;
   const setStatus = (text, kind = '') => {
     status.textContent = text;
     status.style.color = kind === 'ok' ? 'var(--ok)' : kind === 'error' ? 'var(--bad)' : '';
   };
   const check = async () => {
-    const key = input.value.trim();
+    const key = settings.get('hackatimeKey');
     checked = key;
     if (!key) {
-      setStatus('');
+      setStatus('Not connected yet.');
       return;
     }
     setStatus('Checking…');
     const r = await checkKey(key);
     if (checked === key) setStatus(r.ok ? `Connected. You have tracked ${r.text} today.` : r.error, r.ok ? 'ok' : 'error');
   };
-  input.addEventListener('focus', () => { input.type = 'text'; });
-  input.addEventListener('blur', () => { input.type = 'password'; });
-  input.addEventListener('change', () => {
-    check();
-    settings.set('hackatimeKey', input.value.trim());
-  });
-  if (input.value) check();
-  const connect = h('button', { type: 'button', class: 'btn green' }, 'Connect Hackatime');
-  connect.addEventListener('click', () => connectHackatime(connect, setStatus));
-  const el = h('div', { style: 'display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 100%' },
-    h('div', { style: 'display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; max-width: 100%' }, input, connect), status);
+  const render = () => {
+    const key = settings.get('hackatimeKey');
+    button.textContent = key ? 'Reconnect' : 'Connect Hackatime';
+    if (key !== checked) check();
+  };
+  button.addEventListener('click', () => connectHackatime(button, setStatus));
+  render();
   return {
-    el,
-    sync: () => {
-      if (document.activeElement === input) return;
-      input.value = settings.get('hackatimeKey');
-      if (input.value.trim() !== checked) check();
-    },
+    el: h('div', { style: 'display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 100%' }, button, status),
+    sync: render,
   };
 }
 
@@ -165,7 +149,7 @@ function connectHackatime(button, setStatus) {
     try {
       got = await fetchHackatimeKey();
     } catch (e) {
-      if (e.data?.code === 'hackatime-off') fail(`Hackatime isn't turned on for ${siteHost()}. Paste your key instead.`);
+      if (e.data?.code === 'hackatime-off') fail(`Hackatime isn't set up on ${siteHost()} yet.`);
       else fail(e.message);
       return;
     }
@@ -208,25 +192,6 @@ function connectHackatime(button, setStatus) {
   })().finally(() => {
     if (connecting === job) connecting = null;
   });
-}
-
-// Who's signed in to the Cupid site, with Sign in / Sign out.
-function accountControl() {
-  const wrap = h('div', { style: 'display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end' });
-  const render = () => {
-    const user = account();
-    if (user) {
-      const out = h('button', { type: 'button', class: 'btn ghost' }, icon('logOut', 14), 'Sign out');
-      out.addEventListener('click', () => signOut());
-      wrap.replaceChildren(h('span', { class: 'c-chip pink' }, icon('heart', 12), `@${user.username}`), out);
-    } else {
-      const btn = h('button', { type: 'button', class: 'btn hc-btn' }, 'Sign in with Hack Club');
-      btn.addEventListener('click', () => signIn().catch(() => {}));
-      wrap.replaceChildren(btn);
-    }
-  };
-  render();
-  return { el: wrap, sync: render };
 }
 
 function stepperControl(key, { min, max, step = 1, unit = '' }) {
@@ -289,14 +254,8 @@ function buildSections(shortcutGroups) {
       ],
     },
     {
-      id: 'publish', label: 'Cupid site', icon: 'rocket', rows: [
-        { key: 'platformUrl', label: 'Site address', desc: 'Publish sends your games to this site. You ship your games there for coins, and remix links come from there too.', keywords: 'ysws publishing platform server', control: () => textControl('platformUrl', 'http://localhost:8787') },
-        { label: 'Account', desc: 'Sign in with Hack Club to publish your games, post devlogs and ship.', keywords: 'sign in hack club login', control: () => accountControl() },
-      ],
-    },
-    {
       id: 'hackatime', label: 'Hackatime', icon: 'clock', rows: [
-        { key: 'hackatimeKey', label: 'Hackatime', desc: h('span', {}, h('a', { href: 'https://hackatime.hackclub.com', target: '_blank', rel: 'noopener' }, 'Hackatime'), ' tracks your coding hours for Cupid. Press Connect Hackatime to get your key through your Cupid account in one click, or paste the key from your ', h('a', { href: 'https://hackatime.hackclub.com/my/settings', target: '_blank', rel: 'noopener' }, 'Hackatime settings'), '. Your key is saved in this browser.'), keywords: 'wakatime time tracking hack club hours api key', control: () => hackatimeKeyControl() },
+        { key: 'hackatimeKey', label: 'Hackatime', desc: h('span', {}, h('a', { href: 'https://hackatime.hackclub.com', target: '_blank', rel: 'noopener' }, 'Hackatime'), ' tracks your coding hours for Cupid. Connect it once with your Hack Club account, and this browser remembers it.'), keywords: 'wakatime time tracking hack club hours connect sign in', control: () => hackatimeControl() },
         { key: 'hackatimeArt', label: 'Send design time to Hackatime', desc: 'When you work in the sprite, sound effect and music editors, Hackatime records that time as designing. Only coding time counts toward your hours for Cupid ships.', keywords: 'sprite sound music designing art', control: () => switchControl('hackatimeArt') },
       ],
     },

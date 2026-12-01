@@ -348,13 +348,14 @@ kbd {
 .brand:hover .brand-mark { filter: brightness(1.15); }
 /* The logo: pixel art that tools/logo.py writes into index.html. */
 .brand-mark, .brand-name { display: block; flex: none; }
-/* The pixel-art logo (tools/logo.py): the tile and the word are both 2x, and
-   the word's top and baseline line up with the tile's edges (the tile has an
-   empty top row). They're placed from the top, not centred: the bar is 47px
-   inside its border, and centring would put them on a half pixel, which
-   blurs pixel art on 1x screens. */
+/* The pixel-art logo (tools/logo.py): the tile and the word are both 2x.
+   The word is two pixels shorter than the tile down to its baseline and
+   sits centred on it: its top is two pixels (4px) below the tile's top
+   (the tile has an empty top row). They're placed from the top, not
+   centred by flexbox: the bar is 47px inside its border, and centring
+   would put them on a half pixel. */
 .brand-mark { margin-top: calc(var(--topbar-h) / 2 - 17px); }
-.brand-name { margin-top: calc(var(--topbar-h) / 2 - 15px); }
+.brand-name { margin-top: calc(var(--topbar-h) / 2 - 13px); }
 @keyframes heartbeat {
   0%, 100% { filter: none; }
   25% { filter: brightness(1.5); }
