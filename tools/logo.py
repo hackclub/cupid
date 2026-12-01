@@ -14,6 +14,7 @@ how many screen pixels each of its pixels gets:
 
   <!--logo:mark 3 class="brand-mark"--> ... <!--/logo:mark-->
   <!--logo:word 3 class="brand-name"--> ... <!--/logo:word-->
+  <!--logo:ribbon 2 class="brand-ribbon"--> ... <!--/logo:ribbon-->   (HACK CLUB on a red ribbon)
 
 Pixel art stays sharp only at whole-number sizes, so the scale is a whole
 number. Run this after changing logo.png or the letters:
@@ -43,6 +44,25 @@ LETTERS = {
     'p': ['.....', '.....', '####.', '##.##', '##.##', '##.##', '####.', '##...', '##...'],
     'i': ['##', '..', '##', '##', '##', '##', '##', '..', '..'],
     'd': ['...##', '...##', '.####', '##.##', '##.##', '##.##', '.####', '.....', '.....'],
+}
+
+# "HACK CLUB" in small pixel capitals, 5 rows tall, on a ribbon in Hack
+# Club's red that goes over the tile and the word: Hack Club's brand asks for
+# its name on the programs' logos. RIBBON_WIDTH fits the site's header, where
+# the ribbon is drawn at 2x over the tile (2x) and the word (3x), so that its
+# notched ends stick out a little on both sides.
+HC_TEXT = 'HACK CLUB'
+RIBBON_WIDTH = 66
+RIBBON_FILL, RIBBON_EDGE, RIBBON_TEXT = '#ec3750', '#8f1d2c', '#ffffff'
+CAPS = {
+    'H': ['#.#', '#.#', '###', '#.#', '#.#'],
+    'A': ['.#.', '#.#', '###', '#.#', '#.#'],
+    'C': ['.##', '#..', '#..', '#..', '.##'],
+    'K': ['#.#', '#.#', '##.', '#.#', '#.#'],
+    'L': ['#..', '#..', '#..', '#..', '###'],
+    'U': ['#.#', '#.#', '#.#', '#.#', '###'],
+    'B': ['##.', '#.#', '##.', '#.#', '##.'],
+    ' ': ['.', '.', '.', '.', '.'],
 }
 
 # ---------------------------------------------------------------------------
@@ -196,20 +216,42 @@ def word_layers():
     return width, height, [(WORD_SHADOW, shadow), (WORD_OUTLINE, outline), (WORD_FILL, fill)]
 
 
+def ribbon_layers(width=RIBBON_WIDTH):
+    columns = []
+    for i, letter in enumerate(HC_TEXT):
+        if i:
+            columns.append([False] * 5)
+        glyph = CAPS[letter]
+        columns += [[glyph[y][x] == '#' for y in range(5)] for x in range(len(glyph[0]))]
+    # A band 9 pixels tall: a dark edge, a pixel of red, the letters, a pixel of red, the edge.
+    height = 9
+    band = {(x, y) for x in range(width) for y in range(height)}
+    middle = height // 2
+    for y in range(middle - 2, middle + 3):  # a notch in each end, like a ribbon's tail
+        for k in range(2 - abs(y - middle)):
+            band.discard((k, y))
+            band.discard((width - 1 - k, y))
+    edge = {(x, y) for x, y in band if any(q not in band for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))}
+    left = (width - len(columns)) // 2
+    text = {(x + left, y + 2) for x, column in enumerate(columns) for y, on in enumerate(column) if on}
+    shadow = {(x, y + 1) for x, y in band} - band
+    return width, height + 1, [(WORD_SHADOW, shadow), (RIBBON_EDGE, edge), (RIBBON_FILL, band - edge - text), (RIBBON_TEXT, text)]
+
+
 # ---------------------------------------------------------------------------
 
-MARKER = re.compile(r'(<!--logo:(mark|word) (\d+)([^>]*?)-->)(.*?)(<!--/logo:\2-->)', re.S)
+MARKER = re.compile(r'(<!--logo:(mark|word|ribbon) (\d+)([^>]*?)-->)(.*?)(<!--/logo:\2-->)', re.S)
 ICON_LINK = re.compile(r'<link rel="icon"[^>]*>')
 
 
 def main():
     rows = read_png(LOGO_PNG)
-    mark = mark_layers(rows)
-    word = word_layers()
+    pieces = {'mark': mark_layers(rows), 'word': word_layers(), 'ribbon': ribbon_layers()}
+    mark = pieces['mark']
 
     def fill_markers(text):
         def one(m):
-            width, height, layers = mark if m.group(2) == 'mark' else word
+            width, height, layers = pieces[m.group(2)]
             return m.group(1) + svg(width, height, layers, int(m.group(3)), m.group(4)) + m.group(6)
         return MARKER.sub(one, text)
 

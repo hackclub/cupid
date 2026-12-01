@@ -134,15 +134,16 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.95em; }
   border: 1px solid #0d0619; border-bottom: 0; border-radius: 8px 8px 0 0;
 }
 @media (max-width: 1000px) { .banner { border-radius: 0; border-inline: 0; } }
-.brand { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 10px; align-items: center; color: #fff; }
+.brand { display: inline-grid; justify-items: center; gap: 4px; color: #fff; }
 .brand:hover { text-decoration: none; color: #fff; }
-.brand-mark, .brand-name { display: block; }
-/* The logo is pixel art (tools/logo.py writes it into the header): the tile
-   and the word at 3 screen pixels a pixel. The tile hops one pixel. */
-.brand-mark { grid-row: 1 / 3; transition: transform var(--t-med) var(--ease-out); }
-.brand:hover .brand-mark { transform: translateY(-3px); }
-.brand-name { align-self: end; }
-.brand-tag { align-self: start; font: bold 10px/1 var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: #ffd6ea; opacity: 0.85; margin-top: 4px; }
+/* The logo is pixel art that tools/logo.py writes into the header: Hack
+   Club's red ribbon (2x) over the tile (2x) and the word (3x). The tile is as
+   tall as the word; its empty top row and left column are pulled out of the
+   way so their edges line up. The tile hops one pixel on hover. */
+.brand-ribbon, .brand-mark, .brand-name { display: block; }
+.brand-row { display: flex; align-items: flex-start; gap: 9px; }
+.brand-mark { margin: -2px 0 0 -2px; transition: transform var(--t-med) var(--ease-out); }
+.brand:hover .brand-mark { transform: translateY(-2px); }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .account-slot { display: inline-block; width: 120px; height: 26px; border-radius: 4px; background: rgba(255, 255, 255, 0.14); animation: shimmer 1.2s ease-in-out infinite alternate; }
 
