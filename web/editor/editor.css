@@ -14,7 +14,7 @@
  * Color has jobs: pink is Cupid (the brand, publishing), green runs the
  * game, yellow is shipping and coins, blue is focus and "on", red is
  * errors. The asset tools each get their own color too (sprite violet,
- * sound orange, music teal, scene blue).
+ * sound orange, music teal).
  */
 
 :root {
@@ -577,7 +577,6 @@ kbd {
 .tree-row[data-asset="image"] > .icon:not(.twisty) { color: var(--violet); }
 .tree-row[data-asset="audio"] > .icon:not(.twisty), .tree-row[data-asset="sfx"] > .icon:not(.twisty) { color: var(--orange); }
 .tree-row[data-asset="song"] > .icon:not(.twisty) { color: var(--teal); }
-.tree-row[data-asset="scene"] > .icon:not(.twisty) { color: var(--blue); }
 .tree-row[data-asset="lua"] > .icon:not(.twisty) { color: var(--accent-2); }
 .tree-row.active[data-asset] > .icon:not(.twisty) { color: var(--bg); }
 .tree-row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
@@ -590,7 +589,7 @@ kbd {
 .tree-empty .hint { font-size: 12px; color: var(--fg-subtle); }
 
 /* "New asset" buttons at the top of the sidebar: one color block per tool. */
-.asset-new-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 8px 8px 2px; }
+.asset-new-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 8px 8px 2px; }
 .asset-new {
   display: flex;
   flex-direction: column;
@@ -612,7 +611,6 @@ kbd {
 .asset-new[data-tool="sprite"] { --tint: var(--tint-violet); --tint-fg: var(--tint-violet-fg); }
 .asset-new[data-tool="sfx"] { --tint: var(--tint-orange); --tint-fg: var(--tint-orange-fg); }
 .asset-new[data-tool="music"] { --tint: var(--tint-green); --tint-fg: var(--tint-green-fg); }
-.asset-new[data-tool="scene"] { --tint: var(--tint-blue); --tint-fg: var(--tint-blue-fg); }
 
 .sidebar-footer {
   flex: none;
@@ -674,7 +672,6 @@ kbd {
 .tab[data-asset="image"] { --tab-color: var(--violet); }
 .tab[data-asset="sfx"], .tab[data-asset="audio"] { --tab-color: var(--orange); }
 .tab[data-asset="song"] { --tab-color: var(--teal); }
-.tab[data-asset="scene"] { --tab-color: var(--blue); }
 .tab:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
 .tab .tab-name { overflow: hidden; text-overflow: ellipsis; }
 .tab .tab-dir { color: var(--fg-subtle); font-size: 11.5px; }

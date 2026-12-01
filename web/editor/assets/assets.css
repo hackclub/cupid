@@ -1,11 +1,10 @@
-/* Cupid's asset tools: sprite, sound effect, music and scene editors.
+/* Cupid's asset tools: sprite, sound effect and music editors.
  *
- * Built only on the tokens in shared/tokens.css. Flat and a little
- * brutalist: hard edges, solid color blocks, no gradients, no blurred
- * shadows, no borders (except --hc-border in high-contrast mode). Each tool
- * has its own accent: sprites pink, sound effects orange, music violet,
- * scenes blue; each music channel has its own color too. Everything is scoped under
- * .asset-tool.
+ * Built only on the tokens in shared/tokens.css: the plain base, which high
+ * contrast keeps. portal.css gives them the portal look (glossy buttons,
+ * title strips). Each tool has its own accent: sprites pink, sound effects
+ * orange, music violet; each music channel has its own color too.
+ * Everything is scoped under .asset-tool.
  */
 
 .asset-tool {
@@ -678,106 +677,14 @@
 .asset-tool select.at-text { font-family: var(--font-mono); font-size: 12px; }
 
 /* ---------------------------------------------------------------------------
- * Scene editor */
-
-.asset-tool.scene-tool { --tool-accent: var(--blue); --tool-accent-fg: #ffffff; }
-.asset-tool .sc-main { flex: 1; display: flex; min-height: 0; }
-.asset-tool .sc-side, .asset-tool .sc-props {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex: none;
-  padding: 12px;
-  overflow: auto;
-  background: var(--surface);
-}
-.asset-tool .sc-side { width: 212px; }
-.asset-tool .sc-props { width: 248px; gap: 10px; }
-.asset-tool .sc-gap { margin-top: 8px; }
-.asset-tool .sc-sprites, .asset-tool .sc-objects { display: flex; flex-direction: column; gap: 2px; }
-.asset-tool .sc-sprite, .asset-tool .sc-object {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 4px 8px 4px 4px;
-  border: var(--line) solid var(--hc-border);
-  background: var(--bg-2);
-  color: var(--fg);
-  font: 600 12px/1.2 var(--font-ui);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--t-fast);
-}
-.asset-tool .sc-sprite { cursor: grab; }
-.asset-tool .sc-sprite:active { cursor: grabbing; }
-.asset-tool .sc-sprite:hover, .asset-tool .sc-object:hover { background: var(--surface-3); }
-.asset-tool .sc-sprite:focus-visible, .asset-tool .sc-object:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.asset-tool .sc-object { min-height: 30px; padding: 3px 8px 3px 3px; }
-.asset-tool .sc-object.is-selected { background: var(--tool-accent); color: var(--tool-accent-fg); }
-.asset-tool .sc-thumb { flex: none; image-rendering: pixelated; background: var(--checker); background-size: 8px 8px; }
-.asset-tool .sc-thumb.is-missing { background: var(--bad-bg); }
-.asset-tool .sc-sprite-name, .asset-tool .sc-object-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.asset-tool .sc-badge { flex: none; color: var(--fg-muted); font: 10px/1 var(--font-mono); }
-.asset-tool .sc-object-script { flex: none; opacity: 0.7; }
-
-.asset-tool .sc-viewport {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  background: var(--bg-2);
-  touch-action: none;
-}
-.asset-tool .sc-viewport.panning, .asset-tool .sc-viewport.panning .sc-canvas { cursor: grabbing; }
-.asset-tool .sc-viewport.drop { box-shadow: inset 0 0 0 3px var(--tool-accent); }
-.asset-tool .sc-canvas { display: block; touch-action: none; }
-
-.asset-tool .sc-bg { position: relative; }
-.asset-tool .sc-bg-swatch { width: 16px; height: 16px; background: var(--sw, #000); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 25%, transparent); }
-.asset-tool .sc-bg-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-
-.asset-tool .sc-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.asset-tool .sc-field-label { color: var(--fg-muted); font: 700 11px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; }
-.asset-tool .sc-field-input { display: flex; align-items: center; gap: 4px; }
-.asset-tool .sc-field .at-num { width: 100%; min-width: 0; }
-.asset-tool .sc-unit { color: var(--fg-muted); font: 12px/1 var(--font-mono); }
-.asset-tool .sc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.asset-tool .sc-row { display: flex; gap: 2px; flex-wrap: wrap; }
-.asset-tool .sc-row .at-btn { flex: 1; }
-.asset-tool .sc-flip-y .at-icon { transform: rotate(90deg); }
-.asset-tool .sc-image { color: var(--fg-subtle); font: 11px/1.3 var(--font-mono); overflow-wrap: anywhere; }
-.asset-tool .sc-script { display: flex; flex-direction: column; gap: 8px; }
-.asset-tool .sc-script-path { display: flex; align-items: center; gap: 6px; padding: 8px; background: var(--bg-2); font: 12px/1.2 var(--font-mono); overflow-wrap: anywhere; }
-.asset-tool .sc-add-script { width: 100%; min-height: 36px; }
-.asset-tool .sc-code {
-  margin: 0;
-  padding: 8px;
-  background: var(--bg-2);
-  color: var(--fg);
-  font: 11px/1.45 var(--font-mono);
-  white-space: pre;
-  overflow-x: auto;
-  -webkit-user-select: text;
-  user-select: text;
-}
-
-/* ---------------------------------------------------------------------------
  * Narrow screens: side panels go under the main area. */
 
 /* The tools respond to their own width (the editor pane), not the screen's:
  * on a phone and in a narrow pane alike. */
 .asset-tool { container: asset / inline-size; }
-@container asset (max-width: 900px) {
-  .asset-tool .sc-side { width: 172px; }
-  .asset-tool .sc-props { width: 212px; }
-}
 @container asset (max-width: 720px) {
   .asset-tool .mu-main { flex-direction: column; }
   .asset-tool .mu-inst { width: auto; max-height: 40%; }
-  .asset-tool .sc-main { flex-wrap: wrap; overflow: auto; }
-  .asset-tool .sc-viewport { order: -1; flex: 1 1 100%; min-height: 260px; }
-  .asset-tool .sc-side, .asset-tool .sc-props { flex: 1 1 200px; width: auto; max-height: 45%; }
 }
 @container asset (max-width: 480px) {
   .asset-tool .sp-main, .asset-tool .sfx-main, .asset-tool .mu-main { flex-direction: column; }

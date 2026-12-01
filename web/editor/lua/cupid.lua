@@ -8,10 +8,11 @@
 -- uses yours.
 --
 -- What's in it:
---   scenes      cupid.scene.go("level2") loads scenes/level2.scene, which
---               you make in the scene editor. Each object can have a script.
---   collision   cupid.overlaps(a, b), cupid.pointInside(obj, x, y),
---               cupid.rectsOverlap(...), cupid.circlesOverlap(...)
+--   collision   cupid.overlaps(a, b) and cupid.pointInside(box, x, y) for
+--               tables with x, y, w and h, cupid.rectsOverlap(...) and
+--               cupid.circlesOverlap(...)
+--   sprites     cupid.sprite("sprites/hero.png"): the image with its
+--               animation's frames from the sprite editor
 --   input       cupid.input.bind("jump", {"space", "pad:a"}), then
 --               cupid.input.down / pressed / released("jump")
 --   tweening    cupid.tween(obj, 0.5, {x = 300}, "outQuad"),
@@ -19,15 +20,14 @@
 --   saving      cupid.save("best", 120), then cupid.load("best", 0) the
 --               next time the game runs. A game gets 4 KB of saves.
 --
--- Call cupid.update(dt) in love.update and cupid.draw() in love.draw.
--- cupid listens to key, mouse and gamepad events by itself, so you don't
--- have to pass them on.
+-- Call cupid.update(dt) in love.update: it runs the tweens and timers and
+-- reads the input. cupid listens to key, mouse and gamepad presses by
+-- itself, so you don't have to pass them on.
 
 local cupid = { version = "1.0" }
 
 -------------------------------------------------------------------------------
--- JSON (scene files are JSON). cupid.json.decode(text) returns a value, or
--- nil and a message.
+-- JSON. cupid.json.decode(text) returns a value, or nil and a message.
 
 local json = {}
 cupid.json = json
@@ -326,7 +326,7 @@ function cupid.sprite(path)
   if s ~= nil then return s or nil end
   local ok, image = pcall(love.graphics.newImage, path)
   if not ok then
-    print(("cupid: couldn't load the image %s, so a pink box shows where it goes."):format(tostring(path)))
+    print(("cupid: couldn't load the image %s."):format(tostring(path)))
     sprites[path] = false
     return nil
   end
@@ -343,7 +343,8 @@ function cupid.sprite(path)
 end
 
 -------------------------------------------------------------------------------
--- Collision. Scene objects have their x and y in the middle of the sprite.
+-- Collision. Boxes are tables with x and y (the top left corner) and w and h
+-- (or width and height), like { x = 10, y = 20, w = 16, h = 16 }.
 
 -- Do two rectangles overlap? x and y are the top left corners.
 function cupid.rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh)
@@ -356,53 +357,35 @@ function cupid.circlesOverlap(ax, ay, ar, bx, by, br)
   return dx * dx + dy * dy < r * r
 end
 
--- The box around an object on the screen: left, top, width, height. A
--- turned object gets a box that fits around all of it.
-function cupid.bounds(o)
-  local s = math.abs(o.scale or 1)
-  local w, h = (o.width or 0) * s, (o.height or 0) * s
-  local r = math.rad(o.rotation or 0)
-  if r ~= 0 then
-    local c, sn = math.abs(math.cos(r)), math.abs(math.sin(r))
-    w, h = w * c + h * sn, w * sn + h * c
-  end
-  return o.x - w / 2, o.y - h / 2, w, h
+local function size(box)
+  return box.w or box.width or 0, box.h or box.height or 0
 end
 
--- Do two objects touch? It compares the boxes around their sprites.
+-- Do two boxes overlap?
 function cupid.overlaps(a, b)
-  if not a or not b or a == b or a.removed or b.removed then return false end
-  local ax, ay, aw, ah = cupid.bounds(a)
-  local bx, by, bw, bh = cupid.bounds(b)
-  return cupid.rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh)
+  if not a or not b or a == b then return false end
+  local aw, ah = size(a)
+  local bw, bh = size(b)
+  return cupid.rectsOverlap(a.x, a.y, aw, ah, b.x, b.y, bw, bh)
 end
 
--- Is the point x, y on the object? This one follows the object's rotation.
-function cupid.pointInside(o, px, py)
-  local s = math.abs(o.scale or 1)
-  local r = -math.rad(o.rotation or 0)
-  local dx, dy = px - o.x, py - o.y
-  local lx = dx * math.cos(r) - dy * math.sin(r)
-  local ly = dx * math.sin(r) + dy * math.cos(r)
-  return math.abs(lx) <= (o.width or 0) * s / 2 and math.abs(ly) <= (o.height or 0) * s / 2
+-- Is the point x, y in the box (the mouse on a button, say)?
+function cupid.pointInside(box, px, py)
+  local w, h = size(box)
+  return px >= box.x and px < box.x + w and py >= box.y and py < box.y + h
 end
 
 -------------------------------------------------------------------------------
--- Tweens and timers.
---
--- A scene change stops the tweens and timers that the old scene's scripts
--- started. Removing an object stops the tweens on it and the "every"
--- timers that its script started.
+-- Tweens and timers. They run in cupid.update.
 
 local timers = {}
-local owner = nil -- the object whose script runs right now
 
 local Handle = {}
 Handle.__index = Handle
 function Handle:cancel() self.dead = true end
 
 local function addTimer(t)
-  t.time, t.owner = 0, owner
+  t.time = 0
   timers[#timers + 1] = setmetatable(t, Handle)
   return t
 end
@@ -441,7 +424,7 @@ function ease.outBounce(t)
 end
 
 -- Changes the numbers in a table smoothly over some seconds.
---   cupid.tween(self, 0.5, { x = 300, alpha = 0 }, "outQuad", function() print("done") end)
+--   cupid.tween(player, 0.5, { x = 300, alpha = 0 }, "outQuad", function() print("done") end)
 -- easing is optional ("linear" if you leave it out). Returns a handle with
 -- handle:cancel(). A new tween on the same number replaces the old one.
 function cupid.tween(target, seconds, goal, easing, onDone)
@@ -472,13 +455,6 @@ function cupid.every(seconds, fn, count)
   return addTimer({ delay = seconds, fn = fn, every = true, count = count })
 end
 
-local function runAs(who, fn, ...)
-  local before = owner
-  owner = who
-  fn(...)
-  owner = before
-end
-
 local function updateTimers(dt)
   for i = 1, #timers do
     local t = timers[i]
@@ -492,20 +468,17 @@ local function updateTimers(dt)
         end
         if p >= 1 then
           t.dead = true
-          if t.onDone then runAs(t.owner, t.onDone, t.target) end
+          if t.onDone then t.onDone(t.target) end
         end
       elseif t.time >= t.delay then
         if t.every then
           t.time = t.time - t.delay
           if t.count then t.count = t.count - 1 end
-          local before = owner
-          owner = t.owner
           local result = t.fn()
-          owner = before
           if result == false or t.count == 0 then t.dead = true end
         else
           t.dead = true
-          runAs(t.owner, t.fn)
+          t.fn()
         end
       end
     end
@@ -630,339 +603,37 @@ function input.update()
 end
 
 -------------------------------------------------------------------------------
--- Scenes. A scene is a .scene file that the scene editor makes. Each object
--- in it becomes a table with name, image, x, y, scale, rotation (degrees),
--- flipX, flipY, alpha, visible, animate, frame and fps.
---
--- An object's script is a Lua file that returns a table of functions. Each
--- one gets the object as self:
---   load(self)                       when the scene starts
---   update(self, dt)                 every frame
---   draw(self)                       every frame, after the sprite is drawn
---   keypressed(self, key)            keyreleased(self, key)
---   mousepressed(self, x, y, button) mousereleased(self, x, y, button)
---   clicked(self, x, y, button)      when you click on this object
---   gamepadpressed(self, joystick, button) and gamepadreleased(...)
--- Other functions in the script work as methods: self:jump().
-
-local scene = { current = nil, path = nil, objects = {}, background = nil }
-cupid.scene = scene
-
-local busy = false   -- in update or draw: a scene change waits until the end
-local pending = nil  -- the scene to change to at the end of the frame
-local scripts = {}   -- path -> metatable, for the scene that is on now
-
--- Every object has these methods (a script can replace them).
-local Object = {}
-Object.__index = Object
-function Object:overlaps(other) return cupid.overlaps(self, other) end
-function Object:contains(x, y) return cupid.pointInside(self, x, y) end
-function Object:bounds() return cupid.bounds(self) end
-function Object:remove() scene.remove(self) end
--- The first object whose name starts with prefix that this one touches.
-function Object:touching(prefix)
-  for _, o in ipairs(scene.all(prefix)) do
-    if o ~= self and cupid.overlaps(self, o) then return o end
-  end
-end
-
-local function call(o, name, ...)
-  local f = o[name]
-  if type(f) ~= "function" then return end
-  local before = owner
-  owner = o
-  local a, b = f(o, ...)
-  owner = before
-  return a, b
-end
-
-local function scriptMeta(path)
-  if scripts[path] then return scripts[path] end
-  local chunk, err = love.filesystem.load(path)
-  if not chunk then error(err, 0) end
-  local script = chunk()
-  if type(script) ~= "table" then
-    error(path .. " should end with a line like \"return player\", which gives back the table of the script's functions.", 0)
-  end
-  local meta = {
-    __index = function(_, key)
-      local v = script[key]
-      if v == nil then v = Object[key] end
-      return v
-    end,
-  }
-  scripts[path] = meta
-  return meta
-end
-
-local function parseColor(c)
-  if type(c) == "table" then return c end
-  local hex = type(c) == "string" and c:match("^#?(%x%x%x%x%x%x)$")
-  if not hex then return nil end
-  return { tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, 1 }
-end
-
-local function uniqueName(base)
-  base = base or "object"
-  if not scene.get(base) then return base end
-  local stem = base:gsub("%d+$", "")
-  if stem == "" then stem = base end
-  local i = 2
-  while scene.get(stem .. i) do i = i + 1 end
-  return stem .. i
-end
-
-local function makeObject(def)
-  local o = {}
-  for k, v in pairs(def) do o[k] = v end
-  o.removed = nil
-  o.x, o.y = tonumber(o.x) or 0, tonumber(o.y) or 0
-  o.scale = tonumber(o.scale) or 1
-  o.rotation = tonumber(o.rotation) or 0
-  o.flipX, o.flipY = o.flipX == true, o.flipY == true
-  o.alpha = tonumber(o.alpha) or 1
-  if o.visible == nil then o.visible = true end
-  if o.animate == nil then o.animate = true end
-  if o.script == "" then o.script = nil end
-  local s = o.image and o.image ~= "" and cupid.sprite(o.image) or nil
-  o.sprite = s
-  o.width = tonumber(def.width) or (s and s.width) or 32
-  o.height = tonumber(def.height) or (s and s.height) or 32
-  o.frames = s and s.frames or 1
-  o.fps = tonumber(def.fps) or (s and s.fps) or 8
-  o.frame = tonumber(def.frame) or 1
-  o.time = 0
-  return setmetatable(o, o.script and scriptMeta(o.script) or Object)
-end
-
-local function findScene(name)
-  name = tostring(name)
-  for _, p in ipairs({ "scenes/" .. name .. ".scene", name .. ".scene", name }) do
-    if love.filesystem.getInfo(p, "file") then return p end
-  end
-end
-
-local function stopOwnedTimers(test)
-  for _, t in ipairs(timers) do
-    if test(t) then t.dead = true end
-  end
-end
-
-local function enter(path)
-  local text, err = love.filesystem.read(path)
-  if not text then error(("couldn't read %s: %s"):format(path, tostring(err)), 0) end
-  local data, jerr = json.decode(text)
-  if type(data) ~= "table" then error(("%s isn't a scene file that cupid can read (%s)."):format(path, tostring(jerr)), 0) end
-  -- The old scene ends: its objects go, and so do its scripts' timers.
-  for _, o in ipairs(scene.objects) do o.removed = true end
-  stopOwnedTimers(function(t) return t.owner ~= nil end)
-  scripts = {}
-  scene.path = path
-  scene.current = path:match("([^/]+)%.scene$") or path
-  scene.background = parseColor(data.background)
-  scene.objects = {}
-  for _, def in ipairs(data.objects or {}) do
-    scene.objects[#scene.objects + 1] = makeObject(def)
-  end
-  local list = { unpack(scene.objects) }
-  for _, o in ipairs(list) do
-    if not o.removed then call(o, "load") end
-  end
-end
-
-local function finish()
-  if busy or not pending then return end
-  local p = pending
-  pending = nil
-  enter(p)
-end
-
--- Changes to another scene: cupid.scene.go("level2") loads
--- scenes/level2.scene. Called during update or draw, the change happens
--- at the end of the frame.
-function scene.go(name)
-  local path = findScene(name)
-  if not path then
-    error(("cupid.scene.go: there's no scene called %q. Scenes are files like scenes/%s.scene. Make one with + Scene."):format(tostring(name), tostring(name)), 2)
-  end
-  if busy then pending = path else enter(path) end
-end
-
--- Starts the scene that is on now again from the beginning.
-function scene.restart()
-  if scene.path then scene.go(scene.path) end
-end
-
--- The object with this name, or nil.
-function scene.get(name)
-  for _, o in ipairs(scene.objects) do
-    if o.name == name and not o.removed then return o end
-  end
-end
-
--- A list of the objects whose names start with prefix ("heart" finds
--- heart, heart2 and heart3), or of every object if you leave it out.
-function scene.all(prefix)
-  local out = {}
-  for _, o in ipairs(scene.objects) do
-    if not o.removed and (prefix == nil or o.name:sub(1, #prefix) == prefix) then out[#out + 1] = o end
-  end
-  return out
-end
-
--- Adds a new object, in front of the others, and runs its script's load.
---   cupid.scene.spawn({ name = "bullet", image = "sprites/bullet.png", x = 10, y = 20, script = "scripts/bullet.lua" })
--- You can also pass an object to copy it: cupid.scene.spawn(self).
-function scene.spawn(def)
-  local copy = {}
-  for k, v in pairs(def) do copy[k] = v end
-  copy.name = uniqueName(copy.name)
-  copy.frame, copy.width, copy.height = nil, nil, nil
-  local o = makeObject(copy)
-  scene.objects[#scene.objects + 1] = o
-  call(o, "load")
-  return o
-end
-
--- Takes an object out of the scene.
-function scene.remove(o)
-  if not o or o.removed then return end
-  o.removed = true
-  stopOwnedTimers(function(t) return t.target == o or (t.every and t.owner == o) end)
-end
-
-local function compact()
-  local keep = {}
-  for _, o in ipairs(scene.objects) do
-    if not o.removed then keep[#keep + 1] = o end
-  end
-  scene.objects = keep
-end
-
--- Draws one object's sprite (cupid.draw does this for each object).
-function cupid.drawObject(o)
-  local g = love.graphics
-  local r, gr, b, a = g.getColor()
-  g.setColor(1, 1, 1, o.alpha or 1)
-  local sx = o.scale * (o.flipX and -1 or 1)
-  local sy = o.scale * (o.flipY and -1 or 1)
-  local s = o.sprite
-  if s then
-    local i = math.floor(o.frame or 1)
-    if i < 1 or i > s.frames then i = (i - 1) % s.frames + 1 end
-    g.draw(s.image, s.quads[i], o.x, o.y, math.rad(o.rotation), sx, sy, s.width / 2, s.height / 2)
-  else
-    -- No image: a pink box with a cross.
-    g.push()
-    g.translate(o.x, o.y)
-    g.rotate(math.rad(o.rotation))
-    g.scale(sx, sy)
-    g.setColor(1, 0.24, 0.55, o.alpha or 1)
-    local w, h = o.width / 2, o.height / 2
-    g.rectangle("line", -w, -h, o.width, o.height)
-    g.line(-w, -h, w, h)
-    g.line(w, -h, -w, h)
-    g.pop()
-  end
-  g.setColor(r, gr, b, a)
-end
-
--------------------------------------------------------------------------------
 -- Each frame
 
--- Call this in love.update(dt). It reads the input, runs the tweens and
--- timers, plays the animations and runs each object's update(self, dt).
+-- Call this in love.update(dt). It reads the input and runs the tweens and
+-- timers.
 function cupid.update(dt)
-  busy = true
   input.update()
   updateTimers(dt)
-  for _, o in ipairs({ unpack(scene.objects) }) do
-    if not o.removed then
-      if o.animate and o.frames > 1 then
-        o.time = o.time + dt
-        o.frame = math.floor(o.time * o.fps) % o.frames + 1
-      end
-      call(o, "update", dt)
-    end
-  end
-  compact()
-  busy = false
-  finish()
-end
-
--- Call this in love.draw(). It fills the screen with the scene's
--- background color, then draws the objects from back to front.
-function cupid.draw()
-  if scene.background then
-    local c = scene.background
-    love.graphics.clear(c[1], c[2], c[3], c[4] or 1)
-  end
-  busy = true
-  for _, o in ipairs({ unpack(scene.objects) }) do
-    if not o.removed then
-      if o.visible then cupid.drawObject(o) end
-      call(o, "draw")
-    end
-  end
-  busy = false
-  finish()
 end
 
 -------------------------------------------------------------------------------
--- Events: cupid passes keys, mouse buttons and gamepad buttons to the
--- objects' scripts, and remembers them for cupid.input.
-
-local function dispatch(name, ...)
-  busy = true
-  for _, o in ipairs({ unpack(scene.objects) }) do
-    if not o.removed then call(o, name, ...) end
-  end
-  busy = false
-  finish()
-end
+-- Presses: cupid remembers the keys, mouse buttons and gamepad buttons
+-- pressed since the last frame, so that a quick tap still counts in
+-- cupid.input.pressed.
 
 local events = {}
 
-function events.keypressed(key, scancode, isrepeat)
+function events.keypressed(key)
   hits[key] = true
-  dispatch("keypressed", key, scancode, isrepeat)
-end
-
-function events.keyreleased(key, scancode)
-  dispatch("keyreleased", key, scancode)
 end
 
 function events.mousepressed(x, y, button)
   hits["mouse:" .. tostring(button)] = true
-  dispatch("mousepressed", x, y, button)
-  -- The front object under the pointer that has a clicked function gets it.
-  for i = #scene.objects, 1, -1 do
-    local o = scene.objects[i]
-    if not o.removed and o.visible and type(o.clicked) == "function" and cupid.pointInside(o, x, y) then
-      busy = true
-      call(o, "clicked", x, y, button)
-      busy = false
-      finish()
-      break
-    end
-  end
-end
-
-function events.mousereleased(x, y, button)
-  dispatch("mousereleased", x, y, button)
 end
 
 function events.gamepadpressed(joystick, button)
   hits["pad:" .. tostring(button)] = true
-  dispatch("gamepadpressed", joystick, button)
-end
-
-function events.gamepadreleased(joystick, button)
-  dispatch("gamepadreleased", joystick, button)
 end
 
 -- If your game handles events itself (with its own love.run), call these:
--- cupid.keypressed(key), cupid.mousepressed(x, y, button), and so on.
+-- cupid.keypressed(key), cupid.mousepressed(x, y, button) and
+-- cupid.gamepadpressed(joystick, button).
 for name, fn in pairs(events) do cupid[name] = fn end
 
 -- LÖVE sends each event through love.handlers. cupid adds itself there

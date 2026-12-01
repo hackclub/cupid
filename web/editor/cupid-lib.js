@@ -1,5 +1,5 @@
 // cupid.lua, Cupid's helper library for LÖVE (lua/cupid.lua next to the
-// editor): scenes from the scene editor, collisions, input actions, tweens
+// editor): collisions, sprites from the sprite editor, input actions, tweens
 // and saving.
 //
 // It isn't one of a project's files. Running, exporting and publishing add
@@ -21,6 +21,7 @@ export const SHIPPED_HASHES = new Set([
   '522f20f8cd365c3ead6b8e4cc3f5f5cad7410b99a1c5c3d860e1e519511b9baf', // 2026-11-29, the first
   '018c12cbc72fc75a55de5d8c10491e8dd7cd8a024e518cfd930b95f8d95f97a3', // 2026-11-30, cupid.save
   '6aa9055d84b5eb3092ccbb2154fbb6c381d4c693921f5d1d69ec8fd9502359ec', // 2026-12-01, no longer in projects
+  '3090238b9b86dae93e5f4ca01302ca744686e4291e293485bec973f9382bb5bf', // 2026-12-01, no scenes
 ]);
 
 let textPromise = null;

@@ -118,7 +118,7 @@ export function createLoveCompletions(api, cm, getProjectFiles = () => []) {
     snippetCompletion('if ${condition} then\n\t${}\nend', { label: 'if', detail: 'snippet', type: 'keyword' }),
     snippetCompletion('while ${condition} do\n\t${}\nend', { label: 'while', detail: 'snippet', type: 'keyword' }),
   ];
-  // cupid.lua: 'cupid' -> its members, 'cupid.scene' -> the scene functions, ...
+  // cupid.lua: 'cupid' -> its members, 'cupid.input' -> the input functions, ...
   const cupidMembers = {};
   for (const [full, d] of Object.entries(CUPID_DOCS)) {
     const parts = full.split('.');
@@ -200,7 +200,7 @@ export function createLoveCompletions(api, cm, getProjectFiles = () => []) {
     if ((m = /(?:^|[^\w.:])love\.(\w*)$/.exec(before))) {
       return { from: pos - m[1].length, options: loveMembers, validFor: /^\w*$/ };
     }
-    if ((m = /(?:^|[^\w.:])(cupid(?:\.(?:scene|input|ease|json))?)\.(\w*)$/.exec(before))) {
+    if ((m = /(?:^|[^\w.:])(cupid(?:\.(?:input|ease|json))?)\.(\w*)$/.exec(before))) {
       const opts = cupidMembers[m[1]];
       if (opts) return { from: pos - m[2].length, options: opts, validFor: /^\w*$/ };
     }

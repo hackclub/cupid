@@ -12,7 +12,7 @@
 //
 // What counts as what (WakaTime categories):
 //   code (Lua, shaders, JSON, text)          coding
-//   scenes, sprites, sound effects, music    designing (Settings can turn
+//   sprites, sound effects, music            designing (Settings can turn
 //                                             this off)
 // Only coding time counts toward the hours for a Cupid ship. Designing time
 // still goes to Hackatime, so it shows up there, but it earns no coins.
@@ -30,11 +30,11 @@ const VERSION = '1.0.0';
 
 const LANGUAGES = {
   lua: 'Lua', glsl: 'GLSL', frag: 'GLSL', vert: 'GLSL', json: 'JSON', md: 'Markdown', txt: 'Text', csv: 'CSV',
-  png: 'Cupid Sprite', sfx: 'Cupid Sound', song: 'Cupid Music', scene: 'Cupid Scene', wav: 'Audio', ogg: 'Audio', mp3: 'Audio',
+  png: 'Cupid Sprite', sfx: 'Cupid Sound', song: 'Cupid Music', wav: 'Audio', ogg: 'Audio', mp3: 'Audio',
 };
 // Files that the asset tools edit (designing), and other art files (not
 // tracked: they're imported, not made here).
-const ART = new Set(['png', 'sfx', 'song', 'scene']);
+const ART = new Set(['png', 'sfx', 'song']);
 const BINARY = new Set(['jpg', 'jpeg', 'gif', 'bmp', 'tga', 'wav', 'ogg', 'mp3', 'flac', 'ttf', 'otf', 'fnt', 'ogv', 'love', 'zip']);
 
 const extOf = (path) => (/\.([^./]+)$/.exec(path || '')?.[1] || '').toLowerCase();

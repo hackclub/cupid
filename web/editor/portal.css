@@ -232,7 +232,6 @@
 :root:root:not([data-contrast="high"]) .asset-new[data-tool="sprite"] { background: linear-gradient(#c3a8ff, #9466ea 48%, #7e4fd6 52%, #6338bb); }
 :root:root:not([data-contrast="high"]) .asset-new[data-tool="sfx"] { background: linear-gradient(#ffc78f, #f79a33 48%, #ee8318 52%, #d06a08); }
 :root:root:not([data-contrast="high"]) .asset-new[data-tool="music"] { background: linear-gradient(#a5ea83, #5fcb3e 48%, #43b024 52%, #2f9216); }
-:root:root:not([data-contrast="high"]) .asset-new[data-tool="scene"] { background: linear-gradient(#95c8ff, #4c9cf2 48%, #2b7fdc 52%, #1d64ba); }
 :root:root:not([data-contrast="high"]) .asset-new:hover { filter: brightness(1.08); }
 
 /* Editor tabs: portal tabs with rounded tops; the open one joins the page. */
@@ -309,9 +308,8 @@
   font-family: var(--font-display); font-weight: bold; font-size: 12px; letter-spacing: 0; text-transform: none;
 }
 :root:root:not([data-contrast="high"]) .asset-tool { --font-mono: var(--font-display); }
-:root:root:not([data-contrast="high"]) .asset-tool .sc-code { font-family: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
-:root:root:not([data-contrast="high"]) .asset-tool :is(.at-tag, .at-saved, .sfx-group-title, .sc-field-label, .mu-swing)::before,
-:root:root:not([data-contrast="high"]) .asset-tool :is(.at-tag, .at-saved, .sfx-group-title, .sc-field-label) { letter-spacing: 0; text-transform: none; }
+:root:root:not([data-contrast="high"]) .asset-tool :is(.at-tag, .at-saved, .sfx-group-title, .mu-swing)::before,
+:root:root:not([data-contrast="high"]) .asset-tool :is(.at-tag, .at-saved, .sfx-group-title) { letter-spacing: 0; text-transform: none; }
 
 /* The color blocks (sound presets, patterns, song slots) are glossy
    buttons in their own color, like every other button. */

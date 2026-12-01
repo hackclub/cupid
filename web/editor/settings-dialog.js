@@ -297,7 +297,7 @@ function buildSections(shortcutGroups) {
     {
       id: 'hackatime', label: 'Hackatime', icon: 'clock', rows: [
         { key: 'hackatimeKey', label: 'Hackatime', desc: h('span', {}, h('a', { href: 'https://hackatime.hackclub.com', target: '_blank', rel: 'noopener' }, 'Hackatime'), ' tracks your coding hours for Cupid. Press Connect Hackatime to get your key through your Cupid account in one click, or paste the key from your ', h('a', { href: 'https://hackatime.hackclub.com/my/settings', target: '_blank', rel: 'noopener' }, 'Hackatime settings'), '. Your key is saved in this browser.'), keywords: 'wakatime time tracking hack club hours api key', control: () => hackatimeKeyControl() },
-        { key: 'hackatimeArt', label: 'Send design time to Hackatime', desc: 'When you work in the scene, sprite, sound effect and music editors, Hackatime records that time as designing. Only coding time counts toward your hours for Cupid ships.', keywords: 'scene sprite sound music designing art', control: () => switchControl('hackatimeArt') },
+        { key: 'hackatimeArt', label: 'Send design time to Hackatime', desc: 'When you work in the sprite, sound effect and music editors, Hackatime records that time as designing. Only coding time counts toward your hours for Cupid ships.', keywords: 'sprite sound music designing art', control: () => switchControl('hackatimeArt') },
       ],
     },
     {

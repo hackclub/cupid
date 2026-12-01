@@ -104,7 +104,7 @@ To try running the player on its own host (described below), add
   `/api/v1/users/my/stats`), and never adds projects up itself, since time
   tracked in two projects at once would count twice.
 - **Only coding counts:** time that Hackatime files as "designing" (the
-  editor sends it for its art, sound, music and scene tools) doesn't count
+  editor sends it for its art, sound and music tools) doesn't count
   at all, and time that it files as AI coding counts at most a third.
   Reviewers start from the hours with these caps applied. Ships that were
   approved when art counted for up to 30% keep that rule in their YSWS

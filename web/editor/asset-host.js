@@ -1,5 +1,5 @@
-// Opens project files in the asset tools (assets/: the sprite, sound effect,
-// music and scene editors) instead of the code editor. Each open file gets its own
+// Opens project files in the asset tools (assets/: the sprite, sound effect
+// and music editors) instead of the code editor. Each open file gets its own
 // tool instance, kept alive while its tab is open, so undo history and the
 // view survive switching tabs.
 //
@@ -17,8 +17,7 @@
 //   list()                      every file path in the project
 //   write(path, data, from)     Promise: writes a file and updates the tree
 //   setDirty(path, dirty)
-//   open(path)                  opens a file in its own tab (the scene editor
-//                               opens scripts in the code editor with it)
+//   open(path)                  opens a file in its own tab
 // }
 
 import * as ui from './ui.js';

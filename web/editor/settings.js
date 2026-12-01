@@ -37,7 +37,7 @@ export const DEFAULTS = {
   // Hackatime (hackatime.js)
   hackatimeKey: '',
   hackatimeUrl: CONFIG.hackatimeUrl || 'https://hackatime.hackclub.com/api/hackatime/v1',
-  hackatimeArt: true,       // send time in the scene, sprite, sound and music editors to Hackatime (as designing)
+  hackatimeArt: true,       // send time in the sprite, sound and music editors to Hackatime (as designing)
 };
 
 let values = load();

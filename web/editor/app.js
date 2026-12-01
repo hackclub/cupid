@@ -52,7 +52,7 @@ let editor;
 let runner;
 let consolePanel;
 let tree;
-let assets; // the sprite, sound, music and scene editors (asset-host.js)
+let assets; // the sprite, sound and music editors (asset-host.js)
 let tracker; // Hackatime (hackatime.js)
 
 // ---------------------------------------------------------------------------
@@ -1183,7 +1183,7 @@ function commandList() {
       { id: 'nextTab', label: 'Next tab', keys: [[alt, ']']], run: () => cycleTab(1) },
       { id: 'prevTab', label: 'Previous tab', keys: [[alt, '[']], run: () => cycleTab(-1) },
       { id: 'import', label: 'Import files', icon: 'upload', run: () => importTarget('files', '') },
-      ...(assets?.tools || []).filter((t) => t.newAsset).map((t) => ({ id: `new-${t.id}`, label: `New ${t.newAsset.label.toLowerCase()}`, icon: { sprite: 'palette', sfx: 'volume', music: 'music', scene: 'scene' }[t.id] || 'plus', run: () => newAsset(t) })),
+      ...(assets?.tools || []).filter((t) => t.newAsset).map((t) => ({ id: `new-${t.id}`, label: `New ${t.newAsset.label.toLowerCase()}`, icon: { sprite: 'palette', sfx: 'volume', music: 'music' }[t.id] || 'plus', run: () => newAsset(t) })),
     ]],
     ['Project', [
       { id: 'projects', label: 'Open project', keys: [[m, 'O']], icon: 'folderOpen', run: openProjectsDialog },
@@ -1459,7 +1459,7 @@ function wireUi() {
 }
 
 // ---------------------------------------------------------------------------
-// Asset tools: new sprites, sounds, songs and scenes
+// Asset tools: new sprites, sounds and songs
 
 /** A tool wrote a file (its own, or a baked .wav next to it). */
 async function writeFromTool(path, data) {

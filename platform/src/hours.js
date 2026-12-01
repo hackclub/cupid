@@ -1,6 +1,6 @@
 // The YSWS rules for how many of a ship's tracked hours can be approved:
 // only coding counts. Time that Hackatime files as "designing" (the
-// editor's art, sound, music and scene tools send it) doesn't count at all,
+// editor's art, sound and music tools send it) doesn't count at all,
 // and time that it files as "ai coding" counts at most a third (Hack Club's
 // rule). Reviewers can approve less; approving more takes a written reason.
 

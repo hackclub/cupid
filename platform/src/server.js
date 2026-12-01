@@ -214,7 +214,6 @@ const TYPES = {
   '.wav': 'audio/wav',
   // The editor's examples (/editor/examples/…)
   '.lua': 'text/plain; charset=utf-8',
-  '.scene': 'application/json; charset=utf-8',
   '.sfx': 'application/json; charset=utf-8',
   '.song': 'application/json; charset=utf-8',
   '.ogg': 'audio/ogg',
