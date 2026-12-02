@@ -16,10 +16,11 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   telemetry: false,
 
-  // The design tokens are shared by the site, the editor and the player
-  // (web/shared/). The site's skin (site.css) comes with its layouts, and the
-  // editor's (app/editor/*.css) with its page, so neither restyles the other.
-  css: ['~~/../web/shared/tokens.css'],
+  // The design tokens and the scrollbars are shared by the site and the
+  // editor (web/shared/). The site's skin (site.css) comes with its layouts,
+  // and the editor's (app/editor/*.css) with its page, so neither restyles
+  // the other.
+  css: ['~~/../web/shared/tokens.css', '~~/../web/shared/scrollbars.css'],
   // Styles go in files, not in <style> tags in each page.
   features: { inlineStyles: false },
 

@@ -157,9 +157,12 @@ kbd {
 .icon { display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .icon svg { display: block; }
 
-#file-tree, #console-output, .dialog-body, .settings-content, .settings-nav, .project-list, .quick-list, #preview {
-  scrollbar-width: thin;
-  scrollbar-color: var(--surface-3) transparent;
+/* Thin scrollbars in Firefox; elsewhere the shared ones (web/shared/scrollbars.css). */
+@supports not selector(::-webkit-scrollbar) {
+  #file-tree, #console-output, .dialog-body, .settings-content, .settings-nav, .project-list, .quick-list, #preview {
+    scrollbar-width: thin;
+    scrollbar-color: var(--surface-3) transparent;
+  }
 }
 
 /* ----------------------------------------------------------------------- */
