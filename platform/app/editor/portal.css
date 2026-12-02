@@ -6,9 +6,11 @@
  * are neutral gray in both themes, so their color doesn't tint what you
  * see. The texture is quiet, like the site's: soft gradients from a lighter
  * shade down to the color, hairline edges a little darker than what they
- * edge, sunken fields, and a 1px highlight along the top of raised things.
- * Run is the one glossy button, like the main call to action on a page of
- * the site. Dialogs look like small windows with a purple title bar.
+ * edge, and sunken fields. Every button is those two things, a gradient
+ * and an edge. Run and Play are the glossy ones, like the main call to
+ * action on a page of the site: a hard split in the middle, an edge, and a
+ * gold ring on hover. Dialogs look like small windows with a purple title
+ * bar.
  *
  * Every rule starts with :root:root:not([data-contrast="high"]), so high
  * contrast keeps the plain black-and-white look from editor.css, and the
@@ -88,6 +90,9 @@
   --btn-sheen: linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0));
   --rim: rgba(0, 0, 0, 0.2);
   --hi: rgba(255, 255, 255, 0.4);
+  /* The gloss of Run and Play, the same as the site's. */
+  --gloss-green: linear-gradient(#8fdc6c, #56bd36 48%, #3a9f20 52%, #2c8a16);
+  --gloss-green-line: #1d5a10;
   /* The field you type in. */
   --input-rim: #a8a8ae;
   --field-focus: #fffbe0;
@@ -144,16 +149,15 @@
 :root:root:not([data-contrast="high"]) :focus-visible { outline: 2px dotted var(--focus); outline-offset: 1px; }
 
 /* ----------------------------------------------------------------- Buttons
- * A light top half over the button's color, a hairline edge and a
- * highlight along the top. The base (editor.css) darkens them on hover;
- * pressed, the top half goes and an inset shadow sinks them. Nothing
- * moves. */
+ * A light top half over the button's color and a hairline edge. The base
+ * (editor.css) darkens them on hover; pressed, the top half goes and an
+ * inset shadow sinks them. Nothing moves. */
 
 :root:root:not([data-contrast="high"]) :is(.btn, .asset-tool .at-btn) {
   border-radius: var(--r-0); font: bold 12px/1 var(--font-ui); letter-spacing: 0; text-transform: none;
 }
 :root:root:not([data-contrast="high"]) :is(.btn:not(.ghost), .asset-tool .at-btn) {
-  background-image: var(--btn-sheen); border-color: var(--rim); box-shadow: inset 0 1px 0 var(--hi);
+  background-image: var(--btn-sheen); border-color: var(--rim); box-shadow: none;
 }
 :root:root:not([data-contrast="high"]) :is(.btn:not(.ghost), .asset-tool .at-btn):active:not(:disabled) {
   background-image: none; box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.25);
@@ -212,7 +216,7 @@
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 30px; min-height: 30px; border: 1px solid #140b28; border-radius: 3px;
   background: linear-gradient(color-mix(in srgb, var(--btn-bg) 84%, #fff), var(--btn-bg));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  box-shadow: none;
   color: var(--btn-fg); font: bold 12px/1 var(--font-ui); letter-spacing: 0; text-transform: none;
 }
 :root:root:not([data-contrast="high"]) .topbar :is(.btn, .project-btn, .account-btn, .coins) { padding: 0 12px; }
@@ -232,19 +236,20 @@
   background: color-mix(in srgb, var(--btn-bg) 70%, #000); color: var(--btn-fg); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45);
 }
 :root:root:not([data-contrast="high"]) .topbar :is(.btn, .icon-btn):disabled { opacity: 0.45; }
-:root:root:not([data-contrast="high"]) .topbar #btn-publish { --btn-bg: var(--solid-pink); border-color: #7a0f3a; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.25); }
-/* Run: the glossy one. */
+:root:root:not([data-contrast="high"]) .topbar #btn-publish { --btn-bg: var(--solid-pink); border-color: #7a0f3a; }
+/* Run: the glossy one. Its white text keeps a faint dark shadow, because
+   the top half is light. While the game runs it's on: darker and flat, like
+   the other buttons. */
 :root:root:not([data-contrast="high"]) .topbar #btn-run {
   --btn-bg: var(--solid-green); font-size: 13px; padding: 0 14px 0 11px;
-  border: 1px solid #1a5a0e; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.3);
-  background: linear-gradient(#5cc43d, #3fa22a 49%, #2a8019 51%, #236d14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  border: 1px solid var(--gloss-green-line); text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.3);
+  background: var(--gloss-green); box-shadow: none;
 }
 :root:root:not([data-contrast="high"]) .topbar #btn-run:hover:not(:disabled) {
-  background: linear-gradient(#5cc43d, #3fa22a 49%, #2a8019 51%, #236d14); filter: brightness(1.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 0 3px rgba(255, 204, 51, 0.55);
+  background: var(--gloss-green); filter: brightness(1.06); box-shadow: 0 0 0 3px rgba(255, 204, 51, 0.55);
 }
 :root:root:not([data-contrast="high"]) .topbar #btn-run:active:not(:disabled), :root:root:not([data-contrast="high"]) .topbar #btn-run.running {
-  background: linear-gradient(#236d14, #2a8019 49%, #3fa22a 51%, #4fb434); filter: none; box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45);
+  background: color-mix(in srgb, var(--solid-green) 80%, #000); filter: none; box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45);
 }
 
 /* ----------------------------------------------------------------- Panels
@@ -268,7 +273,6 @@
 /* "New asset" buttons: one raised block of color per tool, with white text. */
 :root:root:not([data-contrast="high"]) .asset-new {
   border-radius: 3px; color: #fff; background-image: var(--sheen); border-color: rgba(0, 0, 0, 0.28);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25); text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.25);
 }
 :root:root:not([data-contrast="high"]) .asset-new:active { background-image: none; box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.3); }
 :root:root:not([data-contrast="high"]) .asset-new .icon { color: #fff; }
@@ -296,12 +300,11 @@
 /* The Play button over the game is glossy, like Run. */
 :root:root:not([data-contrast="high"]) .play-big {
   width: auto; height: 52px; padding: 0 24px 0 20px; gap: 8px; border-radius: 26px; color: #fff;
-  background: linear-gradient(#5cc43d, #3fa22a 49%, #2a8019 51%, #236d14); border: 1px solid #1a5a0e;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  background: var(--gloss-green); border: 1px solid var(--gloss-green-line); box-shadow: none;
 }
 :root:root:not([data-contrast="high"]) .play-big::after { content: "Play"; font: bold 19px/1 var(--font-display); text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.35); }
-:root:root:not([data-contrast="high"]) .play-big:hover { filter: brightness(1.08); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 0 4px rgba(255, 204, 51, 0.55); }
-:root:root:not([data-contrast="high"]) .play-big:active { filter: brightness(0.88); box-shadow: inset 0 3px 4px rgba(0, 0, 0, 0.3); }
+:root:root:not([data-contrast="high"]) .play-big:hover { filter: brightness(1.06); box-shadow: 0 0 0 4px rgba(255, 204, 51, 0.55); }
+:root:root:not([data-contrast="high"]) .play-big:active { filter: brightness(0.9); box-shadow: inset 0 3px 4px rgba(0, 0, 0, 0.3); }
 
 /* ----------------------------------------------------------------- Menus, dialogs, notes */
 
@@ -358,8 +361,7 @@
 /* Play buttons are green, like Run; while a song plays, its button turns
    red (stop). */
 :root:root:not([data-contrast="high"]) .asset-tool :is(.sfx-play, .mu-play) {
-  border-radius: 4px; color: #fff; background: var(--sheen) var(--solid-green); border: 1px solid #1a5a0e;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  border-radius: 4px; color: #fff; background: var(--sheen) var(--solid-green); border: 1px solid var(--gloss-green-line);
 }
 :root:root:not([data-contrast="high"]) .asset-tool :is(.sfx-play, .mu-play):active { background-image: none; box-shadow: inset 0 3px 4px rgba(0, 0, 0, 0.3); }
 :root:root:not([data-contrast="high"]) .asset-tool .mu-play.playing { background-color: var(--solid-red); border-color: #7d1712; color: #fff; }
