@@ -102,6 +102,31 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.95em; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 ::selection { background: var(--selection); }
 
+/* Scrollbars, as in the editor: a raised violet thumb in a sunken track.
+ * Hover lightens it and a press sinks it. The page's own scrollbar runs
+ * beside the wallpaper, so its track is the wall's color. Firefox can't
+ * draw the bevels and only takes the colors. */
+::-webkit-scrollbar { width: 14px; height: 14px; }
+::-webkit-scrollbar-track { background: var(--bg-2); box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.18); }
+::-webkit-scrollbar-corner { background: var(--bg-2); }
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, #a98af0, var(--violet) 50%, #5b34b0);
+  border: 1px solid var(--head-2);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.45), inset -1px -1px 0 rgba(0, 0, 0, 0.3);
+}
+::-webkit-scrollbar-thumb:horizontal { background: linear-gradient(180deg, #a98af0, var(--violet) 50%, #5b34b0); }
+::-webkit-scrollbar-thumb:hover { background: linear-gradient(90deg, #c3a8ff, #9466ea 50%, #6338bb); }
+::-webkit-scrollbar-thumb:horizontal:hover { background: linear-gradient(180deg, #c3a8ff, #9466ea 50%, #6338bb); }
+::-webkit-scrollbar-thumb:active { box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.3), inset -1px -1px 0 rgba(255, 255, 255, 0.35); }
+/* Chrome takes the page's scrollbar from body (its overflow is set there). */
+html::-webkit-scrollbar-track, body::-webkit-scrollbar-track { background: #140b27; box-shadow: inset 1px 0 0 #0a0414; }
+html::-webkit-scrollbar-corner, body::-webkit-scrollbar-corner { background: #140b27; }
+html::-webkit-scrollbar-thumb, body::-webkit-scrollbar-thumb { border-color: #0a0414; }
+@supports not selector(::-webkit-scrollbar) {
+  html { scrollbar-color: var(--violet) var(--wall); }
+  body { scrollbar-color: var(--violet) var(--bg-2); }
+}
+
 .skip {
   position: absolute; left: 16px; top: -60px; z-index: 100;
   padding: 8px 12px; background: var(--yellow); color: #000; font-weight: bold; border: 1px solid #000;
