@@ -100,8 +100,8 @@ await step('it boots: a project, its files, the code editor', async () => {
   await send('Page.navigate', { url: `${BASE}/editor` });
   await waitFor('!!window.studio && !document.querySelector("#app").classList.contains("booting")', 'the editor to boot', 30000);
   await waitFor('!!document.querySelector(".cm-editor")', 'CodeMirror');
-  const files = await js('[...document.querySelectorAll("#file-tree [role=treeitem]")].map((e) => e.textContent.trim())');
-  if (!files.some((f) => f.includes('main.lua'))) throw new Error(`no main.lua in the tree: ${files}`);
+  // A new visitor's first project is the example game, fetched from the site.
+  await waitFor(`[...document.querySelectorAll("#file-tree [role=treeitem]")].some((e) => e.textContent.includes("main.lua"))`, 'main.lua in the tree');
 });
 await step('a file opens in a tab, and typing changes it', async () => {
   await js(`(() => { const item = [...document.querySelectorAll('#file-tree [role=treeitem]')].find((e) => e.textContent.includes('main.lua')); item.click(); return true; })()`);

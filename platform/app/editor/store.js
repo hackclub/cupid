@@ -148,9 +148,24 @@ export async function openFirstProject() {
   const projects = await fs.listProjects();
   const last = LS.get('lws.lastProject');
   const target = projects.find((p) => p.id === last) || projects[0];
-  if (target) await openProject(target.id);
-  else {
-    const p = await fs.createProject('My First Game', await loadTemplateFiles(BLANK));
+  if (target) {
+    await openProject(target.id);
+    return;
+  }
+  // A new visitor starts with the example game (examples/index.json's
+  // "starter"), or with a blank project when the examples can't load.
+  let p = null;
+  try {
+    const starter = (await loadExampleIndex()).find((t) => t.id === 'starter');
+    if (starter) p = await fs.createProject(starter.name, await loadTemplateFiles(starter));
+  } catch (e) {
+    console.warn('The example game could not be loaded', e);
+  }
+  if (p) {
+    await openProject(p.id);
+    parts.consolePanel.info(`Welcome to Cupid! This is ${p.name}, a whole game made with LÖVE. Press F5 to play it, change anything you like, or start your own game from the project menu.`);
+  } else {
+    p = await fs.createProject('My First Game', await loadTemplateFiles(BLANK));
     await openProject(p.id);
     parts.consolePanel.info('Welcome to Cupid! Press F5 to run, or open the project menu to try the examples.');
   }

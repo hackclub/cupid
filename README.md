@@ -78,7 +78,7 @@ a game is plain LÖVE code: Cupid has no scene editor or engine of its own.
   "designing", which doesn't count.
 - Each tool has a **Copy Lua** button. It copies the code that you need to use the asset.
 - A synthesizer written in JavaScript makes the sounds. It works like the synthesizer in smitten.
-- The **Heart Catcher** template uses all three tools.
+- **Cupid's Descent**, the example game that the editor opens first, uses all three tools.
 
 ## Shipping
 
