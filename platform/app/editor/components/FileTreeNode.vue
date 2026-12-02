@@ -3,7 +3,7 @@
 // tree (FileTree.vue) listens to it, and its listeners land on the row.
 import { computed, ref } from 'vue';
 import { iconFor, assetKind } from '../file-types.js';
-import FileTreeIcon from './FileTreeIcon.vue';
+import EditorIcon from './EditorIcon.vue';
 
 const props = defineProps({
   /** {path, name, kind: 'file'|'dir', data, depth, open, dirty} */
@@ -50,8 +50,8 @@ function onMenu(e) {
     :data-kind="node.kind"
     :data-asset="isDir ? '' : assetKind(node.path)"
   >
-    <span class="twisty"><FileTreeIcon v-if="isDir" :name="node.open ? 'chevronDown' : 'chevronRight'" :size="14" /></span>
-    <FileTreeIcon :name="typeIcon" :size="15" />
+    <span class="twisty"><EditorIcon v-if="isDir" :name="node.open ? 'chevronDown' : 'chevronRight'" :size="14" /></span>
+    <EditorIcon :name="typeIcon" :size="15" />
     <span class="name">{{ node.name }}</span>
     <span v-if="node.dirty" class="dirty-dot" title="Unsaved changes" aria-label="Unsaved changes" />
     <button
@@ -62,7 +62,7 @@ function onMenu(e) {
       :aria-label="`Actions for ${node.name}`"
       @click.stop="onMenu"
     >
-      <FileTreeIcon name="more" :size="14" />
+      <EditorIcon name="more" :size="14" />
     </button>
   </div>
 </template>

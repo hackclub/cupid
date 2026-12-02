@@ -1,0 +1,55 @@
+<script setup>
+// The top bar: the file panel's toggle, the logo, the project (it opens the
+// Projects dialog), the run controls, sharing, exporting and publishing, the
+// account and its coins, help and settings.
+import { computed } from 'vue';
+import {
+  state, isActiveRun, run, stop, togglePause, toggleSidebar, openProjectsDialog, share, showExportMenu, publish, showHelpMenu, showSettings,
+} from '../store.js';
+import EditorIcon from './EditorIcon.vue';
+import EditorBrand from './EditorBrand.vue';
+import EditorAccount from './EditorAccount.vue';
+
+const active = computed(() => isActiveRun(state.runState));
+const paused = computed(() => state.runState === 'paused');
+const canPause = computed(() => state.runState === 'running' || paused.value);
+</script>
+
+<template>
+  <header class="topbar">
+    <button id="btn-sidebar" class="icon-btn" type="button" title="Toggle file panel (Ctrl+B)" aria-label="Toggle file panel" :aria-pressed="String(state.sidebarVisible)" @click="toggleSidebar"><EditorIcon name="sidebar" /></button>
+    <EditorBrand />
+    <span class="topbar-sep" aria-hidden="true" />
+    <button id="btn-project" class="project-btn" type="button" aria-haspopup="dialog" title="Projects (Ctrl+O)" @click="openProjectsDialog">
+      <span id="project-name" class="project-name">{{ state.project ? state.project.name : 'Loading…' }}</span>
+      <span class="chev"><EditorIcon name="chevronDown" :size="14" /></span>
+    </button>
+    <span class="topbar-sep" aria-hidden="true" />
+
+    <div class="toolbar run-controls" role="toolbar" aria-label="Run controls">
+      <button id="btn-run" :class="['btn', 'primary', 'run-btn', 'cta', { running: active }]" type="button" :title="active ? 'Save and restart (F5 or Ctrl+Enter)' : 'Save and run (F5 or Ctrl+Enter)'" @click="run()"><EditorIcon name="play" :size="14" /><span class="label">Run</span></button>
+      <button id="btn-stop" class="icon-btn" type="button" title="Stop (Shift+F5)" aria-label="Stop" :disabled="!active" @click="stop"><EditorIcon name="stop" /></button>
+      <button id="btn-restart" class="icon-btn" type="button" title="Restart (F5)" aria-label="Restart" :disabled="!active && !state.hasRun" @click="run()"><EditorIcon name="restart" /></button>
+      <button id="btn-pause" class="icon-btn" type="button" :title="paused ? 'Resume (F8)' : 'Pause (F8)'" :aria-label="paused ? 'Resume' : 'Pause'" :aria-pressed="String(paused)" :disabled="!canPause" @click="togglePause"><EditorIcon :name="paused ? 'play' : 'pause'" /></button>
+    </div>
+
+    <div class="spacer" />
+
+    <div class="toolbar" role="toolbar" aria-label="Project actions">
+      <button id="btn-share" class="btn ghost" type="button" title="Copy a link that contains this project" @click="share"><EditorIcon name="link" /><span class="label">Share</span></button>
+      <button id="btn-export" class="btn ghost" type="button" aria-haspopup="menu" title="Export or download the project" @click="showExportMenu($event.currentTarget)"><EditorIcon name="download" /><span class="label">Export</span></button>
+      <span class="topbar-sep" aria-hidden="true" />
+      <button
+        id="btn-publish"
+        class="btn cta"
+        type="button"
+        :title="state.published ? `Update ${state.published.url.replace(/^https?:\/\//, '')}` : 'Publish this game to the Cupid site, to share it and ship it'"
+        @click="publish"
+      ><EditorIcon name="rocket" :size="14" /><span class="label">{{ state.published ? 'Update' : 'Publish' }}</span></button>
+      <EditorAccount />
+      <span class="topbar-sep" aria-hidden="true" />
+      <button id="btn-help" class="icon-btn" type="button" aria-haspopup="menu" title="Help" aria-label="Help" @click="showHelpMenu($event.currentTarget)"><EditorIcon name="help" /></button>
+      <button id="btn-settings" class="icon-btn" type="button" title="Settings (Ctrl+,)" aria-label="Settings" @click="showSettings()"><EditorIcon name="settings" /></button>
+    </div>
+  </header>
+</template>

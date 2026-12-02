@@ -1,6 +1,6 @@
 <script setup>
 // A few choices side by side. options: [[value, label, icon?]]
-import SettingsIcon from './SettingsIcon.vue';
+import EditorIcon from './EditorIcon.vue';
 
 const props = defineProps({
   modelValue: { type: null, default: undefined },
@@ -11,6 +11,6 @@ const emit = defineEmits(['update:modelValue']);
 
 <template>
   <div class="segmented" role="group">
-    <button v-for="[value, label, iconName] in props.options" :key="String(value)" type="button" :aria-pressed="String(props.modelValue === value)" @click="emit('update:modelValue', value)"><SettingsIcon v-if="iconName" :name="iconName" :size="14" />{{ label }}</button>
+    <button v-for="[value, label, iconName] in props.options" :key="String(value)" type="button" :aria-pressed="String(props.modelValue === value)" @click="emit('update:modelValue', value)"><EditorIcon v-if="iconName" :name="iconName" :size="14" />{{ label }}</button>
   </div>
 </template>

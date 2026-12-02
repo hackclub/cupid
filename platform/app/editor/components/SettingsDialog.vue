@@ -8,7 +8,7 @@
 import { computed, provide, reactive, ref, onUnmounted } from 'vue';
 import { confirmDialog } from '../ui.js';
 import { settings } from '../settings.js';
-import SettingsIcon from './SettingsIcon.vue';
+import EditorIcon from './EditorIcon.vue';
 import SettingsRow from './SettingsRow.vue';
 import SettingsShortcuts from './SettingsShortcuts.vue';
 
@@ -43,7 +43,7 @@ const matches = computed(() => {
   if (!q.value) return [];
   return props.sections
     .filter((s) => s.searchable !== false)
-    .map((s) => ({ section: s, rows: s.rows.filter((r) => `${r.label} ${descText(r)} ${s.label}`.toLowerCase().includes(q.value)) }))
+    .map((s) => ({ section: s, rows: s.rows.filter((r) => `${r.label} ${descText(r)} ${r.keywords || ''} ${s.label}`.toLowerCase().includes(q.value)) }))
     .filter((m) => m.rows.length);
 });
 
@@ -62,13 +62,13 @@ async function reset() {
 
 <template>
   <nav class="settings-nav" aria-label="Settings sections">
-    <button v-for="s in props.sections" :key="s.id" type="button" :data-id="s.id" :aria-current="String(!q && s.id === current)" @click="pick(s.id)"><SettingsIcon :name="s.icon" :size="15" />{{ s.label }}</button>
+    <button v-for="s in props.sections" :key="s.id" type="button" :data-id="s.id" :aria-current="String(!q && s.id === current)" @click="pick(s.id)"><EditorIcon :name="s.icon" :size="15" />{{ s.label }}</button>
     <div class="nav-spacer" />
-    <button type="button" @click="reset"><SettingsIcon name="restart" :size="15" />Reset to defaults</button>
+    <button type="button" @click="reset"><EditorIcon name="restart" :size="15" />Reset to defaults</button>
   </nav>
   <div ref="content" class="settings-content">
     <div class="settings-search">
-      <SettingsIcon name="search" :size="14" />
+      <EditorIcon name="search" :size="14" />
       <input v-model="query" class="input" type="search" placeholder="Search settings" aria-label="Search settings" spellcheck="false">
     </div>
     <template v-if="q">

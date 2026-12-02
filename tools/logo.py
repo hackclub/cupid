@@ -3,11 +3,11 @@
 word "Cupid" in pixel letters (LETTERS below). This script writes both, as
 SVGs of square pixels, wherever they're used:
 
-  platform/app/components/SiteLogo.vue  the site's header (Nuxt)
-  platform/public/favicon.svg           the site's tab icon (and the PNGs below)
+  platform/app/components/SiteLogo.vue            the site's header (Nuxt)
+  platform/public/favicon.svg                     the site's tab icon (and the PNGs below)
   platform/public/favicon-32.png, apple-touch-icon.png
-  platform/app/pages/editor/index.vue   the editor's top bar
-  web/player/player.html                the player's loading screen and tab icon
+  platform/app/editor/components/EditorBrand.vue  the editor's top bar and loading screen
+  web/player/player.html                          the player's loading screen and tab icon
 
 In those files the logo sits between markers, which say what goes there and
 how many screen pixels each of its pixels gets:
@@ -272,7 +272,7 @@ def main():
     # The icon as a data: address, with no > in it, so ICON_LINK finds the whole tag.
     icon_link = '<link rel="icon" href="data:image/svg+xml,' + quote(icon.replace('"', "'"), safe=" =:/'") + '">'
 
-    for rel in ['platform/app/components/SiteLogo.vue', 'platform/app/pages/editor/index.vue', 'web/player/player.html']:
+    for rel in ['platform/app/components/SiteLogo.vue', 'platform/app/editor/components/EditorBrand.vue', 'web/player/player.html']:
         path = ROOT / rel
         text = path.read_text()
         new = fill_markers(text)

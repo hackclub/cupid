@@ -3,7 +3,7 @@
 // copy, clear) and the output of the game and the editor. console.js mounts
 // it into #console-panel and passes its calls on (log, error, info, ...).
 import { computed, nextTick, ref, shallowReactive, watch } from 'vue';
-import ConsoleIcon from './ConsoleIcon.vue';
+import EditorIcon from './EditorIcon.vue';
 import ConsoleLines from './ConsoleLines.vue';
 
 const MAX_LINES = 5000;
@@ -168,13 +168,13 @@ defineExpose({
         <option value="out">Output</option>
         <option value="err">Errors</option>
       </select>
-      <button id="console-autoscroll" class="icon-btn small toggle" type="button" title="Auto-scroll" aria-label="Auto-scroll" :aria-pressed="String(autoscroll)" @click="setAutoscroll(!autoscroll)"><ConsoleIcon name="scrollDown" /></button>
-      <button id="console-copy" class="icon-btn small" type="button" title="Copy console output" aria-label="Copy console output" @click="copyAll"><ConsoleIcon name="copy" /></button>
-      <button id="console-clear" class="icon-btn small" type="button" title="Clear console" aria-label="Clear console" @click="clear"><ConsoleIcon name="clear" /></button>
+      <button id="console-autoscroll" class="icon-btn small toggle" type="button" title="Auto-scroll" aria-label="Auto-scroll" :aria-pressed="String(autoscroll)" @click="setAutoscroll(!autoscroll)"><EditorIcon name="scrollDown" /></button>
+      <button id="console-copy" class="icon-btn small" type="button" title="Copy console output" aria-label="Copy console output" @click="copyAll"><EditorIcon name="copy" /></button>
+      <button id="console-clear" class="icon-btn small" type="button" title="Clear console" aria-label="Clear console" @click="clear"><EditorIcon name="clear" /></button>
     </div>
   </div>
   <div id="console-output" ref="output" :class="wrap ? null : 'nowrap'" role="log" aria-live="polite" tabindex="0" @scroll="onScroll" @click="onClick">
-    <div v-if="!runs.length" class="console-empty"><ConsoleIcon name="terminal" :size="20" /><span>Output from print() and errors will appear here.</span></div>
+    <div v-if="!runs.length" class="console-empty"><EditorIcon name="terminal" :size="20" /><span>Output from print() and errors will appear here.</span></div>
     <ConsoleLines v-for="run in runs" :key="run.id" :lines="run.lines" :level="level" :filter="filter" :timestamps="timestamps" />
   </div>
 </template>

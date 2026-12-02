@@ -3,7 +3,7 @@
 // and the thumbnail. PublishDialog.vue keeps the state; the thumbnail's
 // menu is its too ('choose-thumb' with the thumbnail button).
 import { ref, watch, onBeforeUnmount } from 'vue';
-import { icon } from '../ui.js';
+import EditorIcon from './EditorIcon.vue';
 
 const props = defineProps({
   user: { type: Object, required: true },
@@ -18,7 +18,6 @@ const title = defineModel('title', { type: String, default: '' });
 const description = defineModel('description', { type: String, default: '' });
 const emit = defineEmits(['choose-thumb', 'sign-out']);
 
-const heart = icon('heart', 14).innerHTML;
 const titleInput = ref(null);
 const thumbBox = ref(null);
 const short = (url) => url.replace(/^https?:\/\//, '');
@@ -43,7 +42,7 @@ defineExpose({ focusTitle: () => titleInput.value?.focus() });
 
 <template>
   <div class="publish-who">
-    <span class="icon" aria-hidden="true" v-html="heart" />
+    <EditorIcon name="heart" :size="14" />
     <span>Publishing as <strong>{{ user.displayName || user.username }}</strong> @{{ user.username }}</span>
     <span class="spacer" />
     <button type="button" class="btn small ghost" @click="emit('sign-out')">Sign out</button>

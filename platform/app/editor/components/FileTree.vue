@@ -7,7 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue';
 import { dirName } from '../file-types.js';
 import FileTreeNode from './FileTreeNode.vue';
-import FileTreeIcon from './FileTreeIcon.vue';
+import EditorIcon from './EditorIcon.vue';
 
 const INTERNAL_TYPE = 'application/x-lws-path';
 
@@ -236,7 +236,7 @@ onBeforeUnmount(() => {
 <template>
   <div v-if="!rows.length" class="tree-empty">
     <p>This project has no files yet.</p>
-    <button type="button" class="btn small" @click="opts.onEmptyAction?.('new-file')"><FileTreeIcon name="filePlus" />New file</button>
+    <button type="button" class="btn small" @click="opts.onEmptyAction?.('new-file')"><EditorIcon name="filePlus" />New file</button>
     <p class="hint">or drop files and folders here</p>
   </div>
   <template v-else>

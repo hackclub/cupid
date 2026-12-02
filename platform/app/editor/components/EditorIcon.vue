@@ -1,14 +1,15 @@
 <script setup>
-// One of ui.js's icons, as the same <span class="icon"> its icon() makes.
+// One of the editor's icons (ui.js), as the same <span class="icon"> that
+// ui.js's icon() makes. Every component draws its icons with this one.
 import { computed } from 'vue';
-import { icon } from '../ui.js';
+import { iconSvg } from '../ui.js';
 
 const props = defineProps({
   name: { type: String, required: true },
   size: { type: Number, default: 16 },
 });
 
-const svg = computed(() => icon(props.name, props.size).innerHTML);
+const svg = computed(() => iconSvg(props.name, props.size));
 </script>
 
 <template>

@@ -1,6 +1,6 @@
 // The console panel: game output, errors with clickable file:line links,
 // filtering and auto-scroll. The panel itself is a Vue component
-// (components/ConsolePanel.vue) mounted into #console-panel; this module
+// (components/ConsolePanel.vue) mounted in #console-panel; this module
 // finds file locations in text and keeps the API the app calls.
 
 import { createApp } from 'vue';
@@ -34,19 +34,18 @@ function linkify(text, fileExists) {
 
 export class ConsolePanel {
   /**
-   * root, controls: no longer used. The component draws the header and
-   * #console-output itself, into #console-panel; the arguments stay so
-   * callers don't change.
+   * container: the element the panel is drawn in (#console-panel). The
+   * component draws the header and #console-output itself.
    * opts: {fileExists(path), onOpenLocation(path, line), onCopied(lineCount)}
    */
-  constructor(root, controls, opts = {}) {
+  constructor(container, opts = {}) {
     const fileExists = opts.fileExists || (() => false);
     this.opts = opts;
     this.view = createApp(ConsolePanelView, {
       linkify: (text) => linkify(text, fileExists),
       onOpenLocation: (path, line) => this.opts.onOpenLocation?.(path, line),
       onCopied: (n) => this.opts.onCopied?.(n),
-    }).mount(document.getElementById('console-panel'));
+    }).mount(container);
   }
 
   /** The #console-output element. */

@@ -782,6 +782,9 @@ kbd {
   color: var(--fg-muted); background: inherit; z-index: 3; font: 700 12px/1 var(--font-mono); text-transform: uppercase; letter-spacing: .08em;
 }
 #app:not(.booting) #editor-loading { display: none; }
+/* The page's loading screen, before the editor has loaded (components/EditorLoading.vue). */
+#workspace.workspace-loading { position: relative; background: var(--bg); }
+.loading-spacer { visibility: hidden; }
 /* The spinner: a square that blinks pink and yellow. Nothing turns. */
 .spinner {
   width: 14px; height: 14px; border-radius: 0;

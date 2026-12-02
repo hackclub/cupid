@@ -246,8 +246,9 @@ async function main() {
     await test("the editor is the site's own page, with the editor's CSP (it frames the player)", async () => {
       const r = await call('GET', '/editor', { headers: { Accept: 'text/html' } });
       assert.equal(r.status, 200);
+      // The server sends the loading screen; the editor itself runs in the browser.
       assert.match(r.text, /<div id="app" class="booting">/);
-      assert.match(r.text, /id="editor-host"/);
+      assert.match(r.text, /Loading editor…/);
       assert.ok(!r.text.includes('class="footer"'), "the site's footer isn't on the editor");
       const allowed = scriptSrc(r);
       for (const hash of inlineScriptHashes(r.text)) assert.ok(allowed.includes(hash), `${hash} isn't in ${allowed}`);

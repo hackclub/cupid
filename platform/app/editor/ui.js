@@ -1,6 +1,8 @@
 // Small UI toolkit: element builder, icons, dialogs, menus and toasts.
-// h() and icon() build DOM; the dialogs, menus and toasts are Vue components
-// (components/OverlayHost.vue) that the functions below show.
+// h() and icon() build DOM, for the modules that still make their own (the
+// fallback code editor, account.js and publish.js); the dialogs, menus and
+// toasts are Vue components (components/OverlayHost.vue) that the functions
+// below show.
 
 import { createApp, h as vh, nextTick, reactive, shallowReactive } from 'vue';
 import OverlayHost from './components/OverlayHost.vue';
@@ -89,20 +91,18 @@ const ICONS = {
   hash: '<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>',
 };
 
+/** An icon's SVG markup. The Vue components draw it with components/EditorIcon.vue. */
+export function iconSvg(name, size = 16) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
+}
+
+/** An icon as a <span class="icon">, for DOM built with h(). */
 export function icon(name, size = 16) {
   const span = document.createElement('span');
   span.className = 'icon';
   span.setAttribute('aria-hidden', 'true');
-  span.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
+  span.innerHTML = iconSvg(name, size);
   return span;
-}
-
-/** Replace [data-icon] placeholders in static markup with SVG icons. */
-export function hydrateIcons(root = document) {
-  for (const el of root.querySelectorAll('[data-icon]')) {
-    el.prepend(icon(el.dataset.icon, Number(el.dataset.iconSize) || 16));
-    el.removeAttribute('data-icon');
-  }
 }
 
 // ---------------------------------------------------------------------------

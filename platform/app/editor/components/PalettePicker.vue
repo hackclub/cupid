@@ -3,7 +3,7 @@
 // and the items that match it. palette.js ranks the items (rank) and runs
 // the chosen one ('choose').
 import { ref, computed, watch, nextTick } from 'vue';
-import { icon } from '../ui.js';
+import EditorIcon from './EditorIcon.vue';
 
 const props = defineProps({
   placeholder: { type: String, default: '' },
@@ -21,8 +21,6 @@ const input = ref(null);
 const list = ref(null);
 
 const results = computed(() => props.rank(props.items, query.value.trim()));
-
-const svg = (name) => icon(name, 15).innerHTML;
 
 /** The label split into plain runs and matched characters. */
 function segments(text, marks) {
@@ -96,7 +94,7 @@ defineExpose({
       @click="choose(i)"
       @mousemove="sel = i"
     >
-      <span v-if="item.icon" class="icon" aria-hidden="true" v-html="svg(item.icon)" />
+      <EditorIcon v-if="item.icon" :name="item.icon" :size="15" />
       <span class="label"><template v-for="(s, j) in segments(item.label, marks)" :key="j"><mark v-if="s.mark">{{ s.text }}</mark><template v-else>{{ s.text }}</template></template></span>
       <span v-if="item.hint" class="hint">{{ item.hint }}</span>
       <span v-if="item.keys?.length" class="hint"><kbd v-for="(k, j) in item.keys[0]" :key="j">{{ k }}</kbd></span>
