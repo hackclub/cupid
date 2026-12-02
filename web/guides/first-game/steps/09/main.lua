@@ -27,13 +27,14 @@ local walls = {
 local coin
 local slimes = {}
 
-local state = "title" -- "title", "play" or "over"
 local score = 0
 local hearts = 3
 local hurtTime = 0 -- while this is above 0, slimes can't hurt the player
 
+local time = 0 -- how long the game has run, in seconds
+
 local images = {}
-local font, bigFont
+local font
 
 -- Draws an image to fill a box, whatever size you drew it in the sprite
 -- editor.
@@ -41,6 +42,15 @@ local function drawSprite(image, box)
   local scaleX = box.w / image:getWidth()
   local scaleY = box.h / image:getHeight()
   love.graphics.draw(image, box.x, box.y, 0, scaleX, scaleY)
+end
+
+-- Draws a sprite from cupid.sprite to fill a box. Its frames play one
+-- after another, fps of them a second, over and over.
+local function drawAnimated(sprite, box)
+  local frame = math.floor(time * sprite.fps) % sprite.frames + 1
+  local scaleX = box.w / sprite.width
+  local scaleY = box.h / sprite.height
+  love.graphics.draw(sprite.image, sprite.quads[frame], box.x, box.y, 0, scaleX, scaleY)
 end
 
 -- A box of this size at a random place on the screen, but not in a wall.
@@ -86,35 +96,20 @@ local function addSlime()
   table.insert(slimes, slime)
 end
 
--- Puts everything back the way it is at the start of a game.
-local function startGame()
-  state = "play"
-  score = 0
-  hearts = 3
-  hurtTime = 0
-  player.x, player.y = 384, 284
-  slimes = {}
-  addSlime()
-  addSlime()
-  placeCoin()
-end
-
 function love.load()
   -- Keeps pixel art sharp when it's drawn bigger.
   love.graphics.setDefaultFilter("nearest", "nearest")
   font = love.graphics.newFont(20)
-  bigFont = love.graphics.newFont(48)
 
   images.player = love.graphics.newImage("sprites/player.png")
-  images.coin = love.graphics.newImage("sprites/coin.png")
+  -- The coin has frames: cupid.sprite reads them.
+  images.coin = cupid.sprite("sprites/coin.png")
   images.slime = love.graphics.newImage("sprites/slime.png")
   images.heart = love.graphics.newImage("sprites/heart.png")
 
-  -- Space, Enter or a gamepad's A button starts a game.
-  cupid.input.bind("start", { "space", "return", "pad:a" })
-
-  -- A coin to show on the title screen.
   placeCoin()
+  addSlime()
+  addSlime()
 end
 
 local function updatePlayer(dt)
@@ -148,9 +143,6 @@ local function updateSlimes(dt)
     if hurtTime <= 0 and cupid.overlaps(player, slime) then
       hearts = hearts - 1
       hurtTime = 1.5
-      if hearts == 0 then
-        state = "over"
-      end
     end
   end
 end
@@ -158,20 +150,11 @@ end
 function love.update(dt)
   -- cupid.update reads the keys for cupid.input, so it comes first.
   cupid.update(dt)
+  time = time + dt
 
   hurtTime = hurtTime - dt
-  if state == "play" then
-    updatePlayer(dt)
-    updateSlimes(dt)
-  elseif cupid.input.pressed("start") then
-    startGame()
-  end
-end
-
--- Writes a line of text in the middle of the screen, across.
-local function drawCentered(text, y, f)
-  love.graphics.setFont(f)
-  love.graphics.printf(text, 0, y, WIDTH, "center")
+  updatePlayer(dt)
+  updateSlimes(dt)
 end
 
 function love.draw()
@@ -186,7 +169,7 @@ function love.draw()
 
   -- White draws images in their own colors.
   love.graphics.setColor(1, 1, 1)
-  drawSprite(images.coin, coin)
+  drawAnimated(images.coin, coin)
   for _, slime in ipairs(slimes) do
     drawSprite(images.slime, slime)
   end
@@ -201,21 +184,5 @@ function love.draw()
   love.graphics.print("Coins: " .. score, 48, 9)
   for i = 1, hearts do
     drawSprite(images.heart, { x = WIDTH - 8 - 36 * i, y = 4, w = 32, h = 32 })
-  end
-
-  -- The title and game over screens: a dark box with text on it.
-  if state ~= "play" then
-    love.graphics.setColor(0.12, 0.1, 0.18)
-    love.graphics.rectangle("fill", 120, 160, WIDTH - 240, 240)
-    love.graphics.setColor(1, 1, 1)
-  end
-  if state == "title" then
-    drawCentered("Coin Chase", 190, bigFont)
-    drawCentered("Collect the coins, and keep away from the slimes.", 270, font)
-    drawCentered("Arrow keys or WASD to move. Press Space to start.", 300, font)
-  elseif state == "over" then
-    drawCentered("Game over", 190, bigFont)
-    drawCentered("Coins: " .. score, 270, font)
-    drawCentered("Press Space to play again.", 300, font)
   end
 end

@@ -29,9 +29,10 @@ local slimes = {}
 
 local state = "title" -- "title", "play" or "over"
 local score = 0
-local best = 0
 local hearts = 3
 local hurtTime = 0 -- while this is above 0, slimes can't hurt the player
+
+local time = 0 -- how long the game has run, in seconds
 
 local images = {}
 local sounds = {}
@@ -44,6 +45,15 @@ local function drawSprite(image, box)
   local scaleX = box.w / image:getWidth()
   local scaleY = box.h / image:getHeight()
   love.graphics.draw(image, box.x, box.y, 0, scaleX, scaleY)
+end
+
+-- Draws a sprite from cupid.sprite to fill a box. Its frames play one
+-- after another, fps of them a second, over and over.
+local function drawAnimated(sprite, box)
+  local frame = math.floor(time * sprite.fps) % sprite.frames + 1
+  local scaleX = box.w / sprite.width
+  local scaleY = box.h / sprite.height
+  love.graphics.draw(sprite.image, sprite.quads[frame], box.x, box.y, 0, scaleX, scaleY)
 end
 
 -- Plays a sound from the start, even if it's still playing.
@@ -115,7 +125,8 @@ function love.load()
   bigFont = love.graphics.newFont(48)
 
   images.player = love.graphics.newImage("sprites/player.png")
-  images.coin = love.graphics.newImage("sprites/coin.png")
+  -- The coin has frames: cupid.sprite reads them.
+  images.coin = cupid.sprite("sprites/coin.png")
   images.slime = love.graphics.newImage("sprites/slime.png")
   images.heart = love.graphics.newImage("sprites/heart.png")
 
@@ -129,9 +140,6 @@ function love.load()
 
   -- Space, Enter or a gamepad's A button starts a game.
   cupid.input.bind("start", { "space", "return", "pad:a" })
-
-  -- The best score from last time, or 0 if there isn't one yet.
-  best = cupid.load("best", 0)
 
   -- A coin to show on the title screen.
   placeCoin()
@@ -172,10 +180,6 @@ local function updateSlimes(dt)
       play(sounds.hurt)
       if hearts == 0 then
         state = "over"
-        if score > best then
-          best = score
-          cupid.save("best", best)
-        end
       end
     end
   end
@@ -184,6 +188,7 @@ end
 function love.update(dt)
   -- cupid.update reads the keys for cupid.input, so it comes first.
   cupid.update(dt)
+  time = time + dt
 
   hurtTime = hurtTime - dt
   if state == "play" then
@@ -212,7 +217,7 @@ function love.draw()
 
   -- White draws images in their own colors.
   love.graphics.setColor(1, 1, 1)
-  drawSprite(images.coin, coin)
+  drawAnimated(images.coin, coin)
   for _, slime in ipairs(slimes) do
     drawSprite(images.slime, slime)
   end
@@ -239,11 +244,9 @@ function love.draw()
     drawCentered("Coin Chase", 190, bigFont)
     drawCentered("Collect the coins, and keep away from the slimes.", 270, font)
     drawCentered("Arrow keys or WASD to move. Press Space to start.", 300, font)
-    drawCentered("Best: " .. best, 350, font)
   elseif state == "over" then
     drawCentered("Game over", 190, bigFont)
     drawCentered("Coins: " .. score, 270, font)
     drawCentered("Press Space to play again.", 300, font)
-    drawCentered("Best: " .. best, 350, font)
   end
 end

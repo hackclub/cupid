@@ -33,6 +33,8 @@ local best = 0
 local hearts = 3
 local hurtTime = 0 -- while this is above 0, slimes can't hurt the player
 
+local time = 0 -- how long the game has run, in seconds
+
 local images = {}
 local sounds = {}
 local music
@@ -44,6 +46,15 @@ local function drawSprite(image, box)
   local scaleX = box.w / image:getWidth()
   local scaleY = box.h / image:getHeight()
   love.graphics.draw(image, box.x, box.y, 0, scaleX, scaleY)
+end
+
+-- Draws a sprite from cupid.sprite to fill a box. Its frames play one
+-- after another, fps of them a second, over and over.
+local function drawAnimated(sprite, box)
+  local frame = math.floor(time * sprite.fps) % sprite.frames + 1
+  local scaleX = box.w / sprite.width
+  local scaleY = box.h / sprite.height
+  love.graphics.draw(sprite.image, sprite.quads[frame], box.x, box.y, 0, scaleX, scaleY)
 end
 
 -- Plays a sound from the start, even if it's still playing.
@@ -115,7 +126,8 @@ function love.load()
   bigFont = love.graphics.newFont(48)
 
   images.player = love.graphics.newImage("sprites/player.png")
-  images.coin = love.graphics.newImage("sprites/coin.png")
+  -- The coin has frames: cupid.sprite reads them.
+  images.coin = cupid.sprite("sprites/coin.png")
   images.slime = love.graphics.newImage("sprites/slime.png")
   images.heart = love.graphics.newImage("sprites/heart.png")
 
@@ -184,6 +196,7 @@ end
 function love.update(dt)
   -- cupid.update reads the keys for cupid.input, so it comes first.
   cupid.update(dt)
+  time = time + dt
 
   hurtTime = hurtTime - dt
   if state == "play" then
@@ -212,7 +225,7 @@ function love.draw()
 
   -- White draws images in their own colors.
   love.graphics.setColor(1, 1, 1)
-  drawSprite(images.coin, coin)
+  drawAnimated(images.coin, coin)
   for _, slime in ipairs(slimes) do
     drawSprite(images.slime, slime)
   end

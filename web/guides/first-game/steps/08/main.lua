@@ -25,11 +25,9 @@ local walls = {
 }
 
 local coin
-local slimes = {}
-
 local score = 0
-local hearts = 3
-local hurtTime = 0 -- while this is above 0, slimes can't hurt the player
+
+local time = 0 -- how long the game has run, in seconds
 
 local images = {}
 local font
@@ -40,6 +38,15 @@ local function drawSprite(image, box)
   local scaleX = box.w / image:getWidth()
   local scaleY = box.h / image:getHeight()
   love.graphics.draw(image, box.x, box.y, 0, scaleX, scaleY)
+end
+
+-- Draws a sprite from cupid.sprite to fill a box. Its frames play one
+-- after another, fps of them a second, over and over.
+local function drawAnimated(sprite, box)
+  local frame = math.floor(time * sprite.fps) % sprite.frames + 1
+  local scaleX = box.w / sprite.width
+  local scaleY = box.h / sprite.height
+  love.graphics.draw(sprite.image, sprite.quads[frame], box.x, box.y, 0, scaleX, scaleY)
 end
 
 -- A box of this size at a random place on the screen, but not in a wall.
@@ -70,37 +77,23 @@ local function placeCoin()
   until not cupid.overlaps(coin, player)
 end
 
--- Adds a slime, not too close to the player, going a random way.
-local function addSlime()
-  local slime
-  repeat
-    slime = freeSpot(32, 32)
-  until math.abs(slime.x - player.x) + math.abs(slime.y - player.y) > 250
-
-  -- How fast it moves across and down, in pixels a second.
-  slime.vx, slime.vy = 120, 120
-  if love.math.random(2) == 1 then slime.vx = -120 end
-  if love.math.random(2) == 1 then slime.vy = -120 end
-
-  table.insert(slimes, slime)
-end
-
 function love.load()
   -- Keeps pixel art sharp when it's drawn bigger.
   love.graphics.setDefaultFilter("nearest", "nearest")
   font = love.graphics.newFont(20)
 
   images.player = love.graphics.newImage("sprites/player.png")
-  images.coin = love.graphics.newImage("sprites/coin.png")
-  images.slime = love.graphics.newImage("sprites/slime.png")
-  images.heart = love.graphics.newImage("sprites/heart.png")
+  -- The coin has frames: cupid.sprite reads them.
+  images.coin = cupid.sprite("sprites/coin.png")
 
   placeCoin()
-  addSlime()
-  addSlime()
 end
 
-local function updatePlayer(dt)
+function love.update(dt)
+  -- cupid.update reads the keys for cupid.input, so it comes first.
+  cupid.update(dt)
+  time = time + dt
+
   -- cupid.input.axis gives -1 while you hold left, 1 while you hold right,
   -- and 0 when you hold neither. It knows the arrow keys, WASD and gamepads.
   local dx = cupid.input.axis("left", "right") * player.speed * dt
@@ -110,38 +103,7 @@ local function updatePlayer(dt)
   if cupid.overlaps(player, coin) then
     score = score + 1
     placeCoin()
-    -- Every 5 coins, one more slime.
-    if score % 5 == 0 then
-      addSlime()
-    end
   end
-end
-
-local function updateSlimes(dt)
-  for _, slime in ipairs(slimes) do
-    local hit = cupid.move(slime, slime.vx * dt, slime.vy * dt, walls)
-    -- Bounce: after hitting a wall, go back the other way.
-    if hit.left or hit.right then
-      slime.vx = -slime.vx
-    end
-    if hit.up or hit.down then
-      slime.vy = -slime.vy
-    end
-
-    if hurtTime <= 0 and cupid.overlaps(player, slime) then
-      hearts = hearts - 1
-      hurtTime = 1.5
-    end
-  end
-end
-
-function love.update(dt)
-  -- cupid.update reads the keys for cupid.input, so it comes first.
-  cupid.update(dt)
-
-  hurtTime = hurtTime - dt
-  updatePlayer(dt)
-  updateSlimes(dt)
 end
 
 function love.draw()
@@ -156,20 +118,10 @@ function love.draw()
 
   -- White draws images in their own colors.
   love.graphics.setColor(1, 1, 1)
-  drawSprite(images.coin, coin)
-  for _, slime in ipairs(slimes) do
-    drawSprite(images.slime, slime)
-  end
-  -- Just after a slime hits the player, the player blinks: it's only drawn
-  -- in every other tenth of a second.
-  if hurtTime <= 0 or math.floor(hurtTime * 10) % 2 == 0 then
-    drawSprite(images.player, player)
-  end
+  drawAnimated(images.coin, coin)
+  drawSprite(images.player, player)
 
   -- The score, on the wall at the top.
   love.graphics.setFont(font)
   love.graphics.print("Coins: " .. score, 48, 9)
-  for i = 1, hearts do
-    drawSprite(images.heart, { x = WIDTH - 8 - 36 * i, y = 4, w = 32, h = 32 })
-  end
 end

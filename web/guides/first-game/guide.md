@@ -115,7 +115,9 @@ Press [[F5]], click the game, and hold the arrow keys.
 
 ## Step 3: Draw the player
 
-Time for some art. In the file panel, click **+ Sprite** and name the file `player.png`. The editor makes `sprites/player.png` and opens the sprite editor. Draw the player as simply as you like: ours is a pink square with a face. Fill the whole grid, or most of it, since the drawing is stretched to the size of the player's box. Your drawing saves when you run the game.
+Time for some art. In the file panel, click **+ Sprite** and name the file `player.png`. The editor makes `sprites/player.png` and opens the sprite editor. A new sprite is 32 by 32 pixels. Ours are 16 by 16, which is less to draw: click **Size**, pick **16** and click **Apply**.
+
+Draw the player as simply as you like. Ours is just a pink square, a little lighter at the top left corner and darker along the right and bottom edges. Fill the whole grid, or most of it, since the drawing is stretched to the size of the player's box. Your drawing saves when you run the game.
 
 Add a table for images under `player`:
 
@@ -135,7 +137,7 @@ local function drawSprite(image, box)
 end
 ```
 
-`love.graphics.draw` takes the image, where to put its top left corner, how much to turn it, and how much to stretch it across and down. The box is 32 pixels wide; if you drew a 32-pixel sprite, `scaleX` is 1, and if you drew a 16-pixel one, it's 2.
+`love.graphics.draw` takes the image, where to put its top left corner, how much to turn it, and how much to stretch it across and down. The box is 32 pixels wide, so a 16-pixel sprite gets a `scaleX` of 2. If you drew a 32-pixel sprite after all, it's 1, and it still fits.
 
 LÖVE calls `love.load` once, when the game starts. It's where you load files. Put it under `drawSprite`:
 
@@ -310,7 +312,7 @@ function love.update(dt)
 end
 ```
 
-[cupid.move](/docs/cupid#cupid-move-box-dx-dy-solids) does what your code did: it moves the box across, then down, and stops it at the walls in the list. It also moves the box right up to a wall, so there's no gap, and it moves in small steps, so that something fast can't skip through a thin wall. It also tells you which sides bumped into something, which the slimes use in step 8.
+[cupid.move](/docs/cupid#cupid-move-box-dx-dy-solids) does what your code did: it moves the box across, then down, and stops it at the walls in the list. It also moves the box right up to a wall, so there's no gap, and it moves in small steps, so that something fast can't skip through a thin wall. It also tells you which sides bumped into something, which the slimes use in step 9.
 
 `cupid.input.axis("left", "right")` is -1 while you hold left, 1 while you hold right, and 0 otherwise. It knows the arrow keys, [[W]] [[A]] [[S]] [[D]], and a gamepad's d-pad. `cupid.update(dt)` is what reads those keys, so it comes first in `love.update`.
 
@@ -320,7 +322,7 @@ end
 
 ## Step 7: Coins
 
-Draw a coin: **+ Sprite**, name it `coin.png`.
+Draw a coin: **+ Sprite**, name it `coin.png`, and make it 16 by 16 like the player. A gold circle is plenty. Draw just one frame for now: the coin starts to spin in the next step.
 
 There's one coin at a time, and a score. Put these under the walls:
 
@@ -439,9 +441,99 @@ end
 
 ::: checkpoint
 
-## Step 8: Slimes
+## Step 8: Make the coin spin
 
-Draw two more sprites: `slime.png` and `heart.png`.
+In the sprite editor, an animation is a few **frames** of the same size, shown one after another. Open `coin.png` and click **Duplicate frame**, under the drawing. In the copy, make the coin a little narrower, as if it had turned. Duplicate that frame and make it narrower again, and once more, until it's a thin line seen from the side. Then add copies of the narrow frames in the opposite order, so that it turns back. **Onion skin** shows the frame before the one that you're drawing, which helps. Press play to watch it, and set it to 8 fps (frames a second).
+
+The frames sit side by side in one image, so `love.graphics.newImage` would draw all of them at once, squeezed into one box. [cupid.sprite](/docs/cupid#cupid-sprite-path) reads the frames, and the fps that you set in the sprite editor. Load the coin with it:
+
+```lua
+function love.load()
+  -- Keeps pixel art sharp when it's drawn bigger.
+  love.graphics.setDefaultFilter("nearest", "nearest")
+  font = love.graphics.newFont(20)
+
+  images.player = love.graphics.newImage("sprites/player.png")
+  -- The coin has frames: cupid.sprite reads them.
+  images.coin = cupid.sprite("sprites/coin.png")
+
+  placeCoin()
+end
+```
+
+To pick a frame, the game needs to know how long it has been running. Add this under the other variables:
+
+```lua
+local time = 0 -- how long the game has run, in seconds
+```
+
+And count it up in `love.update`:
+
+```lua
+function love.update(dt)
+  -- cupid.update reads the keys for cupid.input, so it comes first.
+  cupid.update(dt)
+  time = time + dt
+
+  -- cupid.input.axis gives -1 while you hold left, 1 while you hold right,
+  -- and 0 when you hold neither. It knows the arrow keys, WASD and gamepads.
+  local dx = cupid.input.axis("left", "right") * player.speed * dt
+  local dy = cupid.input.axis("up", "down") * player.speed * dt
+  cupid.move(player, dx, dy, walls)
+
+  if cupid.overlaps(player, coin) then
+    score = score + 1
+    placeCoin()
+  end
+end
+```
+
+This function draws the frame for the time now. Put it under `drawSprite`:
+
+```lua
+-- Draws a sprite from cupid.sprite to fill a box. Its frames play one
+-- after another, fps of them a second, over and over.
+local function drawAnimated(sprite, box)
+  local frame = math.floor(time * sprite.fps) % sprite.frames + 1
+  local scaleX = box.w / sprite.width
+  local scaleY = box.h / sprite.height
+  love.graphics.draw(sprite.image, sprite.quads[frame], box.x, box.y, 0, scaleX, scaleY)
+end
+```
+
+`time * sprite.fps` grows by `fps` every second, so `math.floor` of it counts frames: 0, 1, 2 and so on. `%` gives the remainder after dividing by the number of frames, so with 6 frames it goes 0, 1, 2, 3, 4, 5, 0, 1… Adding 1 makes it go from 1 to 6, because Lua lists start at 1. `sprite.quads[frame]` is the part of the image that holds that frame, and `love.graphics.draw` draws only that part when you give it one.
+
+Last, draw the coin with it:
+
+```lua
+function love.draw()
+  -- The floor: clear fills the whole screen with one color.
+  love.graphics.clear(0.55, 0.5, 0.7)
+
+  -- The walls
+  love.graphics.setColor(0.25, 0.2, 0.35)
+  for _, wall in ipairs(walls) do
+    love.graphics.rectangle("fill", wall.x, wall.y, wall.w, wall.h)
+  end
+
+  -- White draws images in their own colors.
+  love.graphics.setColor(1, 1, 1)
+  drawAnimated(images.coin, coin)
+  drawSprite(images.player, player)
+
+  -- The score, on the wall at the top.
+  love.graphics.setFont(font)
+  love.graphics.print("Coins: " .. score, 48, 9)
+end
+```
+
+> **Try it:** Set the fps to 4 in the sprite editor, then to 16, and run the game each time. The code doesn't change: `cupid.sprite` reads the fps from the image.
+
+::: checkpoint
+
+## Step 9: Slimes
+
+Draw two more sprites, 16 by 16: `slime.png` (ours is a green blob) and `heart.png`.
 
 Slimes go in a list, like walls. The player gets three hearts, and `hurtTime` stops a slime from taking them all at once: after a hit, the player is safe until it reaches 0. Change the variables under the walls to these:
 
@@ -484,7 +576,8 @@ function love.load()
   font = love.graphics.newFont(20)
 
   images.player = love.graphics.newImage("sprites/player.png")
-  images.coin = love.graphics.newImage("sprites/coin.png")
+  -- The coin has frames: cupid.sprite reads them.
+  images.coin = cupid.sprite("sprites/coin.png")
   images.slime = love.graphics.newImage("sprites/slime.png")
   images.heart = love.graphics.newImage("sprites/heart.png")
 
@@ -494,7 +587,7 @@ function love.load()
 end
 ```
 
-`love.update` would get long with slimes in it, so its parts go in their own functions, with names that say what they do. Put both of these under `love.load`. The first one is the player's code from `love.update`, plus one new thing: every 5 coins, a new slime. `%` is the remainder after dividing, so `score % 5` is 0 at 5, 10, 15 and so on:
+`love.update` would get long with slimes in it, so its parts go in their own functions, with names that say what they do. Put both of these under `love.load`. The first one is the player's code from `love.update`, plus one new thing: every 5 coins, a new slime. `score % 5` is the remainder after dividing by 5, so it's 0 at 5, 10, 15 and so on:
 
 ```lua
 local function updatePlayer(dt)
@@ -543,6 +636,7 @@ Now `love.update` counts `hurtTime` down and calls the two functions:
 function love.update(dt)
   -- cupid.update reads the keys for cupid.input, so it comes first.
   cupid.update(dt)
+  time = time + dt
 
   hurtTime = hurtTime - dt
   updatePlayer(dt)
@@ -565,7 +659,7 @@ function love.draw()
 
   -- White draws images in their own colors.
   love.graphics.setColor(1, 1, 1)
-  drawSprite(images.coin, coin)
+  drawAnimated(images.coin, coin)
   for _, slime in ipairs(slimes) do
     drawSprite(images.slime, slime)
   end
@@ -584,7 +678,7 @@ function love.draw()
 end
 ```
 
-![Three slimes in the room, and one heart left](images/step-08.png)
+![Three slimes in the room, and one heart left](images/step-09.png)
 
 At 0 hearts, nothing happens yet. That's the next step.
 
@@ -592,7 +686,7 @@ At 0 hearts, nothing happens yet. That's the next step.
 
 ::: checkpoint
 
-## Step 9: Start and game over
+## Step 10: Start and game over
 
 The game should start on a title screen, end at 0 hearts, and start again when you press [[Space]]. `state` says which of those it's doing. Add it to the variables:
 
@@ -642,7 +736,8 @@ function love.load()
   bigFont = love.graphics.newFont(48)
 
   images.player = love.graphics.newImage("sprites/player.png")
-  images.coin = love.graphics.newImage("sprites/coin.png")
+  -- The coin has frames: cupid.sprite reads them.
+  images.coin = cupid.sprite("sprites/coin.png")
   images.slime = love.graphics.newImage("sprites/slime.png")
   images.heart = love.graphics.newImage("sprites/heart.png")
 
@@ -685,6 +780,7 @@ end
 function love.update(dt)
   -- cupid.update reads the keys for cupid.input, so it comes first.
   cupid.update(dt)
+  time = time + dt
 
   hurtTime = hurtTime - dt
   if state == "play" then
@@ -721,7 +817,7 @@ function love.draw()
 
   -- White draws images in their own colors.
   love.graphics.setColor(1, 1, 1)
-  drawSprite(images.coin, coin)
+  drawAnimated(images.coin, coin)
   for _, slime in ipairs(slimes) do
     drawSprite(images.slime, slime)
   end
@@ -756,13 +852,13 @@ function love.draw()
 end
 ```
 
-![The title screen](images/step-09.png)
+![The title screen](images/step-10.png)
 
 You have a whole game now. The last two steps add sound and keep your best score.
 
 ::: checkpoint
 
-## Step 10: Sound and music
+## Step 11: Sound and music
 
 In the file panel, click **+ Sound effect** and name it `coin.sfx`. In the sound editor, click the **Pickup / coin** preset until you like what you hear, and play with the sliders. When the editor saves a sound, it also writes `sfx/coin.wav` next to it, and that's the file that the game plays. Make one more the same way: `hurt.sfx` (try **Hit / hurt**).
 
@@ -797,7 +893,8 @@ function love.load()
   bigFont = love.graphics.newFont(48)
 
   images.player = love.graphics.newImage("sprites/player.png")
-  images.coin = love.graphics.newImage("sprites/coin.png")
+  -- The coin has frames: cupid.sprite reads them.
+  images.coin = cupid.sprite("sprites/coin.png")
   images.slime = love.graphics.newImage("sprites/slime.png")
   images.heart = love.graphics.newImage("sprites/heart.png")
 
@@ -867,7 +964,7 @@ end
 
 ::: checkpoint
 
-## Step 11: Remember the best score
+## Step 12: Remember the best score
 
 `cupid.save` keeps a value after the game closes, and `cupid.load` gets it back the next time. Add `best` to the variables:
 
@@ -892,7 +989,8 @@ function love.load()
   bigFont = love.graphics.newFont(48)
 
   images.player = love.graphics.newImage("sprites/player.png")
-  images.coin = love.graphics.newImage("sprites/coin.png")
+  -- The coin has frames: cupid.sprite reads them.
+  images.coin = cupid.sprite("sprites/coin.png")
   images.slime = love.graphics.newImage("sprites/slime.png")
   images.heart = love.graphics.newImage("sprites/heart.png")
 
@@ -960,7 +1058,7 @@ function love.draw()
 
   -- White draws images in their own colors.
   love.graphics.setColor(1, 1, 1)
-  drawSprite(images.coin, coin)
+  drawAnimated(images.coin, coin)
   for _, slime in ipairs(slimes) do
     drawSprite(images.slime, slime)
   end
@@ -1008,6 +1106,7 @@ From a blank project, you made a game with sprites, sound and music. Along the w
 - `love.load`, `love.update` and `love.draw`, the three functions that every LÖVE game is built on
 - variables, tables, and lists of tables
 - `if`, `for` and `while` loops, and your own functions
+- animation, with frames from the sprite editor and `cupid.sprite`
 - collisions, both written yourself and with `cupid.move`
 - random numbers, a timer, game states, and saving with `cupid.save`
 
