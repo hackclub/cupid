@@ -4,11 +4,11 @@
  * dark purple bar runs along the top with the pixel logo. The places where
  * you work for hours (files, code, the game, the console, the asset tools)
  * are neutral gray in both themes, so their color doesn't tint what you
- * see. Things are told apart by their background, not by rims, gradients
- * or shadows: a panel's title strip is a darker gray, a button is a block
- * of color. Run is the one glossy button, like the main call to action on
- * a page of the site. Dialogs look like small windows with a purple title
- * bar.
+ * see. The texture is quiet, like the site's: soft gradients from a lighter
+ * shade down to the color, hairline edges a little darker than what they
+ * edge, sunken fields, and a 1px highlight along the top of raised things.
+ * Run is the one glossy button, like the main call to action on a page of
+ * the site. Dialogs look like small windows with a purple title bar.
  *
  * Every rule starts with :root:root:not([data-contrast="high"]), so high
  * contrast keeps the plain black-and-white look from editor.css, and the
@@ -75,8 +75,20 @@
   --bar-btn: #3a2866;
   --bar-fg: #e6ddfa;
   --title-bar: #4b3285;
-  /* A panel's title strip, and the field you type in. */
-  --strip: var(--surface-3);
+  /* A panel's title strip (a gradient from --strip-top down to --strip),
+     the line under it, and the highlight along its top. */
+  --strip-top: #f0f0f2;
+  --strip: #dcdce0;
+  --strip-line: #c2c2c8;
+  --strip-hi: rgba(255, 255, 255, 0.8);
+  /* Raised things: a light top half over their color, an edge a little
+     darker than their color, and a highlight along the top. --sheen is for
+     blocks of color, --btn-sheen for gray buttons too. */
+  --sheen: linear-gradient(rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 70%);
+  --btn-sheen: linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0));
+  --rim: rgba(0, 0, 0, 0.2);
+  --hi: rgba(255, 255, 255, 0.4);
+  /* The field you type in. */
   --input-rim: #a8a8ae;
   --field-focus: #fffbe0;
 }
@@ -104,6 +116,13 @@
   --tint-violet: #2e2645;  --tint-violet-fg: #cdb8ff;
   --tint-orange: #45260c;  --tint-orange-fg: #ffc48f;
   --backdrop: rgba(6, 2, 14, 0.65);
+  --strip-top: #3d3d43;
+  --strip: #2f2f34;
+  --strip-line: #17171a;
+  --strip-hi: rgba(255, 255, 255, 0.06);
+  --btn-sheen: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0));
+  --rim: rgba(0, 0, 0, 0.45);
+  --hi: rgba(255, 255, 255, 0.07);
   --input-rim: #4a4a52;
   --field-focus: #2c2740;
 }
@@ -125,13 +144,21 @@
 :root:root:not([data-contrast="high"]) :focus-visible { outline: 2px dotted var(--focus); outline-offset: 1px; }
 
 /* ----------------------------------------------------------------- Buttons
- * Flat blocks of color with 3px corners and no rim. The base (editor.css)
- * already darkens them on hover and sinks them with an inset shadow while
- * they're pressed; nothing moves. */
+ * A light top half over the button's color, a hairline edge and a
+ * highlight along the top. The base (editor.css) darkens them on hover;
+ * pressed, the top half goes and an inset shadow sinks them. Nothing
+ * moves. */
 
 :root:root:not([data-contrast="high"]) :is(.btn, .asset-tool .at-btn) {
   border-radius: var(--r-0); font: bold 12px/1 var(--font-ui); letter-spacing: 0; text-transform: none;
 }
+:root:root:not([data-contrast="high"]) :is(.btn:not(.ghost), .asset-tool .at-btn) {
+  background-image: var(--btn-sheen); border-color: var(--rim); box-shadow: inset 0 1px 0 var(--hi);
+}
+:root:root:not([data-contrast="high"]) :is(.btn:not(.ghost), .asset-tool .at-btn):active:not(:disabled) {
+  background-image: none; box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.25);
+}
+:root:root:not([data-contrast="high"]) :is(.btn:not(.ghost), .asset-tool .at-btn):disabled { box-shadow: none; }
 :root:root:not([data-contrast="high"]) :is(.btn.primary, .btn.pink, #btn-publish) { --btn-bg: var(--solid-pink); --btn-fg: #fff; }
 :root:root:not([data-contrast="high"]) .btn.green { --btn-bg: var(--solid-green); --btn-fg: #fff; }
 :root:root:not([data-contrast="high"]) .btn.yellow { --btn-bg: var(--yellow); --btn-fg: #3a2600; }
@@ -147,22 +174,26 @@
  * in turns pale yellow, like old forms. */
 
 :root:root:not([data-contrast="high"]) :is(.input, .select, .number-stepper) {
-  background: var(--surface); border: 1px solid var(--input-rim); border-radius: 3px; box-shadow: none;
+  background: var(--surface); border: 1px solid var(--input-rim); border-radius: 3px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1);
 }
 :root:root:not([data-contrast="high"]) :is(.input, .select):hover { background: var(--surface); border-color: color-mix(in srgb, var(--input-rim) 70%, var(--fg)); }
-:root:root:not([data-contrast="high"]) :is(.input, .select):focus { background: var(--field-focus); color: var(--fg); border-color: var(--focus); box-shadow: none; }
+:root:root:not([data-contrast="high"]) :is(.input, .select):focus { background: var(--field-focus); color: var(--fg); border-color: var(--focus); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1); }
 
-:root:root:not([data-contrast="high"]) .segmented { border-radius: 3px; background: var(--surface-3); }
+:root:root:not([data-contrast="high"]) .segmented { border-radius: 3px; background: var(--surface-3); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14); }
 :root:root:not([data-contrast="high"]) .segmented button { border-radius: 2px; font-weight: bold; }
-:root:root:not([data-contrast="high"]) .segmented button[aria-pressed="true"] { color: #fff; background: var(--solid-pink); }
+:root:root:not([data-contrast="high"]) .segmented button[aria-pressed="true"] { color: #fff; background: var(--sheen) var(--solid-pink); box-shadow: 0 0 0 1px #a8174f; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.25); }
 
-:root:root:not([data-contrast="high"]) .switch { border-radius: 3px; }
+:root:root:not([data-contrast="high"]) .switch { border-radius: 3px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2); }
 :root:root:not([data-contrast="high"]) .switch::after { border-radius: 2px; }
-:root:root:not([data-contrast="high"]) .switch[aria-checked="true"] { background: var(--green); }
+:root:root:not([data-contrast="high"]) .switch[aria-checked="true"] { background: var(--sheen) var(--green); }
 
 /* ----------------------------------------------------------------- Top bar: the site's purple */
 
-:root:root:not([data-contrast="high"]) .topbar { padding-left: 6px; color: #fff; background: var(--bar); }
+/* The bar is a little lighter at the top, with a dark line under it. */
+:root:root:not([data-contrast="high"]) .topbar {
+  padding-left: 6px; color: #fff; background: linear-gradient(#37225f, var(--bar));
+  border-bottom: 1px solid #0f0820; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
 :root:root:not([data-contrast="high"]) .topbar-sep { width: 1px; background: rgba(255, 255, 255, 0.16); }
 
 :root:root:not([data-contrast="high"]) .brand { background: none; color: #fff; gap: 8px; padding: 0 12px 0 6px; }
@@ -171,15 +202,18 @@
 :root:root:not([data-contrast="high"]) .brand-mark { transition: filter var(--t-fast); }
 :root:root:not([data-contrast="high"]) .brand:hover .brand-mark { animation: none; filter: brightness(1.15); }
 
-/* Every button on the top bar is the same: a lighter purple block, 30 px
-   tall. Color tells them apart: Run is green and glossy, Publish is pink.
-   A button that is on (the file panel, a running game, a pressed toggle)
-   is darker, with an inset shadow. */
+/* Every button on the top bar is the same: a lighter purple, 30 px tall,
+   in a soft gradient with a dark edge. Color tells them apart: Run is
+   green and glossy, Publish is pink. A button that is on (the file panel,
+   a running game, a pressed toggle) is darker and flat, with an inset
+   shadow. */
 :root:root:not([data-contrast="high"]) .topbar :is(.btn, .icon-btn, .project-btn, .account-btn, .coins) {
   --btn-bg: var(--bar-btn); --btn-fg: #fff;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: 30px; min-height: 30px; border: 0; border-radius: 3px;
-  background: var(--btn-bg); color: var(--btn-fg); font: bold 12px/1 var(--font-ui); letter-spacing: 0; text-transform: none;
+  height: 30px; min-height: 30px; border: 1px solid #140b28; border-radius: 3px;
+  background: linear-gradient(color-mix(in srgb, var(--btn-bg) 84%, #fff), var(--btn-bg));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: var(--btn-fg); font: bold 12px/1 var(--font-ui); letter-spacing: 0; text-transform: none;
 }
 :root:root:not([data-contrast="high"]) .topbar :is(.btn, .project-btn, .account-btn, .coins) { padding: 0 12px; }
 :root:root:not([data-contrast="high"]) .topbar .project-btn { padding-right: 8px; }
@@ -189,7 +223,7 @@
 :root:root:not([data-contrast="high"]) .topbar .coins { color: #ffe27a; }
 :root:root:not([data-contrast="high"]) .account-btn .avatar { border-radius: 2px; background: var(--solid-violet); font-family: var(--font-display); }
 :root:root:not([data-contrast="high"]) .topbar :is(.btn, .icon-btn, .project-btn, .account-btn, .coins):hover:not(:disabled) {
-  background: color-mix(in srgb, var(--btn-bg) 82%, #fff); color: var(--btn-fg);
+  background: linear-gradient(color-mix(in srgb, var(--btn-bg) 74%, #fff), color-mix(in srgb, var(--btn-bg) 88%, #fff)); color: var(--btn-fg);
 }
 :root:root:not([data-contrast="high"]) .topbar .coins:hover { color: #fff3b0; }
 :root:root:not([data-contrast="high"]) .topbar :is(.btn, .icon-btn, .project-btn, .account-btn, .coins):active:not(:disabled),
@@ -198,7 +232,7 @@
   background: color-mix(in srgb, var(--btn-bg) 70%, #000); color: var(--btn-fg); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45);
 }
 :root:root:not([data-contrast="high"]) .topbar :is(.btn, .icon-btn):disabled { opacity: 0.45; }
-:root:root:not([data-contrast="high"]) .topbar #btn-publish { --btn-bg: var(--solid-pink); }
+:root:root:not([data-contrast="high"]) .topbar #btn-publish { --btn-bg: var(--solid-pink); border-color: #7a0f3a; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.25); }
 /* Run: the glossy one. */
 :root:root:not([data-contrast="high"]) .topbar #btn-run {
   --btn-bg: var(--solid-green); font-size: 13px; padding: 0 14px 0 11px;
@@ -214,10 +248,12 @@
 }
 
 /* ----------------------------------------------------------------- Panels
- * A panel's title strip is a darker gray than the panel, with no line under
- * it. Its small buttons are flat until you point at one. */
+ * A panel's title strip is a soft gray gradient with a hairline under it.
+ * Its small buttons are flat until you point at one. */
 
-:root:root:not([data-contrast="high"]) .panel-header { background: var(--strip); }
+:root:root:not([data-contrast="high"]) .panel-header {
+  background: linear-gradient(var(--strip-top), var(--strip)); border-bottom-color: var(--strip-line); box-shadow: inset 0 1px 0 var(--strip-hi);
+}
 :root:root:not([data-contrast="high"]) .panel-title, :root:root:not([data-contrast="high"]) #game-title { color: var(--fg); font: bold 12px/1 var(--font-display); letter-spacing: 0; text-transform: none; }
 :root:root:not([data-contrast="high"]) .panel-header .icon-btn { width: 24px; height: 24px; min-height: 24px; padding: 0; }
 :root:root:not([data-contrast="high"]) .panel-header .icon-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--strip) 85%, var(--fg)); }
@@ -226,27 +262,33 @@
 
 /* Files */
 :root:root:not([data-contrast="high"]) .tree-row { border-radius: 3px; }
-:root:root:not([data-contrast="high"]) .tree-row.active { color: #fff; font-weight: bold; background: var(--solid-pink); }
+:root:root:not([data-contrast="high"]) .tree-row.active { color: #fff; font-weight: bold; background: var(--sheen) var(--solid-pink); text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.2); }
 :root:root:not([data-contrast="high"]) :is(.tree-row.active > .icon:not(.twisty), .tree-row.active .twisty, .tree-row.active[data-asset] > .icon:not(.twisty), .tree-row.active .row-menu) { color: #fff; }
 
-/* "New asset" buttons: one color block per tool, with white text. */
-:root:root:not([data-contrast="high"]) .asset-new { border-radius: 3px; color: #fff; }
+/* "New asset" buttons: one raised block of color per tool, with white text. */
+:root:root:not([data-contrast="high"]) .asset-new {
+  border-radius: 3px; color: #fff; background-image: var(--sheen); border-color: rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25); text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.25);
+}
+:root:root:not([data-contrast="high"]) .asset-new:active { background-image: none; box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.3); }
 :root:root:not([data-contrast="high"]) .asset-new .icon { color: #fff; }
 :root:root:not([data-contrast="high"]) :is(.asset-new, .asset-new *) { font: bold 12px/1.15 var(--font-display); letter-spacing: 0; text-transform: none; }
 :root:root:not([data-contrast="high"]) .asset-new[data-tool="sprite"] { --tint: var(--solid-violet); --tint-fg: #fff; }
 :root:root:not([data-contrast="high"]) .asset-new[data-tool="sfx"] { --tint: var(--solid-orange); --tint-fg: #fff; }
 :root:root:not([data-contrast="high"]) .asset-new[data-tool="music"] { --tint: var(--solid-green); --tint-fg: #fff; }
 
-/* Editor tabs: the open one is the color of the page it shows, with its
-   kind's color along the top. */
-:root:root:not([data-contrast="high"]) #tabs { background: var(--strip); }
+/* Editor tabs sit on a gray strip with a hairline along its bottom. The
+   open one is the color of the page it shows, with its kind's color along
+   the top and a hairline down each side, and it joins the page. */
+:root:root:not([data-contrast="high"]) #tabs { background: linear-gradient(var(--strip-top), var(--strip)); box-shadow: inset 0 -1px 0 var(--strip-line); }
 :root:root:not([data-contrast="high"]) .tab { font-size: 12px; font-weight: bold; }
 :root:root:not([data-contrast="high"]) .tab:hover { background: color-mix(in srgb, var(--strip) 85%, var(--fg)); }
-:root:root:not([data-contrast="high"]) .tab[aria-selected="true"] { background: var(--editor-bg); }
+:root:root:not([data-contrast="high"]) .tab[aria-selected="true"] { background: var(--editor-bg); box-shadow: inset 1px 0 0 var(--strip-line), inset -1px 0 0 var(--strip-line); }
+:root:root:not([data-contrast="high"]) .tab:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
 :root:root:not([data-contrast="high"]) .tab .tab-close { border-radius: 3px; }
 
 /* Status bar */
-:root:root:not([data-contrast="high"]) #statusbar { background: var(--bg-2); font: 11px/1 var(--font-ui); }
+:root:root:not([data-contrast="high"]) #statusbar { background: linear-gradient(var(--strip-top), var(--strip)); box-shadow: inset 0 1px 0 var(--strip-line); font: 11px/1 var(--font-ui); }
 :root:root:not([data-contrast="high"]) .status-item { border-radius: 3px; }
 
 /* ----------------------------------------------------------------- Game panel */
@@ -265,30 +307,33 @@
 
 /* Menus float over the page: a soft shadow sets them apart. The item you
    point at turns pink, where it is (nothing slides). */
-:root:root:not([data-contrast="high"]) .menu { border-radius: 4px; box-shadow: var(--shadow-sm); }
+:root:root:not([data-contrast="high"]) .menu { border-radius: 4px; border-color: var(--strip-line); box-shadow: var(--shadow-sm); }
 :root:root:not([data-contrast="high"]) .menu-item { border-radius: 3px; }
-:root:root:not([data-contrast="high"]) :is(.menu-item:hover:not(:disabled), .menu-item:focus-visible) { color: #fff; background: var(--solid-pink); padding-left: 8px; }
+:root:root:not([data-contrast="high"]) :is(.menu-item:hover:not(:disabled), .menu-item:focus-visible) { color: #fff; background: var(--sheen) var(--solid-pink); padding-left: 8px; }
 :root:root:not([data-contrast="high"]) :is(.menu-item:hover:not(:disabled), .menu-item:focus-visible) .icon { color: #fff; }
 :root:root:not([data-contrast="high"]) .menu-sep { height: 1px; background: var(--surface-3); }
 
 /* Dialogs are small windows: a purple title bar, a white body, a gray
    footer. */
-:root:root:not([data-contrast="high"]) .dialog { border-radius: 4px; box-shadow: var(--shadow); }
-:root:root:not([data-contrast="high"]) .dialog-header { padding: 9px 10px 9px 16px; color: #fff; background: var(--title-bar); }
-:root:root:not([data-contrast="high"]) .dialog-header h2 { color: #fff; font: bold 16px/1.2 var(--font-display); letter-spacing: 0; }
+:root:root:not([data-contrast="high"]) .dialog { border-radius: 4px; border-color: #1d1238; box-shadow: var(--shadow); }
+:root:root:not([data-contrast="high"]) .dialog-header {
+  padding: 9px 10px 9px 16px; color: #fff; background: var(--sheen) var(--title-bar); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+:root:root:not([data-contrast="high"]) .dialog-header h2 { color: #fff; font: bold 16px/1.2 var(--font-display); letter-spacing: 0; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.3); }
 :root:root:not([data-contrast="high"]) .dialog-header .icon-btn { color: var(--bar-fg); }
 :root:root:not([data-contrast="high"]) .dialog-header .icon-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); color: #fff; }
 :root:root:not([data-contrast="high"]) .dialog-body { padding-top: 14px; }
-:root:root:not([data-contrast="high"]) .dialog-footer { background: var(--surface-2); }
-:root:root:not([data-contrast="high"]) .publish-dialog .dialog-header { background: var(--solid-pink); }
+:root:root:not([data-contrast="high"]) .dialog-footer { background: var(--surface-2); box-shadow: inset 0 1px 0 var(--surface-3); }
+:root:root:not([data-contrast="high"]) .publish-dialog .dialog-header { background-color: var(--solid-pink); }
 :root:root:not([data-contrast="high"]) :is(.settings-nav button, .quick-item, .project-item, .template-card) { border-radius: 3px; }
-:root:root:not([data-contrast="high"]) :is(.settings-nav button[aria-current="true"], .quick-item[aria-selected="true"]) { color: #fff; background: var(--solid-pink); }
-:root:root:not([data-contrast="high"]) .template-card[aria-pressed="true"] { color: #fff; background: var(--solid-pink); }
+:root:root:not([data-contrast="high"]) :is(.settings-nav button[aria-current="true"], .quick-item[aria-selected="true"]) { color: #fff; background: var(--sheen) var(--solid-pink); }
+:root:root:not([data-contrast="high"]) .template-card[aria-pressed="true"] { color: #fff; background: var(--sheen) var(--solid-pink); }
 
 /* Notes (toasts): the site's dark purple, with their kind's color down the
    left. */
 :root:root:not([data-contrast="high"]) :is(.toast, .toast.success, .toast.error) {
-  color: #fff; background: #33215f; border-left: 5px solid #ff5c9a; border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  color: #fff; background: linear-gradient(#3e2878, #2b1c55); border: 1px solid #1d1238; border-left: 5px solid #ff5c9a; border-radius: 4px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 :root:root:not([data-contrast="high"]) .toast.success { border-left-color: #7fdc5a; }
 :root:root:not([data-contrast="high"]) .toast.error { border-left-color: #ff6a60; }
@@ -297,26 +342,34 @@
 /* ----------------------------------------------------------------- Asset tools */
 
 :root:root:not([data-contrast="high"]) .asset-tool { --font-mono: var(--font-display); }
-:root:root:not([data-contrast="high"]) .asset-tool .at-bar { background: var(--surface-2); }
-:root:root:not([data-contrast="high"]) .asset-tool .at-tag { border-radius: 3px; }
+:root:root:not([data-contrast="high"]) .asset-tool .at-bar { background: linear-gradient(var(--surface), var(--surface-2)); box-shadow: inset 0 -1px 0 var(--surface-3); }
+:root:root:not([data-contrast="high"]) .asset-tool .at-tag { border-radius: 3px; background-image: var(--sheen); }
 /* The sprite tool's pink takes white text. */
 :root:root:not([data-contrast="high"]) .asset-tool.sprite-tool { --tool-accent: var(--solid-pink); --tool-accent-fg: #fff; }
 :root:root:not([data-contrast="high"]) .asset-tool :is(.at-tag, .at-saved, .sfx-group-title, .mu-swing)::before,
 :root:root:not([data-contrast="high"]) .asset-tool :is(.at-tag, .at-saved, .sfx-group-title) { letter-spacing: 0; text-transform: none; }
 
-/* Presets, patterns and song slots are flat blocks in their own color. */
-:root:root:not([data-contrast="high"]) .asset-tool :is(.sfx-preset, .mu-pat, .mu-slot) { border-radius: 3px; font-family: var(--font-display); font-weight: bold; }
+/* Presets, patterns and song slots are raised blocks in their own color. */
+:root:root:not([data-contrast="high"]) .asset-tool :is(.sfx-preset, .mu-pat, .mu-slot) {
+  border-radius: 3px; font-family: var(--font-display); font-weight: bold;
+  background-image: var(--sheen); border-color: var(--rim);
+}
 
 /* Play buttons are green, like Run; while a song plays, its button turns
    red (stop). */
-:root:root:not([data-contrast="high"]) .asset-tool :is(.sfx-play, .mu-play) { border-radius: 4px; background: var(--solid-green); color: #fff; }
-:root:root:not([data-contrast="high"]) .asset-tool .mu-play.playing { background: var(--solid-red); color: #fff; }
+:root:root:not([data-contrast="high"]) .asset-tool :is(.sfx-play, .mu-play) {
+  border-radius: 4px; color: #fff; background: var(--sheen) var(--solid-green); border: 1px solid #1a5a0e;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+:root:root:not([data-contrast="high"]) .asset-tool :is(.sfx-play, .mu-play):active { background-image: none; box-shadow: inset 0 3px 4px rgba(0, 0, 0, 0.3); }
+:root:root:not([data-contrast="high"]) .asset-tool .mu-play.playing { background-color: var(--solid-red); border-color: #7d1712; color: #fff; }
 
 /* The sound tool's groups are boxes with a title strip in a light shade of
    their color. */
 :root:root:not([data-contrast="high"]) .asset-tool .sfx-group { border-radius: 4px; overflow: hidden; }
 :root:root:not([data-contrast="high"]) .asset-tool .sfx-group .sfx-group-title {
-  background: color-mix(in srgb, var(--slider-accent) 22%, var(--surface));
+  background: linear-gradient(color-mix(in srgb, var(--slider-accent) 12%, var(--surface)), color-mix(in srgb, var(--slider-accent) 26%, var(--surface)));
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--slider-accent) 40%, var(--surface));
   color: var(--fg); font: bold 13px/1.2 var(--font-display);
 }
 
