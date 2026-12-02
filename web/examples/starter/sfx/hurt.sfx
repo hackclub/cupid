@@ -6,7 +6,7 @@
   "attack": 0,
   "sustain": 0.05,
   "punch": 0.5,
-  "decay": 0.26,
+  "decay": 0.28,
   "frequency": 240,
   "minFrequency": 40,
   "slide": -7,
