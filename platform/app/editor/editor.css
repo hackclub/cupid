@@ -416,15 +416,15 @@ kbd {
 }
 .coins:hover { background: color-mix(in srgb, var(--tint-yellow) 85%, var(--fg)); }
 .coins.bump .coin { animation: c-pop var(--t-slow) var(--ease-out); }
-/* The currency: a small flat coin with a darker rim. */
+/* The currency: the site's pixel-art coin (platform/public/coin.png), at
+   16 px so its pixels stay sharp. */
 .coin {
   display: inline-block;
   flex: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--yellow);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--yellow) 55%, var(--ink));
+  width: 16px;
+  height: 16px;
+  background: url("/coin.png") center / 100% 100% no-repeat;
+  image-rendering: pixelated;
 }
 .account-btn {
   display: inline-flex;
