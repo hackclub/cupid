@@ -11,6 +11,8 @@
 --   collision   cupid.overlaps(a, b) and cupid.pointInside(box, x, y) for
 --               tables with x, y, w and h, cupid.rectsOverlap(...) and
 --               cupid.circlesOverlap(...)
+--   moving      cupid.move(box, dx, dy, walls): moves a box, and stops it
+--               at walls and slides it along them
 --   sprites     cupid.sprite("sprites/hero.png"): the image with its
 --               animation's frames from the sprite editor
 --   input       cupid.input.bind("jump", {"space", "pad:a"}), then
@@ -24,7 +26,7 @@
 -- reads the input. cupid listens to key, mouse and gamepad presses by
 -- itself, so you don't have to pass them on.
 
-local cupid = { version = "1.0" }
+local cupid = { version = "1.1" }
 
 -------------------------------------------------------------------------------
 -- JSON. cupid.json.decode(text) returns a value, or nil and a message.
@@ -373,6 +375,69 @@ end
 function cupid.pointInside(box, px, py)
   local w, h = size(box)
   return px >= box.x and px < box.x + w and py >= box.y and py < box.y + h
+end
+
+-- Moves a box by dx, dy, and stops it at the solid boxes in `solids` (a
+-- list), sliding along them instead of going through: walking into a wall
+-- stops you, and walking into it at an angle slides you along it.
+--   local hit = cupid.move(player, vx * dt, vy * dt, walls)
+-- It changes box.x and box.y, and returns what it bumped into:
+--   hit.left, hit.right, hit.up, hit.down   true if a solid stopped the box
+--                                           on that side (hit.down: it's
+--                                           standing on something)
+--   hit.solids                              the solids that it touched
+-- It moves across, then up and down, in steps no bigger than half the
+-- smallest box, so that a fast box can't skip through a thin wall. A solid
+-- that the box already overlaps doesn't stop it, so it can walk out.
+function cupid.move(box, dx, dy, solids)
+  local w, h = size(box)
+  local hit = { left = false, right = false, up = false, down = false, solids = {} }
+  local touched = {}
+  solids = solids or {}
+  local stepMax = math.min(w, h)
+  for _, s in ipairs(solids) do
+    if s ~= box then
+      local sw, sh = size(s)
+      stepMax = math.min(stepMax, sw, sh)
+    end
+  end
+  stepMax = math.max(stepMax / 2, 0.5)
+  local steps = math.max(1, math.ceil(math.max(math.abs(dx), math.abs(dy)) / stepMax))
+
+  local function overlapping(s)
+    local sw, sh = size(s)
+    return cupid.rectsOverlap(box.x, box.y, w, h, s.x, s.y, sw, sh)
+  end
+
+  -- Moves along one axis, then backs out of any solid that it moved into.
+  local function slide(axis, amount)
+    if amount == 0 then return end
+    local inside = {}
+    for _, s in ipairs(solids) do
+      if s ~= box and overlapping(s) then inside[s] = true end
+    end
+    box[axis] = box[axis] + amount
+    for _, s in ipairs(solids) do
+      if s ~= box and not inside[s] and overlapping(s) then
+        local sw, sh = size(s)
+        if axis == "x" then
+          if amount > 0 then box.x, hit.right = s.x - w, true else box.x, hit.left = s.x + sw, true end
+        else
+          if amount > 0 then box.y, hit.down = s.y - h, true else box.y, hit.up = s.y + sh, true end
+        end
+        if not touched[s] then
+          touched[s] = true
+          hit.solids[#hit.solids + 1] = s
+        end
+      end
+    end
+  end
+
+  for _ = 1, steps do
+    slide("x", dx / steps)
+    slide("y", dy / steps)
+  end
+  return hit
 end
 
 -------------------------------------------------------------------------------

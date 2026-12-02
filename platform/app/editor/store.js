@@ -222,7 +222,7 @@ async function importShareHash() {
   return true;
 }
 
-/** <editor>#template=<id>: a new project from one of the examples (the site's link to Grumpy Clouds). */
+/** <editor>#template=<id>: a new project from one of the examples (the site's link to Coin Chase). */
 async function importTemplateHash() {
   const m = /[#&]template=([\w-]+)/.exec(location.hash);
   if (!m) return false;

@@ -2,17 +2,9 @@
   {
     "slug": "first-game",
     "title": "Make your first game",
-    "summary": "Start from a blank project and make Grumpy Clouds, a small game with sprites, sound effects, music and a saved best score. You don't need to know how to code.",
+    "summary": "Start from a blank project and make Coin Chase: walk around a room, collect coins and keep away from bouncing slimes. Sprites, walls and collisions, sound, music and a saved best score. You don't need to know how to code.",
     "level": "Start here",
     "minutes": 90,
     "example": "starter"
-  },
-  {
-    "slug": "grow-your-game",
-    "title": "Add to your game",
-    "summary": "Add four things to Grumpy Clouds, one at a time: hearts that float up, storm clouds that take three hits, an animated Cupid, and aiming with the mouse.",
-    "level": "After the first guide",
-    "minutes": 60,
-    "startsFrom": "starter"
   }
 ]

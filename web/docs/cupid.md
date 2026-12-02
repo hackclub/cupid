@@ -171,6 +171,56 @@ if cupid.circlesOverlap(ball.x, ball.y, 8, enemy.x, enemy.y, 12) then
 end
 ```
 
+### cupid.move(box, dx, dy, solids)
+
+Moves `box` by `dx` across and `dy` down, and stops it at the boxes in the list `solids`: walls, floors, platforms. Moving straight into a wall stops the box against it; moving into it at an angle slides the box along it. Other engines call this "move and slide".
+
+It changes `box.x` and `box.y`, and gives back what the box bumped into:
+
+- `left`, `right`, `up`, `down`: `true` if a solid stopped the box on that side. `down` means that it's standing on something.
+- `solids`: a list of the solids that it touched.
+
+A platformer: gravity pulls the player down, the floor and ledges hold them up, and they can only jump while they're standing on something.
+
+```lua
+local cupid = require("cupid")
+
+local walls = {
+  { x = 0, y = 560, w = 800, h = 40 },   -- the floor
+  { x = 300, y = 430, w = 200, h = 20 }, -- a ledge
+}
+local player = { x = 100, y = 100, w = 32, h = 32, vy = 0 }
+
+function love.update(dt)
+  cupid.update(dt)
+  player.vy = player.vy + 900 * dt -- gravity
+  local dx = cupid.input.axis("left", "right") * 200 * dt
+  local hit = cupid.move(player, dx, player.vy * dt, walls)
+  if hit.down or hit.up then
+    player.vy = 0 -- landed, or bumped a ceiling
+  end
+  if hit.down and cupid.input.pressed("jump") then
+    player.vy = -450
+  end
+end
+
+function love.draw()
+  for _, wall in ipairs(walls) do
+    love.graphics.rectangle("fill", wall.x, wall.y, wall.w, wall.h)
+  end
+  love.graphics.rectangle("line", player.x, player.y, player.w, player.h)
+end
+```
+
+In a top-down game, it's the same without gravity: `cupid.move(player, dx, dy, walls)`.
+
+A few things to know:
+
+- It moves across first, then up and down, in small steps, so that a fast box can't skip through a thin wall.
+- A solid that the box already overlaps doesn't stop it, so a box that starts inside a wall can walk out.
+- It works with boxes, not circles or slopes.
+- It doesn't push the solids that it bumps into. To push a crate, check if `hit.solids` has the crate, and move the crate too.
+
 ## Input
 
 Instead of checking keys one by one, give each action in your game a name and the keys and buttons that do it. Then the same code works with a keyboard, a mouse and a gamepad, and players can use whichever keys they find natural.
@@ -354,4 +404,4 @@ Reads the input. `cupid.update(dt)` calls it for you; call it yourself only if y
 
 ### cupid.version
 
-The library's version, as text: `"1.0"`.
+The library's version, as text: `"1.1"`.

@@ -78,7 +78,7 @@ a game is plain LÖVE code: Cupid has no scene editor or engine of its own.
   "designing", which doesn't count.
 - Each tool has a **Copy Lua** button. It copies the code that you need to use the asset.
 - A synthesizer written in JavaScript makes the sounds. It works like the synthesizer in smitten.
-- **Grumpy Clouds**, the example game that the [guides](https://cupid.hackclub.com/guides) build step by step, uses all three tools.
+- **Coin Chase**, the example game that the [first guide](https://cupid.hackclub.com/guides/first-game) builds step by step, uses all three tools.
 
 ## Shipping
 

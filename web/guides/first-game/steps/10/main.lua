@@ -1,40 +1,124 @@
--- Grumpy Clouds
--- Shoot the grumpy clouds with arrows to cheer them up
--- before they reach the ground.
+-- Coin Chase
+-- Collect the coins, and keep away from the slimes.
 
 local cupid = require("cupid")
 
 local WIDTH, HEIGHT = 800, 600
-local SIZE = 48 -- how big things are drawn, in pixels
 
-local player = { x = 400, y = 540, speed = 300 }
-local arrows = {}
-local clouds = {}
+local player = { x = 384, y = 284, w = 32, h = 32, speed = 200 }
+
+-- The walls. Each one is a box: x and y are its top left corner, and w
+-- and h are its width and height.
+local walls = {
+  -- Around the edges of the screen
+  { x = 0, y = 0, w = WIDTH, h = 40 },
+  { x = 0, y = HEIGHT - 40, w = WIDTH, h = 40 },
+  { x = 0, y = 0, w = 40, h = HEIGHT },
+  { x = WIDTH - 40, y = 0, w = 40, h = HEIGHT },
+  -- In the room
+  { x = 120, y = 120, w = 200, h = 40 },
+  { x = 480, y = 120, w = 200, h = 40 },
+  { x = 120, y = 440, w = 200, h = 40 },
+  { x = 480, y = 440, w = 200, h = 40 },
+  { x = 200, y = 240, w = 40, h = 120 },
+  { x = 560, y = 240, w = 40, h = 120 },
+}
+
+local coin
+local slimes = {}
 
 local state = "title" -- "title", "play" or "over"
 local score = 0
-local best = 0
 local hearts = 3
-local spawnTimer = 0 -- seconds until the next cloud
+local hurtTime = 0 -- while this is above 0, slimes can't hurt the player
 
 local images = {}
 local sounds = {}
 local music
 local font, bigFont
 
+-- Draws an image to fill a box, whatever size you drew it in the sprite
+-- editor.
+local function drawSprite(image, box)
+  local scaleX = box.w / image:getWidth()
+  local scaleY = box.h / image:getHeight()
+  love.graphics.draw(image, box.x, box.y, 0, scaleX, scaleY)
+end
+
+-- Plays a sound from the start, even if it's still playing.
+local function play(sound)
+  sound:stop()
+  sound:play()
+end
+
+-- A box of this size at a random place on the screen, but not in a wall.
+local function freeSpot(w, h)
+  while true do
+    local box = {
+      x = love.math.random(0, WIDTH - w),
+      y = love.math.random(0, HEIGHT - h),
+      w = w,
+      h = h,
+    }
+    local free = true
+    for _, wall in ipairs(walls) do
+      if cupid.overlaps(box, wall) then
+        free = false
+      end
+    end
+    if free then
+      return box
+    end
+  end
+end
+
+-- Puts the coin somewhere new, but not on the player.
+local function placeCoin()
+  repeat
+    coin = freeSpot(32, 32)
+  until not cupid.overlaps(coin, player)
+end
+
+-- Adds a slime, not too close to the player, going a random way.
+local function addSlime()
+  local slime
+  repeat
+    slime = freeSpot(32, 32)
+  until math.abs(slime.x - player.x) + math.abs(slime.y - player.y) > 250
+
+  -- How fast it moves across and down, in pixels a second.
+  slime.vx, slime.vy = 120, 120
+  if love.math.random(2) == 1 then slime.vx = -120 end
+  if love.math.random(2) == 1 then slime.vy = -120 end
+
+  table.insert(slimes, slime)
+end
+
+-- Puts everything back the way it is at the start of a game.
+local function startGame()
+  state = "play"
+  score = 0
+  hearts = 3
+  hurtTime = 0
+  player.x, player.y = 384, 284
+  slimes = {}
+  addSlime()
+  addSlime()
+  placeCoin()
+end
+
 function love.load()
   -- Keeps pixel art sharp when it's drawn bigger.
   love.graphics.setDefaultFilter("nearest", "nearest")
   font = love.graphics.newFont(20)
-  bigFont = love.graphics.newFont(56)
+  bigFont = love.graphics.newFont(48)
 
-  images.cupid = love.graphics.newImage("sprites/cupid.png")
-  images.arrow = love.graphics.newImage("sprites/arrow.png")
-  images.cloud = love.graphics.newImage("sprites/cloud.png")
+  images.player = love.graphics.newImage("sprites/player.png")
+  images.coin = love.graphics.newImage("sprites/coin.png")
+  images.slime = love.graphics.newImage("sprites/slime.png")
   images.heart = love.graphics.newImage("sprites/heart.png")
 
-  sounds.shoot = love.audio.newSource("sfx/shoot.wav", "static")
-  sounds.cheer = love.audio.newSource("sfx/cheer.wav", "static")
+  sounds.coin = love.audio.newSource("sfx/coin.wav", "static")
   sounds.hurt = love.audio.newSource("sfx/hurt.wav", "static")
 
   music = love.audio.newSource("music/theme.wav", "stream")
@@ -42,164 +126,114 @@ function love.load()
   music:setVolume(0.5)
   music:play()
 
-  -- The best score from the last time you played (0 the first time).
-  best = cupid.load("best", 0)
-end
+  -- Space, Enter or a gamepad's A button starts a game.
+  cupid.input.bind("start", { "space", "return", "pad:a" })
 
--- Draws an image SIZE pixels wide with its middle at x, y, whatever size
--- you drew it in the sprite editor.
-local function drawSprite(image, x, y)
-  local scale = SIZE / image:getWidth()
-  love.graphics.draw(image, x, y, 0, scale, scale, image:getWidth() / 2, image:getHeight() / 2)
-end
-
--- How far apart two things are. Each one needs an x and a y.
-local function distance(a, b)
-  local dx = a.x - b.x
-  local dy = a.y - b.y
-  return math.sqrt(dx * dx + dy * dy)
-end
-
--- Plays a sound from the start, even if it's already playing.
-local function play(sound)
-  sound:stop()
-  sound:play()
-end
-
-local function startGame()
-  player.x = WIDTH / 2
-  arrows = {}
-  clouds = {}
-  score = 0
-  hearts = 3
-  spawnTimer = 0
-  state = "play"
-end
-
-local function endGame()
-  state = "over"
-  if score > best then
-    best = score
-    cupid.save("best", best)
-  end
+  -- A coin to show on the title screen.
+  placeCoin()
 end
 
 local function updatePlayer(dt)
-  if love.keyboard.isDown("left", "a") then
-    player.x = player.x - player.speed * dt
-  end
-  if love.keyboard.isDown("right", "d") then
-    player.x = player.x + player.speed * dt
-  end
-  -- Stay on the screen.
-  player.x = math.max(SIZE / 2, math.min(WIDTH - SIZE / 2, player.x))
-end
+  -- cupid.input.axis gives -1 while you hold left, 1 while you hold right,
+  -- and 0 when you hold neither. It knows the arrow keys, WASD and gamepads.
+  local dx = cupid.input.axis("left", "right") * player.speed * dt
+  local dy = cupid.input.axis("up", "down") * player.speed * dt
+  cupid.move(player, dx, dy, walls)
 
-local function updateArrows(dt)
-  -- Go through the list backwards: then removing an arrow doesn't skip
-  -- the one after it.
-  for i = #arrows, 1, -1 do
-    local arrow = arrows[i]
-    arrow.y = arrow.y - 500 * dt
-    if arrow.y < -SIZE then
-      table.remove(arrows, i)
+  if cupid.overlaps(player, coin) then
+    score = score + 1
+    play(sounds.coin)
+    placeCoin()
+    -- Every 5 coins, one more slime.
+    if score % 5 == 0 then
+      addSlime()
     end
   end
 end
 
-local function updateClouds(dt)
-  -- A new cloud every so often, and sooner as your score goes up.
-  spawnTimer = spawnTimer - dt
-  if spawnTimer <= 0 then
-    table.insert(clouds, { x = love.math.random(SIZE, WIDTH - SIZE), y = -SIZE, speed = love.math.random(60, 120) })
-    spawnTimer = math.max(0.4, 1.2 - score * 0.03)
-  end
-  for i = #clouds, 1, -1 do
-    local cloud = clouds[i]
-    cloud.y = cloud.y + cloud.speed * dt
-    -- A cloud that reaches the grass costs a heart.
-    if cloud.y > HEIGHT - 30 then
-      table.remove(clouds, i)
+local function updateSlimes(dt)
+  for _, slime in ipairs(slimes) do
+    local hit = cupid.move(slime, slime.vx * dt, slime.vy * dt, walls)
+    -- Bounce: after hitting a wall, go back the other way.
+    if hit.left or hit.right then
+      slime.vx = -slime.vx
+    end
+    if hit.up or hit.down then
+      slime.vy = -slime.vy
+    end
+
+    if hurtTime <= 0 and cupid.overlaps(player, slime) then
       hearts = hearts - 1
+      hurtTime = 1.5
       play(sounds.hurt)
-      if hearts <= 0 then
-        endGame()
-      end
-    end
-  end
-end
-
--- When an arrow touches a cloud, both go away and you get a point.
-local function checkHits()
-  for i = #clouds, 1, -1 do
-    for j = #arrows, 1, -1 do
-      if distance(clouds[i], arrows[j]) < SIZE / 2 then
-        table.remove(clouds, i)
-        table.remove(arrows, j)
-        score = score + 1
-        play(sounds.cheer)
-        break
+      if hearts == 0 then
+        state = "over"
       end
     end
   end
 end
 
 function love.update(dt)
-  -- Nothing moves unless you're playing.
-  if state ~= "play" then
-    return
-  end
-  updatePlayer(dt)
-  updateArrows(dt)
-  updateClouds(dt)
-  checkHits()
-end
+  -- cupid.update reads the keys for cupid.input, so it comes first.
+  cupid.update(dt)
 
-function love.keypressed(key)
-  if key == "space" then
-    if state == "play" then
-      table.insert(arrows, { x = player.x, y = player.y - SIZE / 2 })
-      play(sounds.shoot)
-    else
-      startGame()
-    end
+  hurtTime = hurtTime - dt
+  if state == "play" then
+    updatePlayer(dt)
+    updateSlimes(dt)
+  elseif cupid.input.pressed("start") then
+    startGame()
   end
 end
 
--- Writes a line of text in the middle of the screen.
-local function drawText(text, y, chosenFont)
-  love.graphics.setFont(chosenFont)
+-- Writes a line of text in the middle of the screen, across.
+local function drawCentered(text, y, f)
+  love.graphics.setFont(f)
   love.graphics.printf(text, 0, y, WIDTH, "center")
 end
 
 function love.draw()
-  love.graphics.clear(0.62, 0.82, 1)
-  love.graphics.setColor(0.45, 0.78, 0.4)
-  love.graphics.rectangle("fill", 0, HEIGHT - 30, WIDTH, 30)
+  -- The floor: clear fills the whole screen with one color.
+  love.graphics.clear(0.55, 0.5, 0.7)
+
+  -- The walls
+  love.graphics.setColor(0.25, 0.2, 0.35)
+  for _, wall in ipairs(walls) do
+    love.graphics.rectangle("fill", wall.x, wall.y, wall.w, wall.h)
+  end
 
   -- White draws images in their own colors.
   love.graphics.setColor(1, 1, 1)
-  for _, cloud in ipairs(clouds) do
-    drawSprite(images.cloud, cloud.x, cloud.y)
+  drawSprite(images.coin, coin)
+  for _, slime in ipairs(slimes) do
+    drawSprite(images.slime, slime)
   end
-  for _, arrow in ipairs(arrows) do
-    drawSprite(images.arrow, arrow.x, arrow.y)
-  end
-  drawSprite(images.cupid, player.x, player.y)
-  for i = 1, hearts do
-    drawSprite(images.heart, 40 + (i - 1) * 50, 40)
+  -- Just after a slime hits the player, the player blinks: it's only drawn
+  -- in every other tenth of a second.
+  if hurtTime <= 0 or math.floor(hurtTime * 10) % 2 == 0 then
+    drawSprite(images.player, player)
   end
 
-  love.graphics.setColor(0.2, 0.12, 0.35)
+  -- The score, on the wall at the top.
   love.graphics.setFont(font)
-  love.graphics.printf("Score: " .. score, 0, 20, WIDTH - 20, "right")
+  love.graphics.print("Coins: " .. score, 48, 9)
+  for i = 1, hearts do
+    drawSprite(images.heart, { x = WIDTH - 8 - 36 * i, y = 4, w = 32, h = 32 })
+  end
+
+  -- The title and game over screens: a dark box with text on it.
+  if state ~= "play" then
+    love.graphics.setColor(0.12, 0.1, 0.18)
+    love.graphics.rectangle("fill", 120, 160, WIDTH - 240, 240)
+    love.graphics.setColor(1, 1, 1)
+  end
   if state == "title" then
-    drawText("Grumpy Clouds", 200, bigFont)
-    drawText("Arrow keys to move, Space to shoot", 290, font)
-    drawText("Press Space to start. Best: " .. best, 330, font)
+    drawCentered("Coin Chase", 190, bigFont)
+    drawCentered("Collect the coins, and keep away from the slimes.", 270, font)
+    drawCentered("Arrow keys or WASD to move. Press Space to start.", 300, font)
   elseif state == "over" then
-    drawText("The clouds got through!", 200, bigFont)
-    drawText("Score: " .. score .. "    Best: " .. best, 290, font)
-    drawText("Press Space to play again", 330, font)
+    drawCentered("Game over", 190, bigFont)
+    drawCentered("Coins: " .. score, 270, font)
+    drawCentered("Press Space to play again.", 300, font)
   end
 end

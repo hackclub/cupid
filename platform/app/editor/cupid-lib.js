@@ -22,6 +22,7 @@ export const SHIPPED_HASHES = new Set([
   '018c12cbc72fc75a55de5d8c10491e8dd7cd8a024e518cfd930b95f8d95f97a3', // 2026-11-30, cupid.save
   '6aa9055d84b5eb3092ccbb2154fbb6c381d4c693921f5d1d69ec8fd9502359ec', // 2026-12-01, no longer in projects
   '3090238b9b86dae93e5f4ca01302ca744686e4291e293485bec973f9382bb5bf', // 2026-12-01, no scenes
+  '053c84a887cf4f8f30ed565ac5630b909ba52fc24496a9c4aabd3f52d0cdf955', // 2026-12-02, cupid.move
 ]);
 
 let textPromise = null;

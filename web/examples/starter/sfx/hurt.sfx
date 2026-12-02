@@ -1,15 +1,15 @@
 {
   "format": "cupid.sfx",
   "version": 1,
-  "wave": "sawtooth",
-  "volume": 0.55,
+  "wave": "square",
+  "volume": 0.45,
   "attack": 0,
-  "sustain": 0.05,
-  "punch": 0.5,
-  "decay": 0.28,
-  "frequency": 240,
-  "minFrequency": 40,
-  "slide": -7,
+  "sustain": 0.06,
+  "punch": 0.4,
+  "decay": 0.22,
+  "frequency": 300,
+  "minFrequency": 60,
+  "slide": -6,
   "deltaSlide": 0,
   "vibratoDepth": 0,
   "vibratoSpeed": 0,
@@ -18,7 +18,7 @@
   "duty": 0.5,
   "dutySweep": 0,
   "repeat": 0,
-  "lowpass": 0.62,
+  "lowpass": 0.7,
   "highpass": 0,
-  "bitcrush": 0.22
+  "bitcrush": 0
 }

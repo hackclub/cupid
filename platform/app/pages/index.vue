@@ -43,7 +43,7 @@ const DESCRIPTION = 'Balatro was made with LÖVE. Make your own game with LÖVE 
         <section class="box" aria-labelledby="how">
           <h2 id="how">How it works</h2>
           <ol class="how-list">
-            <li><b>Make a game</b>New to this? <NuxtLink to="/guides/first-game">Make your first game</NuxtLink> walks you through <a :href="templateUrl">Grumpy Clouds</a> from a blank project. Draw sprites, make sounds and music, and write the game in Lua with LÖVE.</li>
+            <li><b>Make a game</b>New to this? <NuxtLink to="/guides/first-game">Make your first game</NuxtLink> walks you through <a :href="templateUrl">Coin Chase</a> from a blank project. Draw sprites, make sounds and music, and write the game in Lua with LÖVE.</li>
             <li><b>Ship it</b>Put your code on GitHub and press Ship. A reviewer plays your game and checks your hours.</li>
             <li><b>Get coins</b>Each hour of coding that a reviewer approves earns {{ rate }}&nbsp;coins. You spend them in the shop.</li>
           </ol>

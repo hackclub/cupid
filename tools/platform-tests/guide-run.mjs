@@ -8,8 +8,11 @@
 // For each step it makes a project from the guide's example (its sprites,
 // sounds and music), the files of every step up to this one, and that
 // step's main.lua with a small bot added to the end. The bot plays: it
-// moves under the lowest cloud and presses Space. The step fails if the
-// game stops or the console shows a Lua error.
+// heads for the coin and starts games. The step fails if the game stops or
+// the console shows a Lua error.
+//
+// Last, it runs cupid.lua's own tests (cupid-lua-tests.lua) as a game, and
+// fails unless they all pass.
 
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -38,25 +41,26 @@ do
     return realIsDown(...)
   end
   local realUpdate = love.update or function() end
-  local wait = 0
+  local time, startIn = 0, 0.5
   love.update = function(dt)
-    wait = wait - dt
+    time = time + dt
     held = {}
     if state == "title" or state == "over" then
-      if wait <= 0 and love.keypressed then wait = 1; love.keypressed("space") end
-    elseif clouds and player then
-      local target
-      for _, c in ipairs(clouds) do
-        if c.y > 0 and (not target or c.y > target.y) then target = c end
+      startIn = startIn - dt
+      if startIn <= 0 then
+        startIn = 1
+        held.space = true
+        if love.keypressed then love.keypressed("space") end
       end
-      if target then
-        if target.x < player.x - 8 then held.left = true elseif target.x > player.x + 8 then held.right = true end
-        if math.abs(target.x - player.x) < 24 and wait <= 0 and love.keypressed then wait = 0.18; love.keypressed("space") end
-      end
-    elseif wait <= 0 then
-      wait = 0.3
-      held.right = true
-      if love.keypressed then love.keypressed("space") end
+    elseif time % 2 < 0.4 then
+      -- Now and then, go a random way, to get around walls.
+      held[({ "left", "right" })[love.math.random(2)]] = true
+      held[({ "up", "down" })[love.math.random(2)]] = true
+    elseif coin and player then
+      if coin.x > player.x + 4 then held.right = true elseif coin.x < player.x - 4 then held.left = true end
+      if coin.y > player.y + 4 then held.down = true elseif coin.y < player.y - 4 then held.up = true end
+    else
+      held[({ "right", "down", "left", "up" })[math.floor(time) % 4 + 1]] = true
     end
     realUpdate(dt)
   end
@@ -167,6 +171,33 @@ for (const guide of guides) {
       failed++;
       say(`  FAIL ${name}\n       ${String(e?.message || e).split('\n').join('\n       ')}`);
     }
+  }
+}
+
+// cupid.lua's own tests, as a game in the player. Their last line says how
+// they went: "cupid.lua tests: 14 passed, 0 failed".
+{
+  const name = 'cupid.lua tests';
+  try {
+    const tests = readFileSync(fileURLToPath(new URL('./cupid-lua-tests.lua', import.meta.url)), 'utf8');
+    await js(`(async () => {
+      const project = await window.studio.store.createProject(${JSON.stringify(name)}, { 'main.lua': ${JSON.stringify(tests)} });
+      await window.studio.openProject(project.id);
+      return true;
+    })()`);
+    await sleep(500);
+    await js(`window.studio.run(), true`);
+    await waitFor(`window.studio.state.runState === 'running' || window.studio.state.runState === 'crashed'`, 'the tests to start');
+    await waitFor(`/cupid\\.lua tests: \\d+ passed/.test(document.querySelector('#console-output')?.innerText || '') || window.studio.state.runState === 'crashed'`, 'the tests to finish', 20000).catch(() => {});
+    const out = await js(`document.querySelector('#console-output')?.innerText || ''`);
+    await js(`window.studio.stop(), true`);
+    const m = out.match(/cupid\.lua tests: (\d+) passed, (\d+) failed/);
+    if (!m || m[2] !== '0' || /stack traceback/.test(out)) throw new Error(`the console says:\n${out.split('\n').slice(-10).join('\n')}`);
+    passed++;
+    say(`  ok  ${name} (${m[1]})`);
+  } catch (e) {
+    failed++;
+    say(`  FAIL ${name}\n       ${String(e?.message || e).split('\n').join('\n       ')}`);
   }
 }
 
