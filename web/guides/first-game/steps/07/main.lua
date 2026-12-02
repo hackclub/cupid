@@ -1,0 +1,156 @@
+-- Grumpy Clouds
+-- Shoot the grumpy clouds with arrows to cheer them up
+-- before they reach the ground.
+
+local WIDTH, HEIGHT = 800, 600
+local SIZE = 48 -- how big things are drawn, in pixels
+
+local player = { x = 400, y = 540, speed = 300 }
+local arrows = {}
+local clouds = {}
+
+local state = "play" -- "play" or "over"
+local score = 0
+local hearts = 3
+local spawnTimer = 0 -- seconds until the next cloud
+
+local images = {}
+local font, bigFont
+
+function love.load()
+  -- Keeps pixel art sharp when it's drawn bigger.
+  love.graphics.setDefaultFilter("nearest", "nearest")
+  font = love.graphics.newFont(20)
+  bigFont = love.graphics.newFont(56)
+
+  images.cupid = love.graphics.newImage("sprites/cupid.png")
+  images.arrow = love.graphics.newImage("sprites/arrow.png")
+  images.cloud = love.graphics.newImage("sprites/cloud.png")
+  images.heart = love.graphics.newImage("sprites/heart.png")
+end
+
+-- Draws an image SIZE pixels wide with its middle at x, y, whatever size
+-- you drew it in the sprite editor.
+local function drawSprite(image, x, y)
+  local scale = SIZE / image:getWidth()
+  love.graphics.draw(image, x, y, 0, scale, scale, image:getWidth() / 2, image:getHeight() / 2)
+end
+
+-- How far apart two things are. Each one needs an x and a y.
+local function distance(a, b)
+  local dx = a.x - b.x
+  local dy = a.y - b.y
+  return math.sqrt(dx * dx + dy * dy)
+end
+
+local function endGame()
+  state = "over"
+end
+
+local function updatePlayer(dt)
+  if love.keyboard.isDown("left", "a") then
+    player.x = player.x - player.speed * dt
+  end
+  if love.keyboard.isDown("right", "d") then
+    player.x = player.x + player.speed * dt
+  end
+  -- Stay on the screen.
+  player.x = math.max(SIZE / 2, math.min(WIDTH - SIZE / 2, player.x))
+end
+
+local function updateArrows(dt)
+  -- Go through the list backwards: then removing an arrow doesn't skip
+  -- the one after it.
+  for i = #arrows, 1, -1 do
+    local arrow = arrows[i]
+    arrow.y = arrow.y - 500 * dt
+    if arrow.y < -SIZE then
+      table.remove(arrows, i)
+    end
+  end
+end
+
+local function updateClouds(dt)
+  -- A new cloud every 1.2 seconds, somewhere along the top.
+  spawnTimer = spawnTimer - dt
+  if spawnTimer <= 0 then
+    table.insert(clouds, { x = love.math.random(SIZE, WIDTH - SIZE), y = -SIZE, speed = love.math.random(60, 120) })
+    spawnTimer = 1.2
+  end
+  for i = #clouds, 1, -1 do
+    local cloud = clouds[i]
+    cloud.y = cloud.y + cloud.speed * dt
+    -- A cloud that reaches the grass costs a heart.
+    if cloud.y > HEIGHT - 30 then
+      table.remove(clouds, i)
+      hearts = hearts - 1
+      if hearts <= 0 then
+        endGame()
+      end
+    end
+  end
+end
+
+-- When an arrow touches a cloud, both go away and you get a point.
+local function checkHits()
+  for i = #clouds, 1, -1 do
+    for j = #arrows, 1, -1 do
+      if distance(clouds[i], arrows[j]) < SIZE / 2 then
+        table.remove(clouds, i)
+        table.remove(arrows, j)
+        score = score + 1
+        break
+      end
+    end
+  end
+end
+
+function love.update(dt)
+  -- Nothing moves unless you're playing.
+  if state ~= "play" then
+    return
+  end
+  updatePlayer(dt)
+  updateArrows(dt)
+  updateClouds(dt)
+  checkHits()
+end
+
+function love.keypressed(key)
+  if key == "space" and state == "play" then
+    table.insert(arrows, { x = player.x, y = player.y - SIZE / 2 })
+  end
+end
+
+-- Writes a line of text in the middle of the screen.
+local function drawText(text, y, chosenFont)
+  love.graphics.setFont(chosenFont)
+  love.graphics.printf(text, 0, y, WIDTH, "center")
+end
+
+function love.draw()
+  love.graphics.clear(0.62, 0.82, 1)
+  love.graphics.setColor(0.45, 0.78, 0.4)
+  love.graphics.rectangle("fill", 0, HEIGHT - 30, WIDTH, 30)
+
+  -- White draws images in their own colors.
+  love.graphics.setColor(1, 1, 1)
+  for _, cloud in ipairs(clouds) do
+    drawSprite(images.cloud, cloud.x, cloud.y)
+  end
+  for _, arrow in ipairs(arrows) do
+    drawSprite(images.arrow, arrow.x, arrow.y)
+  end
+  drawSprite(images.cupid, player.x, player.y)
+  for i = 1, hearts do
+    drawSprite(images.heart, 40 + (i - 1) * 50, 40)
+  end
+
+  love.graphics.setColor(0.2, 0.12, 0.35)
+  love.graphics.setFont(font)
+  love.graphics.printf("Score: " .. score, 0, 20, WIDTH - 20, "right")
+  if state == "over" then
+    drawText("The clouds got through!", 200, bigFont)
+    drawText("Score: " .. score, 290, font)
+  end
+end

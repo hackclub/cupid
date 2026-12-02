@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Each build's scripts and styles go in a folder of their own. Browsers keep
@@ -6,6 +8,28 @@ import { fileURLToPath } from 'node:url';
 // its name: a script cached from an earlier build would load that build's
 // styles, or ask for a stylesheet that no longer exists.
 const BUILD = randomUUID().slice(0, 8);
+
+// The guides (web/guides/, #guides in the code): the guides' pages bundle
+// their text and code (app/guides/), and the folder is served at
+// /guide-files for their pictures (/guide-files/<slug>/images/…). The page
+// tests build the site with their own guides
+// (tools/platform-tests/fixtures/guides) through CUPID_GUIDES_DIR.
+const GUIDES = process.env.CUPID_GUIDES_DIR ? resolve(process.env.CUPID_GUIDES_DIR) : fileURLToPath(new URL('../web/guides', import.meta.url));
+// The reference pages (web/docs/, #docs in the code), bundled the same way.
+const DOCS = fileURLToPath(new URL('../web/docs', import.meta.url));
+
+// import 'x.png?guide-image-size': the picture's {width, height}, read from
+// its PNG header, so the guides' <img> tags hold their size.
+const guideImageSize = {
+  name: 'cupid-guide-image-size',
+  enforce: 'pre' as const,
+  load(id: string) {
+    if (!id.endsWith('?guide-image-size')) return;
+    const png = readFileSync(id.slice(0, -'?guide-image-size'.length));
+    const ok = png.length >= 24 && png.toString('latin1', 1, 4) === 'PNG' && png.toString('latin1', 12, 16) === 'IHDR';
+    return `export default ${JSON.stringify(ok ? { width: png.readUInt32BE(16), height: png.readUInt32BE(20) } : null)};`;
+  },
+};
 
 // The site (cupid.hackclub.com). Nuxt renders its pages (app/); Nuxt's
 // server also runs the site's own code for the API, signing in, the editor
@@ -41,13 +65,21 @@ export default defineNuxtConfig({
     },
   },
 
-  // tokens.css is outside platform/.
-  vite: { server: { fs: { allow: ['..'] } } },
+  alias: { '#guides': GUIDES, '#docs': DOCS },
+
+  // tokens.css, the guides and the docs are outside platform/.
+  vite: { server: { fs: { allow: ['..'] } }, plugins: [guideImageSize] },
 
   nitro: {
     preset: 'node-server',
     // The editor's examples (web/examples/), which the editor and the seed
-    // script share.
-    publicAssets: [{ dir: fileURLToPath(new URL('../web/examples', import.meta.url)), baseURL: '/editor/examples', maxAge: 0 }],
+    // script share, and the guides, for their pictures.
+    publicAssets: [
+      { dir: fileURLToPath(new URL('../web/examples', import.meta.url)), baseURL: '/editor/examples', maxAge: 0 },
+      ...(existsSync(GUIDES) ? [{ dir: GUIDES, baseURL: '/guide-files', maxAge: 0 }] : []),
+      // cupid.lua itself, at /docs/cupid.lua, for people who want their own
+      // copy. fallthrough: the docs' pages are under /docs too.
+      { dir: fileURLToPath(new URL('./app/editor/lua', import.meta.url)), baseURL: '/docs', maxAge: 0, fallthrough: true },
+    ],
   },
 });

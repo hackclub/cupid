@@ -9,6 +9,8 @@ const editorUrl = useEditorUrl();
       <NuxtLink to="/">Home</NuxtLink>
       <NuxtLink v-if="account.user" to="/games">Games</NuxtLink>
       <a :href="editorUrl">Make a game</a>
+      <NuxtLink to="/guides">Guides</NuxtLink>
+      <NuxtLink to="/docs/cupid">cupid.lua docs</NuxtLink>
       <NuxtLink to="/shop">Shop</NuxtLink>
       <NuxtLink to="/devlogs">Devlogs</NuxtLink>
       <NuxtLink to="/#faq">FAQ</NuxtLink>

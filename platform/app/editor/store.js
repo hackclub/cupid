@@ -23,7 +23,7 @@ import { openPopup, showInPopup } from './runner.js';
 import { readDataTransfer } from './file-tree.js';
 import { BLANK, loadExampleIndex, loadTemplateFiles } from './templates.js';
 import { buildLove, buildWebExport, unzipToProjectFiles, slugify } from './exporter.js';
-import { withCupid, isShippedCupid, CUPID_PATH, CUPID_SOURCE_URL } from './cupid-lib.js';
+import { withCupid, isShippedCupid, CUPID_PATH } from './cupid-lib.js';
 import { forgetSave } from './game-saves.js';
 import { createShareLink, readShareHash } from './share.js';
 import { checkProject } from './compat.js';
@@ -152,23 +152,12 @@ export async function openFirstProject() {
     await openProject(target.id);
     return;
   }
-  // A new visitor starts with the example game (examples/index.json's
-  // "starter"), or with a blank project when the examples can't load.
-  let p = null;
-  try {
-    const starter = (await loadExampleIndex()).find((t) => t.id === 'starter');
-    if (starter) p = await fs.createProject(starter.name, await loadTemplateFiles(starter));
-  } catch (e) {
-    console.warn('The example game could not be loaded', e);
-  }
-  if (p) {
-    await openProject(p.id);
-    parts.consolePanel.info(`Welcome to Cupid! This is ${p.name}, a whole game made with LÖVE. Press F5 to play it, change anything you like, or start your own game from the project menu.`);
-  } else {
-    p = await fs.createProject('My First Game', await loadTemplateFiles(BLANK));
-    await openProject(p.id);
-    parts.consolePanel.info('Welcome to Cupid! Press F5 to run, or open the project menu to try the examples.');
-  }
+  // A new visitor starts with a blank project: the first guide starts
+  // from one too, so that making a game from nothing is the first thing
+  // that people learn.
+  const p = await fs.createProject('My First Game', await loadTemplateFiles(BLANK));
+  await openProject(p.id);
+  parts.consolePanel.info(`Welcome to Cupid! New to making games? The first guide starts from a blank project like this one: ${siteUrl() || location.origin}/guides/first-game (it's also in the Help menu).`);
 }
 
 /**
@@ -233,7 +222,7 @@ async function importShareHash() {
   return true;
 }
 
-/** <editor>#template=<id>: a new project from one of the examples (the site's "Open Heart Catcher" link). */
+/** <editor>#template=<id>: a new project from one of the examples (the site's link to Grumpy Clouds). */
 async function importTemplateHash() {
   const m = /[#&]template=([\w-]+)/.exec(location.hash);
   if (!m) return false;
@@ -1097,9 +1086,10 @@ export function showHelpMenu(anchor) {
     { label: 'Command palette', icon: 'command', shortcut: `${modKey} Shift P`, action: commandPalette },
     { label: 'Keyboard shortcuts', icon: 'keyboard', action: () => showSettings('shortcuts') },
     '-',
+    { label: 'Guides: make your first game', icon: 'book', action: () => openSite('/guides') },
     { label: 'How the Cupid YSWS works', icon: 'heart', action: () => openSite('/#how') },
     { label: 'LÖVE documentation', icon: 'book', action: () => window.open('https://love2d.org/wiki/Main_Page', '_blank', 'noopener') },
-    { label: 'cupid.lua, the helper library', icon: 'code', action: () => window.open(CUPID_SOURCE_URL, '_blank', 'noopener') },
+    { label: 'cupid.lua reference', icon: 'code', action: () => openSite('/docs/cupid') },
     { label: 'Lua compatibility notes', icon: 'info', action: () => window.open('https://github.com/Mostlime12195/cupid#lua-compatibility', '_blank', 'noopener') },
     { label: 'Cupid on GitHub', icon: 'globe', action: () => window.open('https://github.com/Mostlime12195/cupid', '_blank', 'noopener') },
   ]);

@@ -1,0 +1,97 @@
+-- Grumpy Clouds
+-- Shoot the grumpy clouds with arrows to cheer them up
+-- before they reach the ground.
+
+local WIDTH, HEIGHT = 800, 600
+local SIZE = 48 -- how big things are drawn, in pixels
+
+local player = { x = 400, y = 540, speed = 300 }
+local arrows = {}
+local clouds = {}
+
+local spawnTimer = 0 -- seconds until the next cloud
+
+local images = {}
+
+function love.load()
+  -- Keeps pixel art sharp when it's drawn bigger.
+  love.graphics.setDefaultFilter("nearest", "nearest")
+
+  images.cupid = love.graphics.newImage("sprites/cupid.png")
+  images.arrow = love.graphics.newImage("sprites/arrow.png")
+  images.cloud = love.graphics.newImage("sprites/cloud.png")
+end
+
+-- Draws an image SIZE pixels wide with its middle at x, y, whatever size
+-- you drew it in the sprite editor.
+local function drawSprite(image, x, y)
+  local scale = SIZE / image:getWidth()
+  love.graphics.draw(image, x, y, 0, scale, scale, image:getWidth() / 2, image:getHeight() / 2)
+end
+
+local function updatePlayer(dt)
+  if love.keyboard.isDown("left", "a") then
+    player.x = player.x - player.speed * dt
+  end
+  if love.keyboard.isDown("right", "d") then
+    player.x = player.x + player.speed * dt
+  end
+  -- Stay on the screen.
+  player.x = math.max(SIZE / 2, math.min(WIDTH - SIZE / 2, player.x))
+end
+
+local function updateArrows(dt)
+  -- Go through the list backwards: then removing an arrow doesn't skip
+  -- the one after it.
+  for i = #arrows, 1, -1 do
+    local arrow = arrows[i]
+    arrow.y = arrow.y - 500 * dt
+    if arrow.y < -SIZE then
+      table.remove(arrows, i)
+    end
+  end
+end
+
+local function updateClouds(dt)
+  -- A new cloud every 1.2 seconds, somewhere along the top.
+  spawnTimer = spawnTimer - dt
+  if spawnTimer <= 0 then
+    table.insert(clouds, { x = love.math.random(SIZE, WIDTH - SIZE), y = -SIZE, speed = love.math.random(60, 120) })
+    spawnTimer = 1.2
+  end
+  for i = #clouds, 1, -1 do
+    local cloud = clouds[i]
+    cloud.y = cloud.y + cloud.speed * dt
+    if cloud.y > HEIGHT + SIZE then
+      table.remove(clouds, i)
+    end
+  end
+end
+
+function love.update(dt)
+  updatePlayer(dt)
+  updateArrows(dt)
+  updateClouds(dt)
+end
+
+function love.keypressed(key)
+  if key == "space" then
+    table.insert(arrows, { x = player.x, y = player.y - SIZE / 2 })
+  end
+end
+
+function love.draw()
+  love.graphics.clear(0.62, 0.82, 1)
+  love.graphics.setColor(0.45, 0.78, 0.4)
+  love.graphics.rectangle("fill", 0, HEIGHT - 30, WIDTH, 30)
+
+  -- White draws images in their own colors.
+  love.graphics.setColor(1, 1, 1)
+  for _, cloud in ipairs(clouds) do
+    drawSprite(images.cloud, cloud.x, cloud.y)
+  end
+  for _, arrow in ipairs(arrows) do
+    drawSprite(images.arrow, arrow.x, arrow.y)
+  end
+  drawSprite(images.cupid, player.x, player.y)
+end

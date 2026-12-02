@@ -11,6 +11,13 @@ const AUTH_PAGES = new Set(['/signin', '/signup', '/signed-in', '/editor-auth', 
 
 export default defineNitroPlugin((nitroApp) => {
   if (import.meta.dev) return;
+  // Server components (/__nuxt_island/…, the guides' text) are JSON, like
+  // the API's answers, and get the same headers.
+  nitroApp.hooks.hook('request', async (event) => {
+    if (!event.path.startsWith('/__nuxt_island/')) return;
+    const { config } = await useCupidSite();
+    setResponseHeaders(event, { ...pageHeaders('file', config), 'cache-control': 'no-cache' });
+  });
   nitroApp.hooks.hook('render:response', async (response, { event }) => {
     const { config } = await useCupidSite();
     const path = (event.path.split('?')[0] || '/').replace(/\/+$/, '') || '/';

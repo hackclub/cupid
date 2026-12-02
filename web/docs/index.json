@@ -1,0 +1,7 @@
+[
+  {
+    "slug": "cupid",
+    "title": "cupid.lua",
+    "summary": "Cupid's helper library for LÖVE: saving between runs, sprites from the sprite editor, collisions, named input actions, tweens and timers."
+  }
+]

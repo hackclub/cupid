@@ -37,9 +37,6 @@ export function cupidLibText() {
   return textPromise;
 }
 
-/** Where the library's source can be read. */
-export const CUPID_SOURCE_URL = LIB_URL.href;
-
 /** Whether require("cupid") would fail for these files: {path: data}. */
 export function needsCupid(files) {
   return !(CUPID_PATH in files) && !('cupid/init.lua' in files);

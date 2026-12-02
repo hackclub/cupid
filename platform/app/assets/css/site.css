@@ -685,6 +685,117 @@ pre.code {
 pre.code .ln { display: block; }
 pre.code .ln::before { counter-increment: line; content: counter(line); display: inline-block; width: 3.5em; margin-right: 1em; text-align: right; color: var(--fg-subtle); user-select: none; }
 
+/* ---------------------------------------------------------------- Guides
+ * The list of guides, and a guide (its HTML comes from app/guides/): its
+ * sections in a box beside it (above it on phones), each section a box with
+ * a title strip, steps numbered in pink circles, dark code blocks that
+ * scroll sideways instead of wrapping, and callouts tinted by kind. */
+
+.guide-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; max-width: 760px; }
+.guide-card {
+  position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 14px; padding: 12px 14px;
+  background: var(--surface); border: 1px solid var(--line-c); border-radius: 5px;
+  transition: border-color var(--t-fast), box-shadow var(--t-fast);
+}
+.guide-card:hover { border-color: var(--pink); box-shadow: 0 0 0 1px var(--pink); }
+.guide-card.first { border-color: #d9b34a; background: linear-gradient(#fffbe6, #ffffff 80%); box-shadow: 0 0 0 1px #d9b34a; }
+.guide-card.first:hover { border-color: var(--pink); box-shadow: 0 0 0 1px var(--pink); }
+.guide-card-num {
+  display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+  font: bold 17px/1 var(--font-display); color: #fff; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.3);
+  background: linear-gradient(#a98af0, #5b34b0); border: 1px solid #3f2380; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.guide-card.first .guide-card-num { background: linear-gradient(#ff92bf, #c0175b); border-color: #8f0e43; }
+.guide-card-start { margin-bottom: 6px; }
+.guide-card h2 { font-size: 16px; }
+/* The whole card is the guide's link. */
+.guide-card h2 a::after { content: ""; position: absolute; inset: 0; border-radius: 5px; }
+.guide-card:hover h2 a { color: var(--link-hover); text-decoration: underline; }
+.guide-card-meta { margin-top: 3px; font-size: 11px; color: var(--fg-muted); }
+.guide-card-summary { margin-top: 6px; max-width: 64ch; }
+
+.guide-crumbs { margin-bottom: 6px; font-size: 11px; font-weight: bold; color: var(--fg-muted); }
+.guide-head { align-items: flex-end; }
+.guide-meta { margin-top: 4px; font-size: 11px; color: var(--fg-muted); }
+.guide-layout { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 860px) {
+  .guide-layout { grid-template-columns: 210px minmax(0, 1fr); }
+  .guide-toc { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+}
+.guide-toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.guide-toc a { display: flex; align-items: center; gap: 6px; padding: 4px 5px; border-radius: 3px; font-size: 12px; font-weight: bold; line-height: 1.3; }
+.guide-toc a:hover { background: var(--tint-pink); text-decoration: none; }
+.guide-toc .g-num { min-width: 18px; height: 18px; font-size: 10px; }
+/* The reference's contents also list its functions, under their sections. */
+.guide-toc li.sub a { padding-left: 14px; font-weight: normal; font-family: var(--font-mono); font-size: 11px; overflow-wrap: anywhere; }
+.guide-main { min-width: 0; }
+.guide-next { margin-top: 14px; }
+.guide-next-link { font: bold 16px/1.3 var(--font-display); }
+.guide-next .muted { margin-top: 4px; }
+
+.guide { font-size: 14px; line-height: 1.6; overflow-wrap: break-word; }
+.guide [id] { scroll-margin-top: 12px; }
+.g-intro { margin-bottom: 14px; }
+.g-intro > * + *, .g-sec > * + * { margin-top: 10px; }
+.g-sec > h3 { margin-top: 20px; font-size: 15px; }
+.g-sec > h2:first-child { justify-content: flex-start; }
+.guide ul, .guide ol { margin: 0; padding-left: 24px; }
+.guide li + li { margin-top: 4px; }
+.guide p, .guide li { max-width: 72ch; }
+.guide :not(pre) > code {
+  padding: 0 4px; border-radius: 3px; overflow-wrap: anywhere;
+  background: var(--tint-violet); color: var(--tint-violet-fg); border: 1px solid #d9ccf5;
+}
+.guide kbd {
+  display: inline-block; min-width: 22px; padding: 0 5px; margin: 0 1px; vertical-align: 1px; white-space: nowrap;
+  font: bold 11px/17px var(--font-ui); text-align: center; color: #2b2540;
+  background: linear-gradient(#ffffff, #e6e2ee); border: 1px solid #a199b8; border-bottom-width: 3px; border-radius: 4px;
+}
+.g-img img { height: auto; border: 1px solid var(--line-c); border-radius: 4px; background: var(--bg-2); }
+
+/* A step's number, in its strip and in the sections box. */
+.g-num {
+  display: inline-grid; place-items: center; flex: none; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px;
+  font: bold 12px/1 var(--font-display); color: #fff; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.3);
+  background: linear-gradient(#ff92bf, #c0175b); border: 1px solid #8f0e43; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+/* Code: light text on the night sky, in the site's colors. No copy button:
+   typing the code is how you learn it. */
+.g-code { border: 1px solid #0d0619; border-radius: 5px; overflow: hidden; background: #1c1133; }
+.g-code-file { padding: 3px 10px; font: bold 11px/1.4 var(--font-mono); color: #e6ddfa; background: linear-gradient(#3b2270, #2a1652); border-bottom: 1px solid #0d0619; }
+.g-code pre { margin: 0; padding: 10px 12px; overflow-x: auto; white-space: pre; tab-size: 4; font: 13px/1.5 var(--font-mono); color: #f1ecff; }
+.g-code pre:focus-visible { outline: 2px solid var(--yellow); outline-offset: -2px; }
+.g-code code { font: inherit; }
+.hl-k { color: #ff8cc0; font-weight: bold; }
+.hl-s { color: #ffe27a; }
+.hl-n { color: #8fd0ff; }
+.hl-c { color: #ab9dd4; font-style: italic; }
+
+.g-callout { padding: 9px 12px; border: 1px solid; border-left-width: 5px; border-radius: 4px; }
+.g-callout > * + * { margin-top: 8px; }
+.g-callout.note { background: var(--tint-blue); color: var(--tint-blue-fg); border-color: #b5cbef; border-left-color: var(--blue); }
+.g-callout.try { background: var(--tint-green); color: var(--tint-green-fg); border-color: #b4dea6; border-left-color: var(--green); }
+.g-callout.help { background: var(--tint-orange); color: var(--tint-orange-fg); border-color: #f2c79e; border-left-color: var(--orange); }
+.g-callout.why { background: var(--tint-violet); color: var(--tint-violet-fg); border-color: #d3c4f2; border-left-color: var(--violet); }
+.g-callout a { color: inherit; text-decoration: underline; }
+.g-callout :not(pre) > code { background: rgba(255, 255, 255, 0.65); color: inherit; border-color: rgba(0, 0, 0, 0.12); }
+
+/* The whole file after a step, folded away. */
+.g-checkpoint { border: 1px solid var(--line-c); border-radius: 5px; background: var(--surface-2); }
+.g-checkpoint > summary {
+  cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+  font-weight: bold; color: var(--link);
+}
+.g-checkpoint > summary::-webkit-details-marker { display: none; }
+.g-checkpoint > summary::before {
+  content: "+"; flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 3px;
+  font: bold 13px/1 var(--font-ui); color: #fff; background: linear-gradient(var(--head-1), var(--head-2));
+}
+.g-checkpoint[open] > summary::before { content: "−"; background: linear-gradient(#f2478a, #b5124f); }
+.g-checkpoint > summary:hover { color: var(--link-hover); }
+.g-checkpoint .g-code { border-width: 1px 0 0; border-radius: 0 0 4px 4px; }
+
 /* ---------------------------------------------------------------- Sign-in */
 
 body.popup { background-attachment: fixed; }

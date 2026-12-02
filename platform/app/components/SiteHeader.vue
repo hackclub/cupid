@@ -6,6 +6,10 @@ const { account } = useAccount();
 const editorUrl = useEditorUrl();
 const signInUrl = useSignInUrl();
 const user = computed(() => account.value.user);
+// The Guides and Docs tabs stay lit on their pages.
+const route = useRoute();
+const inGuides = computed(() => route.path === '/guides' || route.path.startsWith('/guides/'));
+const inDocs = computed(() => route.path === '/docs' || route.path.startsWith('/docs/'));
 
 const COINS_KEY = 'cupid.coins-seen';
 const shown = ref(0);
@@ -49,6 +53,8 @@ watch(() => user.value?.coins, (n) => {
       <NuxtLink to="/">Home</NuxtLink>
       <NuxtLink v-if="user" to="/games">Games</NuxtLink>
       <a :href="editorUrl">Make a game</a>
+      <NuxtLink to="/guides" :aria-current="inGuides ? 'page' : undefined">Guides</NuxtLink>
+      <NuxtLink to="/docs" :aria-current="inDocs ? 'page' : undefined">Docs</NuxtLink>
       <NuxtLink to="/shop">Shop</NuxtLink>
       <NuxtLink v-if="hasRole(user, 'reviewer')" to="/review">Review</NuxtLink>
       <NuxtLink v-if="hasRole(user, 'admin')" to="/admin">Admin</NuxtLink>

@@ -31,6 +31,11 @@ COPY platform platform
 COPY web/shared web/shared
 # The editor's examples, served at /editor/examples (nuxt.config.ts).
 COPY web/examples web/examples
+# The guides: the build bundles their text and code, and serves the folder
+# at /guide-files for their pictures (nuxt.config.ts).
+COPY web/guides web/guides
+# The reference pages (cupid.lua's docs), bundled the same way.
+COPY web/docs web/docs
 # The pages (Nuxt): .output/ holds the built server and everything it needs.
 RUN cd platform && npx nuxt build && npm prune --omit=dev --ignore-scripts && npm cache clean --force \
  && rm -rf .nuxt legacy

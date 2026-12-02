@@ -5,22 +5,44 @@
 //
 //   node tools/platform-tests/pages.mjs          (builds first)
 //   SKIP_BUILD=1 node tools/platform-tests/pages.mjs
+//
+// The guides' pages are checked with web/guides when its index.json lists
+// guides, and otherwise with the test guides in fixtures/guides (the build
+// then bundles those: CUPID_GUIDES_DIR). With SKIP_BUILD, build the same
+// way first, e.g. while web/guides has none:
+//   CUPID_GUIDES_DIR=../tools/platform-tests/fixtures/guides npx nuxt build
 
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fakeAirtable, fakeGitHub, fakeHackatime, fakeHackclub } from '../../platform/dev/standins.mjs';
 import { coverPng, zip } from '../../platform/dev/fixtures.mjs';
+import { escapeHtml } from '../../platform/app/guides/markdown.js';
+import { markupProblems } from './guides.mjs';
 
 const PLATFORM = fileURLToPath(new URL('../../platform/', import.meta.url));
 const PORT = Number(process.env.PAGES_PORT || 8795);
 const BASE = `http://127.0.0.1:${PORT}`;
 const say = (s) => process.stdout.write(`${s}\n`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** The guides that a guides folder's index.json lists ([] if none). */
+function listedGuides(dir) {
+  try {
+    const list = JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8'));
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+const REAL_GUIDES = fileURLToPath(new URL('../../web/guides/', import.meta.url));
+const GUIDES_DIR = process.env.CUPID_GUIDES_DIR ? resolve(PLATFORM, process.env.CUPID_GUIDES_DIR)
+  : listedGuides(REAL_GUIDES).length ? REAL_GUIDES : fileURLToPath(new URL('./fixtures/guides/', import.meta.url));
+const GUIDES = listedGuides(GUIDES_DIR);
 
 let passed = 0;
 let failed = 0;
@@ -141,7 +163,7 @@ const stylesheets = (html) => [...html.matchAll(/<link\b[^>]*>/g)].map((m) => m[
   .filter((tag) => /\brel="stylesheet"/.test(tag)).map((tag) => tag.match(/\bhref="([^"]+)"/)[1]);
 const scriptSrc = (r) => (r.headers.get('content-security-policy') || '').split(';').map((d) => d.trim()).find((d) => d.startsWith('script-src')) || '';
 
-const PAGES = ['/', '/games', '/devlogs', '/shop', '/account', '/review', '/admin'];
+const PAGES = ['/', '/games', '/devlogs', '/shop', '/account', '/review', '/admin', '/guides', ...GUIDES.slice(0, 1).map((g) => `/guides/${g.slug}`)];
 const AUTH_PAGES = ['/signin', '/signup', '/editor-auth', '/hackatime-connected'];
 
 async function signUp(who, username) {
@@ -171,7 +193,9 @@ async function editorToken(session) {
 async function main() {
   if (!process.env.SKIP_BUILD) {
     say('Building the site (nuxt build)…');
-    execFileSync(process.execPath, [join(PLATFORM, 'node_modules', 'nuxt', 'bin', 'nuxt.mjs'), 'build'], { cwd: PLATFORM, stdio: ['ignore', 'ignore', 'inherit'] });
+    execFileSync(process.execPath, [join(PLATFORM, 'node_modules', 'nuxt', 'bin', 'nuxt.mjs'), 'build'], {
+      cwd: PLATFORM, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, CUPID_GUIDES_DIR: GUIDES_DIR },
+    });
   }
   await start();
   try {
@@ -236,6 +260,112 @@ async function main() {
       const { text } = await call('GET', '/');
       assert.ok(text.includes(`href="${BASE}/editor/"`), 'no link to the editor');
       assert.ok(text.includes(`href="${BASE}/editor/#template=starter"`), 'no link to the example');
+    });
+
+    say(`\nGuides (from ${GUIDES_DIR})`);
+    const built = ` Was the site built with these guides? Build it with CUPID_GUIDES_DIR=${GUIDES_DIR}.`;
+    // The nav's Guides tab (the header comes before the footer).
+    const guidesTab = (html) => html.match(/<a [^>]*href="\/guides"[^>]*>Guides<\/a>/)?.[0] || '';
+    const unescape = (text) => text.replace(/&(quot|#34|#39|#x27|lt|gt|amp);/g, (_, e) => ({ quot: '"', '#34': '"', '#39': "'", '#x27': "'", lt: '<', gt: '>', amp: '&' })[e]);
+    await test('the guides page lists the guides in order, with the first one marked as where to start', async () => {
+      const r = await call('GET', '/guides');
+      assert.equal(r.status, 200);
+      assert.match(r.text, /<title>Guides · Cupid<\/title>/);
+      assert.match(guidesTab(r.text), /aria-current="page"/, 'the Guides tab is lit');
+      if (!GUIDES.length) {
+        assert.match(r.text, /The guides aren’t ready yet/);
+        return;
+      }
+      const at = GUIDES.map((g) => r.text.indexOf(`href="/guides/${g.slug}"`));
+      assert.ok(at.every((i) => i > 0), `a guide is missing.${built}`);
+      assert.deepEqual([...at].sort((a, b) => a - b), at, 'the guides are in index.json\'s order');
+      const cards = [...r.text.matchAll(/<li class="guide-card( first)?">[^]*?<\/li>/g)];
+      assert.equal(cards.length, GUIDES.length);
+      assert.ok(cards[0][1] && /Start here/i.test(cards[0][0]), 'the first guide says "Start here"');
+      assert.ok(cards.slice(1).every((c) => !c[1] && !/Start here/i.test(c[0])), 'only the first guide says "Start here"');
+    });
+    await test("a guide's page: its title, its sections, its numbered steps and highlighted code, and only the guide's markup", async () => {
+      if (!GUIDES.length) return;
+      const g = GUIDES[0];
+      const r = await call('GET', `/guides/${g.slug}`);
+      assert.equal(r.status, 200, built);
+      assert.ok(r.text.includes(`<h1 id="guide-title">${escapeHtml(g.title)}</h1>`), `no <h1> with ${g.title}.${built}`);
+      assert.equal(unescape(r.text.match(/<meta name="description" content="([^"]*)">/)?.[1] || ''), g.summary, 'the description is the summary');
+      assert.match(guidesTab(r.text), /aria-current="page"/, 'the Guides tab is lit');
+      const toc = r.text.match(/<nav id="guide-toc" class="box guide-toc"[^]*?<\/nav>/)?.[0].replace(/<!--[^]*?-->/g, '');
+      assert.ok(toc, 'no table of contents');
+      assert.match(toc, /<a href="#step-1-[a-z0-9-]+"><span class="g-num" aria-hidden="true">1<\/span><span class="sr-only">Step 1: <\/span>/);
+      const article = r.text.match(/<article class="guide"[^>]*>([^]*?)<\/article>/)?.[1];
+      assert.ok(article, 'no article');
+      assert.match(article, /<h2 id="step-1-[a-z0-9-]+"><span class="g-num" aria-hidden="true">1<\/span>/);
+      assert.match(article, /<pre tabindex="0"><code>[^<]*(?:<[^>]+>[^<]*)*?<span class="hl-k">/, 'no highlighted code');
+      assert.deepEqual(markupProblems(article), []);
+      for (const id of toc.matchAll(/href="#([^"]+)"/g)) assert.ok(article.includes(` id="${id[1]}"`), `#${id[1]} is in the contents but not in the guide`);
+      if (GUIDES[1]) assert.match(r.text, new RegExp(`<section id="guide-next"[^]*?href="/guides/${GUIDES[1].slug}"`), 'no link to the next guide');
+      const last = await call('GET', `/guides/${GUIDES.at(-1).slug}`);
+      assert.equal(last.status, 200);
+      assert.ok(!last.text.includes('id="guide-next"'), 'the last guide has no next guide');
+    });
+    await test('a guide comes from the server on its own too (moving to it from another page), and stays out of the browser\'s scripts', async () => {
+      if (!GUIDES.length) return;
+      const g = GUIDES[0];
+      const page = await call('GET', `/guides/${g.slug}`);
+      const payload = page.text.match(/<script[^>]*id="__NUXT_DATA__"[^>]*>([^]*?)<\/script>/)?.[1] || '';
+      assert.ok(!/g-callout|g-code|hl-k/.test(payload), 'the page sends the guide twice (in its payload too)');
+      const key = page.text.match(/GuideArticle_[\w-]+/)?.[0];
+      assert.ok(key, 'no island in the page');
+      const r = await call('GET', `/__nuxt_island/${key}.json?props=${encodeURIComponent(JSON.stringify({ slug: g.slug }))}`);
+      assert.equal(r.status, 200, r.text.slice(0, 300));
+      assert.match(r.data.html, /<nav id="guide-toc" class="box guide-toc"/);
+      assert.match(r.data.html, /<article class="guide"[^>]*><div class="g-intro">|<article class="guide"[^>]*><section class="box g-sec/);
+      assert.match(r.headers.get('content-security-policy'), /^default-src 'none'/);
+      assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+      const other = await call('GET', `/__nuxt_island/${key}.json?props=${encodeURIComponent(JSON.stringify({ slug: 'nope' }))}`);
+      assert.equal(other.status, 400, 'an island only renders the props it was made for');
+      const dir = join(PLATFORM, '.output', 'public', '_nuxt');
+      for (const file of readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith('.js'))) {
+        assert.ok(!/g-checkpoint|Your whole /.test(readFileSync(join(dir, String(file)), 'utf8')), `${file} has the guides' renderer in it`);
+      }
+    });
+    await test("a guide's pictures are served, and their size is in the page", async () => {
+      const pages = await Promise.all(GUIDES.map((g) => call('GET', `/guides/${g.slug}`)));
+      const img = pages.map((p) => p.text.match(/<img src="(\/guide-files\/[^"]+)"[^>]*>/)).find(Boolean);
+      if (!img) return;
+      const r = await fetch(`${BASE}${img[1]}`);
+      assert.equal(r.status, 200, img[1]);
+      assert.match(r.headers.get('content-type'), /^image\//);
+      if (img[1].endsWith('.png')) assert.match(img[0], / loading="lazy" width="\d+" height="\d+">$/);
+    });
+    await test("a guide that isn't there is the 404 page", async () => {
+      for (const path of ['/guides/no-such-guide', '/guides/..%2Fexamples']) {
+        const r = await call('GET', path, { headers: { Accept: 'text/html' } });
+        assert.equal(r.status, 404, path);
+        assert.match(r.text, /There is nothing at this address/, path);
+      }
+    });
+
+    say('\nThe docs');
+    await test('the docs page lists the reference pages, and the reference renders with its sections and highlighted code', async () => {
+      const list = await call('GET', '/docs', { headers: { Accept: 'text/html' } });
+      assert.equal(list.status, 200);
+      assert.ok(list.text.includes('href="/docs/cupid"'), 'the list links to the cupid.lua reference');
+      assert.match(list.text.match(/<a [^>]*href="\/docs"[^>]*>Docs<\/a>/)?.[0] || '', /aria-current="page"/, 'the Docs tab is lit');
+      const r = await call('GET', '/docs/cupid', { headers: { Accept: 'text/html' } });
+      assert.equal(r.status, 200);
+      assert.match(r.text, /<h1 id="guide-title">cupid\.lua<\/h1>/);
+      assert.match(r.text, /<nav id="guide-toc"/, 'it has a table of contents');
+      for (const id of ['saving', 'cupid-save-name-value', 'cupid-sprite-path', 'cupid-input-bind-name-keys', 'cupid-tween-target-seconds-goal-easing-ondone']) {
+        assert.ok(r.text.includes(`id="${id}"`), `no section with the id ${id}`);
+        assert.ok(r.text.includes(`href="#${id}"`) || !/^saving$/.test(id), `the contents don't link to ${id}`);
+      }
+      assert.match(r.text, /<span class="hl-k">local<\/span>/, 'its code is highlighted');
+      assert.equal((await call('GET', '/docs/nope', { headers: { Accept: 'text/html' } })).status, 404);
+    });
+    await test('/docs/cupid.lua is the library itself', async () => {
+      const r = await call('GET', '/docs/cupid.lua');
+      assert.equal(r.status, 200);
+      const lib = readFileSync(new URL('../../platform/app/editor/lua/cupid.lua', import.meta.url), 'utf8');
+      assert.equal(r.text, lib);
     });
 
     say('\nThe API, the editor and the player, through Nuxt');

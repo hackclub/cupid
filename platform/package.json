@@ -16,7 +16,7 @@
     "seed": "node scripts/seed.mjs",
     "admin": "node scripts/admin.mjs",
     "move-files-to-r2": "node scripts/move-files-to-r2.mjs",
-    "test": "node ../tools/platform-tests/test.mjs && node ../tools/platform-tests/pages.mjs"
+    "test": "node ../tools/platform-tests/guides.mjs --fixture && node ../tools/platform-tests/guides.mjs && node ../tools/platform-tests/docs.mjs && node ../tools/platform-tests/test.mjs && node ../tools/platform-tests/pages.mjs"
   },
   "dependencies": {
     "pg": "^8.23.1"

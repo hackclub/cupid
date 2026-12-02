@@ -1,0 +1,4 @@
+[
+  { "slug": "fixture-game", "title": "Make a heart move", "summary": "A test guide in two steps: draw a heart, then move it with the arrow keys.", "level": "Beginner", "minutes": 10, "example": "fixture-example" },
+  { "slug": "fixture-more", "title": "Add a score", "summary": "A second test guide with one step.", "level": "Beginner", "minutes": 5 }
+]
