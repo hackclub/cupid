@@ -437,17 +437,9 @@
 /* Changes flash in hard steps, not a smooth glow. */
 :root:root:not([data-contrast="high"]) :is(.c-pop, .badge.danger, .dirty-dot) { animation-timing-function: steps(3, end); }
 
-/* Scrollbars: the site's (web/shared/scrollbars.css), with a checkered
- * track in the editor's own background. */
-:root:root:not([data-contrast="high"]) {
-  --sb-track: color-mix(in srgb, var(--bg-2) 78%, #7a4fd0);
-  --sb-track-2: var(--bg-2);
-}
-@supports not selector(::-webkit-scrollbar) {
-  :root:root:not([data-contrast="high"]) * { scrollbar-color: #7a4fd0 var(--bg-2); }
-}
-/* High contrast keeps plain scrollbars in the system's colors (with
- * scrollbar-color set, Chrome doesn't draw the shared ones). */
+/* Scrollbars are the site's (web/shared/scrollbars.css). High contrast
+ * keeps plain ones in the system's colors: with scrollbar-color set,
+ * Chrome doesn't draw the shared ones. */
 :root[data-contrast="high"], :root[data-contrast="high"] * { scrollbar-color: CanvasText Canvas; }
 
 /* ---------------------------------------------------------------- One kind of button
