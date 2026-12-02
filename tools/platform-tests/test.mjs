@@ -103,6 +103,8 @@ async function call(method, path, { body, headers = {}, ip = freshIp(), token, s
 
 let site = null;
 let siteConfig = null;
+// The gallery's state on the newest site, before startSite opened it.
+let newSiteGallery = null;
 let dropDatabase = async () => {};
 const hc = fakeHackclub(HC);
 const ht = fakeHackatime(HT);
@@ -144,8 +146,6 @@ async function startSite(extra = {}) {
     AIRTABLE_TOKEN: AT.token, AIRTABLE_BASE_ID: AT.baseId, AIRTABLE_URL: at.url, AIRTABLE_RETRY_BASE_MS: '100',
     GITHUB_API_URL: gh.url,
     PUBLISH_LIMIT_PER_HOUR: '6', SHIP_MIN_HOURS: '1', COINS_PER_HOUR: '10', MAX_BONUS_COINS: '50',
-    // The gallery is open in these checks; 'the gallery opens once …' closes it for its own.
-    GALLERY_OPENS_AT: '0',
     ...extra,
   });
   site = await openSite(siteConfig);
@@ -153,6 +153,11 @@ async function startSite(extra = {}) {
     site.server.once('error', reject);
     site.server.listen(PORT, '127.0.0.1', resolve);
   });
+  // A new site's gallery is closed ('The gallery' checks that). The other
+  // checks need it open, so it's opened here, as an admin would.
+  newSiteGallery = (await call('GET', '/api/config')).data.gallery;
+  const opened = await call('POST', '/api/admin/gallery', { token: ADMIN, body: { open: true } });
+  assert.equal(opened.status, 200, JSON.stringify(opened.data));
 }
 
 async function stopSite() {
@@ -2128,44 +2133,100 @@ async function socialTests() {
     assert.equal((await call('GET', url.pathname)).status, 404);
   });
 
-  section('The gallery opens later');
-  await test('until GALLERY_OPENS_AT ships are approved, the gallery and the devlogs feed are empty; games and profiles still work', async () => {
-    const ships = (await db.get("SELECT COUNT(*) AS n FROM ships WHERE status = 'approved'")).n;
-    const was = siteConfig.galleryOpensAt;
-    siteConfig.galleryOpensAt = ships + 1;
+  section('The gallery');
+  // Its state as a new site has it: no setting at all.
+  const closeLikeNewSite = () => db.run("DELETE FROM settings WHERE name = 'gallery_open'");
+  const listed = async (opts) => (await call('GET', '/api/games', opts)).data.games.length;
+  await test('a new site’s gallery is closed: the list and the devlogs feed are empty, games and profiles still work', async () => {
+    assert.deepEqual(newSiteGallery, { open: false });
+    await closeLikeNewSite();
     try {
-      const c = await call('GET', '/api/config');
-      assert.deepEqual(c.data.gallery, { open: false, ships, opensAt: ships + 1 });
+      assert.deepEqual((await call('GET', '/api/config')).data.gallery, { open: false });
       for (const sort of ['new', 'popular', 'liked', 'shipped']) {
         const r = await call('GET', `/api/games?sort=${sort}&q=a`);
         assert.equal(r.status, 200);
         assert.deepEqual(r.data.games, [], sort);
-        assert.equal(r.data.gallery.open, false);
+        assert.deepEqual(r.data.gallery, { open: false });
       }
+      assert.deepEqual((await call('GET', '/api/games', { session: fan.session })).data.games, []);
       const d = await call('GET', '/api/devlogs');
       assert.deepEqual(d.data.devlogs, []);
-      assert.equal(d.data.gallery.open, false);
+      assert.deepEqual(d.data.gallery, { open: false });
+      assert.deepEqual((await call('GET', '/api/devlogs', { session: fan.session })).data.devlogs, []);
       // A game and a profile by their links, and the profile's games.
       assert.equal((await call('GET', `/api/games/${liked.id}`)).status, 200);
       assert.equal((await call('GET', `/api/users/${owner.username}`)).status, 200);
       assert.ok((await call('GET', `/api/games?user=${owner.username}`)).data.games.length > 0);
       // Admins see everything.
-      assert.ok((await call('GET', '/api/games', { token: ADMIN })).data.games.length > 0);
+      assert.ok(await listed({ token: ADMIN }));
       assert.ok((await call('GET', '/api/devlogs', { token: ADMIN })).data.devlogs.length > 0);
       const boss = await signUp(uniqueName('id'), { overrides: { slack_id: 'U0BOSS' } });
-      assert.ok((await call('GET', '/api/games', { session: boss.session })).data.games.length > 0);
-      assert.deepEqual((await call('GET', '/api/games', { session: fan.session })).data.games, []);
-      siteConfig.galleryOpensAt = ships;
-      assert.deepEqual((await call('GET', '/api/config')).data.gallery, { open: true, ships, opensAt: ships });
-      assert.ok((await call('GET', '/api/games')).data.games.length > 0);
-      assert.ok((await call('GET', '/api/devlogs')).data.devlogs.length > 0);
+      assert.ok(await listed({ session: boss.session }));
+      assert.equal((await call('GET', '/api/admin/stats', { session: boss.session })).data.gallery.open, false);
     } finally {
-      siteConfig.galleryOpensAt = was;
+      await call('POST', '/api/admin/gallery', { token: ADMIN, body: { open: true } });
     }
   });
-  await test('GALLERY_OPENS_AT is 2 unless it is set', () => {
-    assert.equal(loadConfig({ DATABASE_URL: 'pglite:memory' }).galleryOpensAt, 2);
-    assert.equal(loadConfig({ DATABASE_URL: 'pglite:memory', GALLERY_OPENS_AT: '5' }).galleryOpensAt, 5);
+  await test('only admins can open or close the gallery', async () => {
+    await closeLikeNewSite();
+    try {
+      const rev = await signUp(uniqueName('galrev'));
+      await call('POST', `/api/admin/users/${rev.username}/role`, { token: ADMIN, body: { role: 'reviewer' } });
+      const boss = await person(uniqueName('id'), { overrides: { slack_id: 'U0BOSS' } });
+      for (const body of [{ open: true }, { open: false }]) {
+        assert.equal((await call('POST', '/api/admin/gallery', { session: fan.session, body })).status, 403);
+        assert.equal((await call('POST', '/api/admin/gallery', { session: rev.session, body })).status, 403);
+        assert.equal((await call('POST', '/api/admin/gallery', { body })).status, 401);
+        assert.equal((await call('POST', '/api/admin/gallery', { token: 'wrong', body })).status, 401);
+        // An editor token is never enough, even an admin's, and neither is
+        // an admin's session from another site (no Origin of this one).
+        assert.equal((await call('POST', '/api/admin/gallery', { token: boss.token, body })).status, 403);
+        assert.equal((await call('POST', '/api/admin/gallery', { session: boss.session, site: false, body })).status, 403);
+      }
+      for (const body of [{}, { open: 'yes' }, { open: 1 }, { open: null }]) {
+        const r = await call('POST', '/api/admin/gallery', { token: ADMIN, body });
+        assert.equal(r.status, 422, JSON.stringify(body));
+        assert.equal(r.data.field, 'open');
+      }
+      assert.deepEqual((await call('GET', '/api/config')).data.gallery, { open: false });
+      assert.equal(await db.get("SELECT value FROM settings WHERE name = 'gallery_open'"), null);
+      assert.deepEqual((await call('GET', '/api/games')).data.games, []);
+    } finally {
+      await call('POST', '/api/admin/gallery', { token: ADMIN, body: { open: true } });
+    }
+  });
+  await test('an admin opens the gallery and closes it again; /api/config, the lists and the log follow', async () => {
+    await closeLikeNewSite();
+    try {
+      const boss = await signUp(uniqueName('id'), { overrides: { slack_id: 'U0BOSS' } });
+      let r = await call('POST', '/api/admin/gallery', { session: boss.session, body: { open: true } });
+      assert.equal(r.status, 200, JSON.stringify(r.data));
+      assert.deepEqual(r.data, { open: true });
+      assert.deepEqual((await call('GET', '/api/config')).data.gallery, { open: true });
+      assert.equal((await call('GET', '/api/admin/stats', { session: boss.session })).data.gallery.open, true);
+      assert.ok(await listed());
+      assert.ok(await listed({ session: fan.session }));
+      assert.deepEqual((await call('GET', '/api/games')).data.gallery, { open: true });
+      assert.ok((await call('GET', '/api/devlogs')).data.devlogs.length > 0);
+      // Opening it twice is fine.
+      assert.deepEqual((await call('POST', '/api/admin/gallery', { token: ADMIN, body: { open: true } })).data, { open: true });
+
+      r = await call('POST', '/api/admin/gallery', { session: boss.session, body: { open: false } });
+      assert.equal(r.status, 200, JSON.stringify(r.data));
+      assert.deepEqual(r.data, { open: false });
+      assert.deepEqual((await call('GET', '/api/config')).data.gallery, { open: false });
+      assert.equal((await db.get("SELECT value FROM settings WHERE name = 'gallery_open'")).value, 'false');
+      assert.deepEqual((await call('GET', '/api/games')).data.games, []);
+      assert.deepEqual((await call('GET', '/api/devlogs')).data.devlogs, []);
+      assert.ok(await listed({ session: boss.session }));
+
+      const log = (await call('GET', '/api/admin/log', { token: ADMIN })).data.log;
+      const mine = log.filter((x) => x.actor === `@${boss.username}`).map((x) => [x.action, x.target]);
+      assert.deepEqual(mine, [['close-gallery', 'gallery'], ['open-gallery', 'gallery']]);
+      assert.ok(log.some((x) => x.actor === 'admin token' && x.action === 'open-gallery'));
+    } finally {
+      await call('POST', '/api/admin/gallery', { token: ADMIN, body: { open: true } });
+    }
   });
 }
 

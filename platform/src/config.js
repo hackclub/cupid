@@ -126,11 +126,6 @@ export function loadConfig(env = null) {
       requireEligible: !/^(0|false|no|off)$/i.test(String(env.REQUIRE_YSWS_ELIGIBLE ?? 'on')),
     },
 
-    // The gallery (the public list of games and the devlogs feed) opens once
-    // this many ships are approved. Until then those lists are empty, and
-    // games and profiles work by direct link.
-    galleryOpensAt: Math.max(0, int(env.GALLERY_OPENS_AT, 2)),
-
     // "Sign in with Hack Club" (https://auth.hackclub.com/docs/oidc-guide):
     // the only way in. Without the client id and secret nobody can sign in.
     hackclub: env.HACKCLUB_CLIENT_ID && env.HACKCLUB_CLIENT_SECRET ? {

@@ -98,15 +98,22 @@ export const isStaff = (ctx) => isAdminToken(ctx) || hasRole(currentUser(ctx), '
 export const isAdmin = (ctx) => isAdminToken(ctx) || hasRole(currentUser(ctx), 'admin');
 
 // ---------------------------------------------------------------------------
-// The gallery opens once GALLERY_OPENS_AT ships are approved. Until then the
-// public list of games and the devlogs feed are empty (admins see them),
-// and games and profiles work by direct link.
+// The gallery stays closed until an admin opens it (Admin › Overview, or
+// POST /api/admin/gallery). Until then the public list of games and the
+// devlogs feed are empty (admins see them), and games and profiles work by
+// direct link. The settings table keeps it as gallery_open: 'true' when
+// it's open; no row (a new site) or 'false' means that it's closed.
 
-/** {open, ships, opensAt}: ships is how many ships are approved. */
-export async function galleryState(config) {
-  const opensAt = config.galleryOpensAt;
-  const ships = (await db.get("SELECT COUNT(*) AS n FROM ships WHERE status = 'approved'")).n;
-  return { open: ships >= opensAt, ships, opensAt };
+/** {open}: whether the gallery is open. */
+export async function galleryState() {
+  const row = await db.get("SELECT value FROM settings WHERE name = 'gallery_open'");
+  return { open: row?.value === 'true' };
+}
+
+/** Opens or closes the gallery. */
+export async function setGalleryOpen(open) {
+  await db.run(`INSERT INTO settings (name, value, updated_at) VALUES ('gallery_open', $1, $2)
+    ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at`, String(open), Date.now());
 }
 
 /** The row, if the game exists and this request may see it (hidden games: only the owner and staff). */
@@ -235,7 +242,7 @@ export async function getConfig(ctx) {
     accounts: { hackclub: Boolean(config.hackclub), hackatime: Boolean(config.hackatime), usernameRules: USERNAME_RULES },
     sponsor: config.sponsor,
     airtable: Boolean(config.airtable),
-    gallery: await galleryState(config),
+    gallery: await galleryState(),
   });
 }
 
@@ -381,7 +388,7 @@ export async function listGames(ctx) {
   const limit = Math.min(48, Math.max(1, Number.parseInt(url.searchParams.get('limit'), 10) || 24));
   const offset = Math.min(10000, Math.max(0, Number.parseInt(url.searchParams.get('cursor'), 10) || 0));
 
-  const gallery = await galleryState(ctx.config);
+  const gallery = await galleryState();
   if (!gallery.open && !username && !isAdmin(ctx)) return json({ sort, q, games: [], next: null, gallery });
 
   const where = ["g.status = 'public'", "u.status = 'active'"];

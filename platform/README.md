@@ -22,7 +22,7 @@ moderation, limits and security headers.
 | Page | What's there |
 | --- | --- |
 | `/` | What Cupid is, the deal, how it works, who can join, new games, and common questions |
-| `/games` | The gallery: new, popular, most liked and shipped games, and search. It opens once `GALLERY_OPENS_AT` ships are approved |
+| `/games` | The gallery: new, popular, most liked and shipped games, and search. It stays closed until an admin opens it |
 | `/play/<id>` | A game, with Like, Play, Remix, Source and Report buttons, its devlogs and ships, and its comments. Its owner also sees **Ship it**, a form for posting devlogs, and the game's settings |
 | `/play/<id>/source` | The game's files, which anyone can read (the YSWS "Code URL" is the game's repository, not this page) |
 | `/u/<username>` | Someone's avatar, games and numbers |
@@ -30,7 +30,7 @@ moderation, limits and security headers.
 | `/shop` | Things that people can get with coins |
 | `/account` | Coins and their history, Hack Club verification, Hackatime, games, ships, orders, the avatar, sign-ins, and deleting the account |
 | `/review` | The queue of ships to review (for reviewers and admins) |
-| `/admin` | Numbers, people (roles, bans, coins, avatars), the shop, orders with addresses, reported games and comments, syncing to the YSWS database, and the log (for admins) |
+| `/admin` | Numbers, opening the gallery, people (roles, bans, coins, avatars), the shop, orders with addresses, reported games and comments, syncing to the YSWS database, and the log (for admins) |
 
 ## Trying it on your computer
 
@@ -47,9 +47,9 @@ and Airtable (`dev/standins.mjs`), so everything works without registering
 any apps. **Sign in** lets you pick one of five pretend people: Ada is an
 admin, Dee is still being verified, and Eli is too old. The pretend Hackatime
 gives each project a few hours, and approved ships go to a pretend Airtable.
-`--seed` publishes the editor's examples as games. Here the gallery is open
-from the start (`GALLERY_OPENS_AT=0`); set `GALLERY_OPENS_AT=2` to see it
-closed, as it is on a new site. Everything, files
+`--seed` opens the gallery (with `ADMIN_TOKEN`) and publishes the editor's
+examples as games. Without `--seed`, a new database starts with the gallery
+closed, as a new site does; Ada can open it on `/admin`. Everything, files
 included, is stored in `data-dev/pg`, a PGlite database, so you don't need to
 install PostgreSQL. To start again from nothing, stop the site and delete
 that folder. To use a real PostgreSQL instead, set `DATABASE_URL`.
@@ -73,7 +73,6 @@ To try running the player on its own host (described below), add
 | `SHIP_MIN_HOURS` | 1 | The smallest amount of new coding time that a ship can have |
 | `COINS_PER_HOUR` | 10 | How many coins each approved hour earns (the old name, `HEARTS_PER_HOUR`, still works) |
 | `MAX_BONUS_COINS` | 100 | The most bonus coins that a reviewer can add to one ship (the old name, `MAX_BONUS_HEARTS`, still works) |
-| `GALLERY_OPENS_AT` | 2 | How many approved ships it takes to open the gallery |
 | `REVIEW_CLAIM_MINUTES` | 20 | How many minutes a ship stays reserved for a reviewer after they open it |
 | `HOURS_SINCE` | none | If set, only time from this day on counts (Hackatime's `start`) |
 | `REQUIRE_YSWS_ELIGIBLE` | on | People must be verified with Hack Club and eligible for YSWS to ship and order |
@@ -161,10 +160,10 @@ To try running the player on its own host (described below), add
   the other files. Admins can remove anyone's avatar. Without one, pages
   show the first letter of the name. Avatars are only for the site's pages:
   the player's host doesn't serve them, and other sites can't load them.
-- **The gallery opens later:** until `GALLERY_OPENS_AT` ships are approved,
-  the list of games and everyone's devlogs are empty (admins see them), and
-  the pages say when the gallery opens. Games and profiles work by their
-  links all along.
+- **Admins open the gallery:** on a new site, the list of games and
+  everyone's devlogs are empty (admins see them), and the pages say that the
+  gallery isn't open yet. An admin opens it in **Admin › Overview**, and can
+  close it again there. Games and profiles work by their links all along.
 - **NPS:** the ship form asks how likely people are to recommend Cupid to a
   friend (0 to 10, optional). The admin page shows the NPS (the share of 9s
   and 10s minus the share of 0 to 6) and the number of answers.
@@ -396,7 +395,7 @@ platform/
   src/hackatime.js    Connect Hackatime, the API key for sending, game hours
   src/heartbeats.js   coding time: kept from the editor (guests too), sent to Hackatime
   src/account.js      the account, sessions, the editor's sign-in, profiles
-  src/games.js        publishing, playing, listing (and when the gallery opens), likes, reporting, settings, the source page
+  src/games.js        publishing, playing, listing (and whether the gallery is open), likes, reporting, settings, the source page
   src/comments.js     comments, and their reports
   src/devlogs.js      devlogs and their screenshots
   src/ships.js        shipping and review
@@ -545,7 +544,7 @@ or admin's session, or `ADMIN_TOKEN`.
 
 | Endpoint | Who | What |
 | --- | --- | --- |
-| `GET /api/config` | anyone | The editor's URL and origins, the player's origin, limits, the YSWS rules (`ysws: {shipMinHours, coinsPerHour, maxBonusCoins, …}`), `gallery: {open, ships, opensAt}`, and which features are turned on |
+| `GET /api/config` | anyone | The editor's URL and origins, the player's origin, limits, the YSWS rules (`ysws: {shipMinHours, coinsPerHour, maxBonusCoins, …}`), `gallery: {open}`, and which features are turned on |
 | `GET /api/games?sort=new\|popular\|liked\|shipped&q=&user=&limit=&cursor=` | anyone | Public games, each with `likes` (and `liked` when you're signed in), plus `gallery`. Empty while the gallery is closed, except with `user=` and for admins |
 | `POST /api/games` | session or editor | Publish: multipart `meta` (`{title, description, engineVersion, remixOf, hackatimeProject}`), `game` (the .love), `thumbnail` (PNG) |
 | `GET /api/games/<id>` | anyone | A game with `likes`, `comments` (how many), `liked` when you're signed in, and `owner.avatar`; plus `hackatimeProjects`, `trackedSeconds` and `shippedSeconds` for its owner |
@@ -592,6 +591,7 @@ or admin's session, or `ADMIN_TOKEN`.
 | `POST /api/admin/users/<name>/role`, `/ban`, `/unban`, `/coins`; `DELETE /api/admin/users/<name>`, `/users/<name>/avatar` | admin | |
 | `POST /api/admin/games/<id>/hide`, `/restore`; `DELETE /api/admin/games/<id>` | admin | |
 | `POST /api/admin/comments/<id>/restore` | admin | Show a hidden comment again and close its reports |
+| `POST /api/admin/gallery` `{open}` | admin | Open the gallery (`true`) or close it again (`false`); answers `{open}` |
 | `GET /api/admin/shop`; `POST /api/admin/shop/items`; `PATCH, DELETE /api/admin/shop/items/<id>`; `PUT …/image` | admin | |
 | `GET /api/admin/orders?status=`, `/orders/<id>`; `POST /orders/<id>/fulfil`, `/reject` | admin | |
 | `POST /api/admin/sync/<id>/retry`; `POST /api/admin/addresses/ban`, `/unban` | admin | |

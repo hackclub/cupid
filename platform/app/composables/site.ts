@@ -44,7 +44,7 @@ export interface SiteConfig {
   accounts: { hackclub: boolean; hackatime: boolean; usernameRules: string };
   sponsor: { name: string; url: string | null } | null;
   airtable: boolean;
-  gallery: { open: boolean; opensAt: number; ships: number };
+  gallery: { open: boolean };
 }
 
 /** The site's settings, rendered with the page and kept for the visit. */

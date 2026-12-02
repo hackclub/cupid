@@ -13,7 +13,7 @@ useHead({
 // failed, and what to say when there are none.
 type Entry =
   | { key: number; kind: 'devlog'; d: any }
-  | { key: number; kind: 'closed'; gallery: any }
+  | { key: number; kind: 'closed' }
   | { key: number; kind: 'empty' }
   | { key: number; kind: 'error'; message: string };
 
@@ -31,7 +31,7 @@ async function load() {
     entries.value = [...entries.value, ...added];
     cursor = data.next;
     hasMore.value = Boolean(cursor);
-    if (!entries.value.length && data.gallery && !data.gallery.open) entries.value = [{ key: ++n, kind: 'closed', gallery: data.gallery }];
+    if (!entries.value.length && data.gallery && !data.gallery.open) entries.value = [{ key: ++n, kind: 'closed' }];
     else if (!entries.value.length) entries.value = [{ key: ++n, kind: 'empty' }];
   } catch (e: any) {
     entries.value = [...entries.value, { key: ++n, kind: 'error', message: e.message }];
@@ -63,8 +63,8 @@ const DESCRIPTION = 'Make a game in your browser, ship it, and get real things f
           <img v-if="e.d.image" class="dl-shot" :src="e.d.image" alt="Screenshot" loading="lazy" @click="lightbox(e.d.image)">
         </article>
         <div v-else-if="e.kind === 'closed'" class="empty">
-          <h3>{{ galleryText(e.gallery) }}</h3>
-          <p class="muted">Then everyone’s devlogs show here. You can still post devlogs on your game’s page.</p>
+          <h3>{{ galleryText() }}</h3>
+          <p class="muted">When it opens, everyone’s devlogs show here. You can still post devlogs on your game’s page.</p>
         </div>
         <div v-else-if="e.kind === 'empty'" class="empty">
           <h3>No devlogs yet.</h3>

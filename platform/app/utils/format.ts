@@ -10,10 +10,9 @@ export function formatCount(n: number): string {
 export const plays = (n: number) => `${formatCount(n)} play${n === 1 ? '' : 's'}`;
 export const likes = (n: number) => `${formatCount(n)} like${n === 1 ? '' : 's'}`;
 
-/** What the gallery's pages say while it's closed ({opensAt} from /api/config or a list). */
-export function galleryText(gallery?: { opensAt?: number } | null): string {
-  const n = gallery?.opensAt ?? 2;
-  return `The gallery opens once ${n} game${n === 1 ? ' has' : 's have'} shipped.`;
+/** The heading on the gallery's pages while it's closed (an admin opens it). */
+export function galleryText(): string {
+  return 'The gallery isn’t open yet.';
 }
 
 export function hoursText(h: number | null | undefined): string {

@@ -6,7 +6,7 @@ import { HttpError, decodePart, json, readJson, readOptionalJson } from './http.
 import { db } from './db.js';
 import { ROLES, ipHashOf, lockUser, publicUser, requireRole, verificationOf } from './auth.js';
 import { DEFAULT_BAN_DAYS, addressesOf, banAddresses, listAddressBans, unbanAddresses } from './bans.js';
-import { getRow, publicGame, removeGame } from './games.js';
+import { galleryState, getRow, publicGame, removeGame, setGalleryOpen } from './games.js';
 import { deleteUser, removeAvatar } from './account.js';
 import { addEntry, balanceOf } from './ledger.js';
 import { logAction } from './log.js';
@@ -70,6 +70,7 @@ export async function adminStats(ctx) {
     airtable: Boolean(ctx.config.airtable),
     files: { count: n.files, bytes: n.file_bytes, storage: storageBackend() },
     shipsFlagged: n.ships_flagged,
+    gallery: await galleryState(),
     // "How likely are you to recommend Cupid to a friend?" from the ship form:
     // the share of 9s and 10s minus the share of 0 to 6, in percent.
     nps: {
@@ -79,6 +80,21 @@ export async function adminStats(ctx) {
       detractors: n.nps_detractors,
     },
   });
+}
+
+/**
+ * POST /api/admin/gallery {open}: opens the gallery (the public list of
+ * games and the devlogs feed), or closes it again. Answers with its state.
+ */
+export async function adminGallery(ctx) {
+  const { actor } = requireAdmin(ctx);
+  const body = await readJson(ctx.request);
+  if (typeof body.open !== 'boolean') throw new HttpError(422, 'Send {"open": true} to open the gallery, or {"open": false} to close it.', { field: 'open' });
+  await db.tx(async () => {
+    await setGalleryOpen(body.open);
+    await logAction(actor, body.open ? 'open-gallery' : 'close-gallery', 'gallery');
+  });
+  return json(await galleryState());
 }
 
 // ---------------------------------------------------------------------------

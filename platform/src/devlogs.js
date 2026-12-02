@@ -45,7 +45,7 @@ export async function listGameDevlogs(ctx, id) {
 export async function listDevlogs(ctx) {
   const limit = Math.min(40, Math.max(1, Number.parseInt(ctx.url.searchParams.get('limit'), 10) || 20));
   const offset = Math.min(10000, Math.max(0, Number.parseInt(ctx.url.searchParams.get('cursor'), 10) || 0));
-  const gallery = await galleryState(ctx.config);
+  const gallery = await galleryState();
   if (!gallery.open && !isAdmin(ctx)) return json({ devlogs: [], next: null, gallery });
   const rows = await db.all(`${SELECT} WHERE g.status = 'public' AND u.status = 'active' ORDER BY d.created_at DESC, d.id DESC LIMIT $1 OFFSET $2`, limit + 1, offset);
   return json({ devlogs: rows.slice(0, limit).map((r) => view(r, ctx.origin)), next: rows.length > limit ? String(offset + limit) : null, gallery });

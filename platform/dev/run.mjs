@@ -7,7 +7,7 @@
 // another (postgres://… for a real one, pglite:memory for a fresh start).
 //
 //   node dev/run.mjs            (PORT, default 8787; Nuxt's development server)
-//   node dev/run.mjs --seed     also publish the editor's examples as games
+//   node dev/run.mjs --seed     also open the gallery and publish the editor's examples as games
 //   node dev/run.mjs --built    the production build (npx nuxt build first)
 //
 // Ada (Slack U0DEVADMIN) is an admin. Never use this for a real site.
@@ -56,9 +56,6 @@ const env = {
   AIRTABLE_RETRY_BASE_MS: '2000',
   GITHUB_API_URL: gh.url,
   SPONSOR_NAME: process.env.SPONSOR_NAME || 'Orpheus (a stand-in)',
-  // The gallery is open from the start here, so the examples show. Set
-  // GALLERY_OPENS_AT=2 to see it closed, as it is on a new site.
-  GALLERY_OPENS_AT: process.env.GALLERY_OPENS_AT || '0',
 };
 // Nuxt's development server: the pages, with the site's own server code in
 // it (server/). --built runs the production build instead (npx nuxt build
@@ -75,6 +72,11 @@ if (process.argv.includes('--seed')) {
     } catch { /* not listening yet */ }
     await new Promise((r) => setTimeout(r, 100));
   }
+  // Open the gallery, as an admin would on a real site, so the examples show.
+  const opened = await fetch(`http://127.0.0.1:${port}/api/admin/gallery`, {
+    method: 'POST', headers: { Authorization: `Bearer ${env.ADMIN_TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ open: true }),
+  }).catch(() => null);
+  if (!opened?.ok) console.log("Couldn't open the gallery. Sign in as Ada and open it on /admin.");
   const seed = spawn(process.execPath, [join(ROOT, 'scripts', 'seed.mjs'), `http://localhost:${port}`], { stdio: 'inherit' });
   seed.on('exit', (code) => console.log(code ? 'Seeding failed.' : `Seeded. Open http://localhost:${port}`));
 }

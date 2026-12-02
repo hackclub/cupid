@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// Admin: the numbers, people (roles, bans, coins, avatars), the shop, orders
-// (with shipping addresses), reported games and comments, the YSWS database
-// sync and the log. The tab is in the address (#users, #orders…).
+// Admin: the numbers and opening the gallery, people (roles, bans, coins,
+// avatars), the shop, orders (with shipping addresses), reported games and
+// comments, the YSWS database sync and the log. The tab is in the address
+// (#users, #orders…).
 useHead({
   title: 'Admin',
   meta: [
@@ -94,6 +95,24 @@ function tiles(s: any): [any, string, string?][] {
   ];
 }
 
+// The gallery stays closed until an admin opens it here. Opening it
+// shows a confirm dialog first; closing it again doesn't.
+const galleryDialog = ref(false);
+const galleryBusy = ref(false);
+async function setGallery(open: boolean) {
+  galleryDialog.value = false;
+  galleryBusy.value = true;
+  try {
+    const r = await send('/api/admin/gallery', { open });
+    toast(r.open ? 'The gallery is open.' : 'The gallery is closed.', 'good');
+  } catch (e: any) {
+    toast(e.message, 'bad');
+  } finally {
+    galleryBusy.value = false;
+  }
+  render();
+}
+
 // Shop
 const editing = ref<{ item: any } | null>(null);
 async function removeItem(it: any) {
@@ -165,6 +184,12 @@ const TABS: [string, string][] = [['overview', 'Overview'], ['users', 'People'],
       <div v-else-if="view" :key="viewKey" class="c-in">
         <template v-if="view.tab === 'overview'">
           <div v-if="!view.data.airtable" class="notice warn mb-24">Sending ships to the YSWS database is turned off. To turn it on, set AIRTABLE_TOKEN and AIRTABLE_BASE_ID (see README.md). Until then, approved ships wait in the queue.</div>
+          <div id="gallery-state" :class="['notice', 'row', 'between', 'mb-24', view.data.gallery?.open ? 'ok' : 'info']">
+            <span v-if="view.data.gallery?.open">The gallery is open. People see everyone’s games on the games page and everyone’s devlogs on the devlogs page.</span>
+            <span v-else>The gallery is closed. Only admins see the list of games and everyone’s devlogs. Games and profiles still work by their links.</span>
+            <button v-if="view.data.gallery?.open" type="button" :class="['c-btn', 'small', { busy: galleryBusy }]" :disabled="galleryBusy" @click="setGallery(false)"><span v-if="galleryBusy" class="spinner" aria-hidden="true" />Close the gallery</button>
+            <button v-else type="button" :class="['c-btn', 'small', 'primary', { busy: galleryBusy }]" :disabled="galleryBusy" @click="galleryDialog = true"><span v-if="galleryBusy" class="spinner" aria-hidden="true" />Open the gallery</button>
+          </div>
           <div class="steps tiles stagger">
             <template v-for="([v, l, href], i) in tiles(view.data)" :key="i">
               <NuxtLink v-if="href && href.startsWith('/')" :class="['step', TILE_COLORS[i % TILE_COLORS.length]]" :to="href"><span class="num">{{ String(v) }}</span><p>{{ l }}</p></NuxtLink>
@@ -310,6 +335,14 @@ const TABS: [string, string][] = [['overview', 'Overview'], ['users', 'People'],
     </div>
 
     <AdminItemDialog v-if="editing && view?.tab === 'shop'" :item="editing.item" :colors="view.data.colors" :pricing="view.data.pricing" @saved="render" @close="editing = null" />
+
+    <AppDialog v-model:open="galleryDialog" title="Open the gallery?">
+      <p>People will see everyone’s games on the games page and everyone’s devlogs on the devlogs page. You can close the gallery again here.</p>
+      <template #foot>
+        <button type="button" class="c-btn ghost" @click="galleryDialog = false">Not yet</button>
+        <button type="button" class="c-btn primary" @click="setGallery(true)">Open the gallery</button>
+      </template>
+    </AppDialog>
 
     <AppDialog v-if="orderDialog.order" v-model:open="orderDialog.open" :title="`Order #${orderDialog.order.id}: ${orderDialog.order.itemName}`">
       <p>{{ orderLine(orderDialog.order) }}<StatusChip :status="orderDialog.order.status" /></p>

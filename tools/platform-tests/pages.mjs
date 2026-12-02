@@ -61,6 +61,7 @@ async function call(method, path, { body, headers = {}, cookies = {}, token } = 
 const HC = { clientId: 'pages-hc', clientSecret: randomBytes(12).toString('hex') };
 const HT = { clientId: 'pages-ht', clientSecret: randomBytes(12).toString('hex') };
 const AT = { token: 'pat-pages', baseId: 'appPAGES' };
+const ADMIN = randomBytes(24).toString('base64url');
 const hc = fakeHackclub(HC);
 const ht = fakeHackatime(HT);
 const at = fakeAirtable(AT);
@@ -89,12 +90,12 @@ async function start() {
       DATABASE_URL: `pglite:${join(DATA, 'pg')}`,
       SECRET: randomBytes(32).toString('base64url'),
       TRUST_PROXY: '1',
+      ADMIN_TOKEN: ADMIN,
       ADMIN_SLACK_IDS: 'U0BOSS',
       HACKCLUB_CLIENT_ID: HC.clientId, HACKCLUB_CLIENT_SECRET: HC.clientSecret, HACKCLUB_AUTH_URL: hc.url,
       HACKATIME_CLIENT_ID: HT.clientId, HACKATIME_CLIENT_SECRET: HT.clientSecret, HACKATIME_URL: ht.url, HACKATIME_SEND: 'off',
       AIRTABLE_TOKEN: AT.token, AIRTABLE_BASE_ID: AT.baseId, AIRTABLE_URL: at.url,
       GITHUB_API_URL: gh.url,
-      GALLERY_OPENS_AT: '0',
       SPONSOR_NAME: 'Orpheus <HQ>', SPONSOR_URL: 'https://hackclub.com/team/',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -107,6 +108,12 @@ async function start() {
     await sleep(100);
   }
   throw new Error(`The site didn't start:\n${log.join('\n')}`);
+}
+
+/** A new site's gallery is closed; these checks open it, as an admin would. */
+async function openGallery() {
+  const r = await call('POST', '/api/admin/gallery', { token: ADMIN, body: { open: true } });
+  assert.equal(r.status, 200, `opening the gallery: ${r.text}`);
 }
 
 function stop() {
@@ -168,6 +175,7 @@ async function main() {
   }
   await start();
   try {
+    await openGallery();
     say('\nPages');
     await test('the pages render with the header and footer, and the pages\' security headers', async () => {
       for (const path of PAGES) {

@@ -11,7 +11,7 @@
 //   /shop                   spend coins
 //   /account                your coins, ships, orders, Hackatime, sign-ins, avatar
 //   /review                 the ship queue (reviewers)
-//   /admin                  users, shop, orders, reports, the YSWS sync (admins)
+//   /admin                  the gallery, users, shop, orders, reports, the YSWS sync (admins)
 //   /signin /signup         Sign in with Hack Club, and picking a username
 //   /editor-auth            the editor's sign-in popup
 //   /auth/hackclub[/callback]  Hack Club Auth
@@ -57,7 +57,7 @@ import * as heartbeats from './heartbeats.js';
 import {
   adminStats, adminReports, adminHide, adminRestore, adminDelete, adminUsers, adminUser, adminSetRole,
   adminBan, adminUnban, adminDeleteUser, adminAdjustCoins, adminRemoveAvatar, adminBanAddress, adminUnbanAddress, adminAddressBans,
-  adminLog, adminSync, adminSyncRetry, adminRequestInfo, adminRestoreComment,
+  adminLog, adminSync, adminSyncRetry, adminRequestInfo, adminRestoreComment, adminGallery,
 } from './admin.js';
 import { startSyncWorker, stopSyncWorker } from './airtable.js';
 import { LIMITS } from './validate.js';
@@ -139,6 +139,7 @@ const API = [
   ['POST', new RegExp(`^/api/review/ships/${NUM}/reject$`), rejectShip],
 
   ['GET', /^\/api\/admin\/stats$/, adminStats],
+  ['POST', /^\/api\/admin\/gallery$/, adminGallery],
   ['GET', /^\/api\/admin\/reports$/, adminReports],
   ['GET', /^\/api\/admin\/log$/, adminLog],
   ['GET', /^\/api\/admin\/request$/, adminRequestInfo],

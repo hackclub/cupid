@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The gallery: newest, most played, most liked or shipped games, and
-// search. People who aren't signed in see "Coming Soon!" instead. It opens
-// once a few ships are approved; until then it says so.
+// search. People who aren't signed in see "Coming Soon!" instead. It stays
+// closed until an admin opens it; until then it says so.
 useHead({
   title: 'Games',
   meta: [
@@ -146,8 +146,8 @@ const TABS = [
           <div v-if="error" class="notice bad">{{ error }}</div>
           <GameCard v-for="(g, i) in games" :key="`${i}:${g.id}`" :game="g" />
           <div v-if="empty && gallery && !gallery.open" class="empty">
-            <h3>{{ galleryText(gallery) }}</h3>
-            <p class="muted">Until then, you can share the link to your game.</p>
+            <h3>{{ galleryText() }}</h3>
+            <p class="muted">Until it opens, you can share the link to your game.</p>
             <a class="c-btn primary" :href="editorUrl">Open the editor</a>
           </div>
           <div v-else-if="empty" class="empty">
