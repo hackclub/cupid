@@ -129,6 +129,9 @@ function inlineScriptHashes(html) {
   return out;
 }
 
+/** The stylesheets a page links to (not the ones it only prefetches). */
+const stylesheets = (html) => [...html.matchAll(/<link\b[^>]*>/g)].map((m) => m[0])
+  .filter((tag) => /\brel="stylesheet"/.test(tag)).map((tag) => tag.match(/\bhref="([^"]+)"/)[1]);
 const scriptSrc = (r) => (r.headers.get('content-security-policy') || '').split(';').map((d) => d.trim()).find((d) => d.startsWith('script-src')) || '';
 
 const PAGES = ['/', '/games', '/devlogs', '/shop', '/account', '/review', '/admin'];
@@ -260,6 +263,19 @@ async function main() {
       const popout = await call('GET', '/editor/popout', { headers: { Accept: 'text/html' } });
       assert.equal(popout.status, 200);
       assert.equal(popout.headers.get('x-frame-options'), 'SAMEORIGIN');
+    });
+    await test("the site's styles stay off the editor, and each build's files have a folder of their own", async () => {
+      // .footer is one of the site's own rules (assets/css/site.css).
+      const styles = async (path) => {
+        const page = await call('GET', path, { headers: { Accept: 'text/html' } });
+        const hrefs = stylesheets(page.text);
+        assert.ok(hrefs.length, `${path} links no stylesheets`);
+        for (const href of hrefs) assert.match(href, /^\/_nuxt\/[\w-]+\/[^/]+\.css$/, `${href} isn't in a build's folder`);
+        return (await Promise.all(hrefs.map(async (href) => (await call('GET', href)).text))).join('\n');
+      };
+      assert.ok((await styles('/')).includes('.footer'), "the landing page has the site's styles");
+      assert.ok((await styles('/nope')).includes('.footer'), "the 404 page has the site's styles");
+      for (const path of ['/editor', '/editor/popout']) assert.ok(!(await styles(path)).includes('.footer'), `${path} has the site's styles`);
     });
     await test("the editor's examples are served with it", async () => {
       const r = await call('GET', '/editor/examples/index.json');

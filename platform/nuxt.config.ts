@@ -1,4 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+
+// Each build's scripts and styles go in a folder of their own. Browsers keep
+// them for a year, and a build can change what a file holds without changing
+// its name: a script cached from an earlier build would load that build's
+// styles, or ask for a stylesheet that no longer exists.
+const BUILD = randomUUID().slice(0, 8);
 
 // The site (cupid.hackclub.com). Nuxt renders its pages (app/); Nuxt's
 // server also runs the site's own code for the API, signing in, the editor
@@ -16,7 +23,9 @@ export default defineNuxtConfig({
   // Styles go in files, not in <style> tags in each page.
   features: { inlineStyles: false },
 
+  buildId: BUILD,
   app: {
+    buildAssetsDir: `/_nuxt/${BUILD}/`,
     head: {
       htmlAttrs: { lang: 'en' },
       meta: [

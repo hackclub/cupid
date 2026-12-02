@@ -788,7 +788,7 @@ dialog.c-dialog::backdrop { background: repeating-conic-gradient(rgba(10, 4, 25,
 /* A square that blinks: nothing turns. */
 @keyframes spin { 50% { opacity: 0.3; } }
 
-.notfound { padding: 48px 0; text-align: center; }
+.notfound { padding-block: 48px; text-align: center; }
 .notfound h1 { font-size: 72px; line-height: 1; }
 
 .steps { display: grid; gap: 10px; grid-template-columns: 1fr; }
