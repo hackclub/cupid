@@ -65,7 +65,6 @@ function buildSections(shortcutGroups) {
       id: 'hackatime', label: 'Hackatime', icon: 'clock', rows: [
         // The Hackatime row and its Connect flow: components/HackatimeSetting.vue.
         { label: 'Hackatime', descLink: { href: 'https://hackatime.hackclub.com', text: 'Hackatime' }, desc: ' counts your coding hours for Cupid. The site keeps the time you spend here, from before you sign in too, and sends all of it to Hackatime once you connect it.', keywords: 'wakatime time tracking hack club hours connect sign in', control: { type: 'hackatime' } },
-        { key: 'hackatimeArt', label: 'Send design time to Hackatime', desc: 'When you work in the sprite, sound effect and music editors, Hackatime records that time as designing. Only coding time counts toward your hours for Cupid ships.', keywords: 'sprite sound music designing art', control: switchControl() },
       ],
     },
     { id: 'shortcuts', label: 'Keyboard shortcuts', icon: 'keyboard', searchable: false, shortcuts: shortcutGroups },

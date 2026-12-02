@@ -39,8 +39,6 @@ export const DEFAULTS = {
   consoleWrap: true,
   // Publishing and the YSWS (account.js, publish.js)
   platformUrl: CONFIG.platformUrl || 'http://localhost:8787',
-  // Hackatime (hackatime.js): the site keeps the time and sends it on.
-  hackatimeArt: true,       // send time in the sprite, sound and music editors to Hackatime (as designing)
 };
 
 let values = load();

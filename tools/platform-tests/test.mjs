@@ -624,6 +624,7 @@ async function tests() {
     assert.equal((await call('POST', '/api/heartbeats', { body: { heartbeat: beat() } })).status, 400);
     assert.equal((await call('POST', '/api/heartbeats', { body: { guest: 'short', heartbeat: beat() } })).status, 400);
     assert.equal((await call('POST', '/api/heartbeats', { body: { guest, heartbeat: beat('a.lua', { category: 'gaming' }) } })).status, 400);
+    assert.equal((await call('POST', '/api/heartbeats', { body: { guest, heartbeat: beat('coin.png', { category: 'designing' }) } })).status, 400, 'only coding time');
     assert.equal((await call('POST', '/api/heartbeats', { body: { guest, heartbeat: { entity: 'a.lua' } } })).status, 400);
     assert.equal((await call('POST', '/api/heartbeats', { body: { guest, heartbeat: beat('x'.repeat(301)) } })).status, 400);
   });

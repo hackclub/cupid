@@ -96,8 +96,9 @@ const count = (v, name) => {
 /** A heartbeat from the editor, checked: {project, entity, category, language, isWrite, lineno, cursorpos, lines}. */
 export function parseHeartbeat(h) {
   if (!h || typeof h !== 'object' || Array.isArray(h)) throw new HttpError(400, 'Send a heartbeat.');
+  // The editor only sends coding time.
   const category = h.category ?? 'coding';
-  if (category !== 'coding' && category !== 'designing') throw new HttpError(400, "The heartbeat's category isn't valid.");
+  if (category !== 'coding') throw new HttpError(400, "The heartbeat's category isn't valid.");
   return {
     project: text(h.project, 200, 'project', { required: true }),
     entity: text(h.entity, 300, 'file', { required: true }),

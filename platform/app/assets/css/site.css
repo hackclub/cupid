@@ -164,8 +164,10 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.95em; }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .account-slot { display: inline-block; width: 120px; height: 26px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); animation: shimmer 1.2s ease-in-out infinite alternate; }
 
-/* The tab bar: a soft pink gradient with a light line along its top. The
-   open page's tab stands up out of it, white, and joins the page. */
+/* The tab bar: a soft pink gradient with a light line along its top. Every
+   link is a tab of the same size, so nothing moves between states: the one
+   you point at lightens, and the open page's tab is white and joins the
+   page. */
 .nav {
   display: flex; align-items: flex-end; overflow-x: auto; scrollbar-width: none; padding: 0 8px;
   background: linear-gradient(#e94a85, #d6286b 55%, #c61f60); border-radius: 4px 4px 0 0;
@@ -174,12 +176,12 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.95em; }
 @media (max-width: 1000px) { .nav { border-radius: 0; } }
 .nav::-webkit-scrollbar { display: none; }
 .nav a {
-  flex: none; padding: 0 14px; color: #fff; white-space: nowrap;
-  font: bold 13px/38px var(--font-display); text-shadow: 0 -1px 0 rgba(90, 0, 35, 0.35);
+  flex: none; margin-top: 5px; padding: 0 14px; border-radius: 4px 4px 0 0; color: #fff; white-space: nowrap;
+  font: bold 13px/33px var(--font-display); text-shadow: 0 -1px 0 rgba(90, 0, 35, 0.35);
 }
-.nav a:hover { color: #fff; text-decoration: none; background: rgba(80, 0, 30, 0.18); }
+.nav a:hover { color: #fff; text-decoration: none; background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22); }
 .nav a[aria-current="page"], .nav a[aria-current="page"]:hover {
-  margin-top: 5px; line-height: 33px; border-radius: 4px 4px 0 0; color: var(--pink); text-shadow: none;
+  color: var(--pink); text-shadow: none;
   background: linear-gradient(#fff6fa, var(--page) 70%); box-shadow: inset 0 1px 0 #fff;
 }
 
@@ -724,6 +726,7 @@ pre.code .ln::before { counter-increment: line; content: counter(line); display:
   transition: background-color var(--t-fast);
 }
 .guide-card:hover { background: var(--hover-row); border-color: #f0b6cd; }
+.guide-card.plain { grid-template-columns: minmax(0, 1fr); }
 .guide-card.first { background: linear-gradient(#fffbe8, #fff1bf); border-color: #ecd27c; }
 .guide-card.first:hover { background: linear-gradient(#fff6d6, #ffe9a6); }
 .guide-card-num {

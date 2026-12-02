@@ -16,14 +16,10 @@
 // times, so a heartbeat that can't reach the site is dropped, not kept for
 // later.
 //
-// What counts as what (WakaTime categories):
-//   code (Lua, shaders, JSON, text)          coding
-//   sprites, sound effects, music            designing (Settings can turn
-//                                             this off)
-// Only coding time counts toward the hours for a Cupid ship. Designing time
-// still goes to Hackatime, so it shows up there, but it earns no coins.
+// Only code counts (Lua, shaders, JSON, text), as WakaTime's "coding". Time
+// in the sprite, sound effect and music editors isn't sent at all: only
+// coding time counts toward the hours for a Cupid ship.
 
-import { settings } from './settings.js';
 import { account, siteRequest, onChange as onAccountChange } from './account.js';
 
 const GUEST_KEY = 'cupid-editor.guest';
@@ -31,12 +27,10 @@ const SAME_FILE_EVERY = 120; // seconds, as WakaTime plugins do
 
 const LANGUAGES = {
   lua: 'Lua', glsl: 'GLSL', frag: 'GLSL', vert: 'GLSL', json: 'JSON', md: 'Markdown', txt: 'Text', csv: 'CSV',
-  png: 'Cupid Sprite', sfx: 'Cupid Sound', song: 'Cupid Music', wav: 'Audio', ogg: 'Audio', mp3: 'Audio',
 };
-// Files that the asset tools edit (designing), and other art files (not
-// tracked: they're imported, not made here).
-const ART = new Set(['png', 'sfx', 'song']);
-const BINARY = new Set(['jpg', 'jpeg', 'gif', 'bmp', 'tga', 'wav', 'ogg', 'mp3', 'flac', 'ttf', 'otf', 'fnt', 'ogv', 'love', 'zip']);
+// Files that aren't code: what the asset tools make, and other art, sound
+// and font files. None of them is tracked.
+const NOT_CODE = new Set(['png', 'sfx', 'song', 'jpg', 'jpeg', 'gif', 'bmp', 'tga', 'wav', 'ogg', 'mp3', 'flac', 'ttf', 'otf', 'fnt', 'ogv', 'love', 'zip']);
 
 const extOf = (path) => (/\.([^./]+)$/.exec(path || '')?.[1] || '').toLowerCase();
 
@@ -47,8 +41,7 @@ try { localStorage.removeItem('cupid-editor.hackatime-queue'); } catch { /* stor
 /** What Hackatime gets for a file: {category, language}, or null if it isn't tracked. */
 export function classify(path) {
   const ext = extOf(path);
-  if (ART.has(ext)) return settings.get('hackatimeArt') ? { category: 'designing', language: LANGUAGES[ext] } : null;
-  if (BINARY.has(ext)) return null;
+  if (NOT_CODE.has(ext)) return null;
   return { category: 'coding', language: LANGUAGES[ext] || 'Text' };
 }
 
