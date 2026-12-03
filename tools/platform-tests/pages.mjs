@@ -259,7 +259,6 @@ async function main() {
     await test('links to the editor point at /editor/', async () => {
       const { text } = await call('GET', '/');
       assert.ok(text.includes(`href="${BASE}/editor/"`), 'no link to the editor');
-      assert.ok(text.includes(`href="${BASE}/editor/#template=starter"`), 'no link to the example');
     });
 
     say(`\nGuides (from ${GUIDES_DIR})`);
@@ -418,8 +417,9 @@ async function main() {
     await test("the editor's examples are served with it", async () => {
       const r = await call('GET', '/editor/examples/index.json');
       assert.equal(r.status, 200);
-      assert.ok(Array.isArray(r.data) && r.data.some((t) => t.id === 'starter'), r.text.slice(0, 200));
-      const lua = await call('GET', '/editor/examples/starter/main.lua');
+      // Coin Chase is only the first guide's game, not a template.
+      assert.ok(Array.isArray(r.data) && r.data.some((t) => t.id === 'hello') && !r.data.some((t) => t.id === 'starter'), r.text.slice(0, 200));
+      const lua = await call('GET', '/editor/examples/hello/main.lua');
       assert.equal(lua.status, 200);
       assert.match(lua.text, /function love/);
     });

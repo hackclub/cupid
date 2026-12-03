@@ -418,13 +418,15 @@ img.avatar { display: inline-block; }
 .hero-actions { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
 
 .how-list { margin: 0; padding: 0; list-style: none; counter-reset: how; display: grid; gap: 10px; }
-.how-list li { counter-increment: how; position: relative; min-height: 30px; padding: 4px 0 0 40px; font-size: 13px; }
+.how-list li { counter-increment: how; position: relative; padding-left: 34px; font-size: 13px; }
+/* The step's number: a small badge in the buttons' recipe, centered on the
+   title's line. */
 .how-list li::before {
-  content: counter(how); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
-  font: bold 15px/1 var(--font-display); color: #fff; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.25);
-  background: var(--sheen) var(--pink); box-shadow: 0 0 0 1px #a8174f, inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  content: counter(how); position: absolute; left: 0; top: -2px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 3px;
+  font: bold 13px/1 var(--font-display); color: #fff;
+  background: linear-gradient(#e9558e, var(--pink)); border: 1px solid #a8174f; box-sizing: border-box;
 }
-.how-list b { display: block; font: bold 14px/1.3 var(--font-display); color: var(--title); }
+.how-list b { display: block; margin-bottom: 2px; font: bold 14px/18px var(--font-display); color: var(--title); }
 
 /* Games that were made with LÖVE, in a sidebar box. */
 .made-with { margin: 0; font-size: 12px; }

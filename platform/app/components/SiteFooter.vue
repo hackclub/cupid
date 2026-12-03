@@ -8,7 +8,7 @@ const editorUrl = useEditorUrl();
     <nav class="footer-links" aria-label="More">
       <NuxtLink to="/">Home</NuxtLink>
       <NuxtLink v-if="account.user" to="/games">Games</NuxtLink>
-      <a :href="editorUrl">Make a game</a>
+      <a :href="editorUrl">Editor</a>
       <NuxtLink to="/guides">Guides</NuxtLink>
       <NuxtLink to="/docs/cupid">cupid.lua docs</NuxtLink>
       <NuxtLink to="/shop">Shop</NuxtLink>

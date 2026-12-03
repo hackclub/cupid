@@ -94,10 +94,14 @@ export function onStatus(fn) {
 
 export const lastStatus = () => current;
 
-/** Asks the site for today's time and how sending to Hackatime stands. */
+// The open project's name: today's time counts only that project, so that
+// time on your other projects doesn't show up in this one.
+let openProject = () => null;
+
+/** Asks the site for today's time on the open project and how sending to Hackatime stands. */
 export async function refreshStatus() {
   try {
-    publish(await siteRequest('/api/heartbeats/status', { method: 'POST', body: { guest: guestToken(), since: todayStart() } }));
+    publish(await siteRequest('/api/heartbeats/status', { method: 'POST', body: { guest: guestToken(), since: todayStart(), project: openProject() || undefined } }));
   } catch (e) {
     publish({ error: e.message, code: e.data?.code });
   }
@@ -151,11 +155,13 @@ export function startHackatime({ projectName, root, current: currentFile }) {
   };
   root.addEventListener('keydown', onInput, true);
   root.addEventListener('pointerdown', onInput, true);
+  openProject = projectName;
   refreshStatus();
 
   return {
     saved(path) { beat(path, { isWrite: true }); },
     stop() {
+      if (openProject === projectName) openProject = () => null;
       root.removeEventListener('keydown', onInput, true);
       root.removeEventListener('pointerdown', onInput, true);
     },

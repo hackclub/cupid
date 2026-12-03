@@ -583,7 +583,7 @@ or admin's session, or `ADMIN_TOKEN`.
 | `POST /api/account/hackclub/refresh` | session | Fetch the verification status from Hack Club again |
 | `GET /api/account/hackatime-projects`; `DELETE /hackatime` | session or editor | |
 | `POST /api/heartbeats` (`{guest?, since?, heartbeat: {project, entity, category, language?, isWrite?, lineno?, cursorpos?, lines?}}`) | editor, session or guest token | Keeps one heartbeat; answers `{stored, status}` |
-| `POST /api/heartbeats/status` (`{guest?, since?}`) | editor, session or guest token | `{seconds, waiting, signedIn, hackatime}`: today's time and how sending to Hackatime stands |
+| `POST /api/heartbeats/status` (`{guest?, since?, project?}`) | editor, session or guest token | `{seconds, waiting, signedIn, hackatime}`: today's time (only that project's, given one) and how sending to Hackatime stands |
 | `POST /api/heartbeats/claim` (`{guest}`) | session or editor | Moves a guest's heartbeats to the account: `{moved}` |
 | `GET /api/review/queue`; `GET /api/review/ships/<id>` | staff | |
 | `POST /api/review/ships/<id>/claim`, `/release`, `/approve` (`{hours, justification, bonus, feedback}`), `/reject` (`{feedback}`) | staff | |

@@ -141,9 +141,11 @@ function sinceOf(value, now) {
   return Math.min(now, Math.max(now - 2 * DAY_MS, since));
 }
 
-/** The time in an owner's heartbeats since a moment, in seconds, as Hackatime counts it. */
-export async function secondsSince(owner, since) {
-  const rows = await db.all(`SELECT at FROM heartbeats WHERE ${owner.col} = $1 AND at >= $2 AND flag IS NULL AND NOT refused ORDER BY at`, owner.id, since);
+/** The time in an owner's heartbeats since a moment, in seconds, as Hackatime counts it; only one project's, given its name. */
+export async function secondsSince(owner, since, project = null) {
+  const rows = project
+    ? await db.all(`SELECT at FROM heartbeats WHERE ${owner.col} = $1 AND at >= $2 AND project = $3 AND flag IS NULL AND NOT refused ORDER BY at`, owner.id, since, project)
+    : await db.all(`SELECT at FROM heartbeats WHERE ${owner.col} = $1 AND at >= $2 AND flag IS NULL AND NOT refused ORDER BY at`, owner.id, since);
   let ms = 0;
   for (let i = 1; i < rows.length; i++) ms += Math.min(GAP_MS, rows[i].at - rows[i - 1].at);
   return Math.round(ms / 1000);
@@ -158,12 +160,12 @@ function hackatimeState(config, user) {
   return 'connected';
 }
 
-async function statusOf(config, owner, user, since) {
+async function statusOf(config, owner, user, since, project = null) {
   const waiting = user
     ? (await db.get('SELECT COUNT(*)::int AS n FROM heartbeats WHERE user_id = $1 AND sent_at IS NULL AND flag IS NULL AND NOT refused', user.id)).n
     : (await db.get('SELECT COUNT(*)::int AS n FROM heartbeats WHERE guest_id = $1', owner.id)).n;
   return {
-    seconds: await secondsSince(owner, since),
+    seconds: await secondsSince(owner, since, project),
     waiting,
     signedIn: Boolean(user),
     hackatime: user ? hackatimeState(config, user) : null,
@@ -204,12 +206,12 @@ export async function record(ctx) {
     hb.lineno, hb.cursorpos, hb.lines, recent >= BURST ? 'burst' : null);
     stored = true;
   });
-  return json({ stored, status: await statusOf(ctx.config, owner, owners.user, sinceOf(body.since, now)) });
+  return json({ stored, status: await statusOf(ctx.config, owner, owners.user, sinceOf(body.since, now), hb.project) });
 }
 
 /**
- * POST /api/heartbeats/status {guest?, since?}: today's time (since the
- * editor's midnight) {seconds, waiting (not sent yet), signedIn, hackatime:
+ * POST /api/heartbeats/status {guest?, since?, project?}: today's time (since
+ * the editor's midnight; only that project's, given its name) {seconds, waiting (not sent yet), signedIn, hackatime:
  * 'connected' | 'not-connected' | 'stopped' | 'banned' | 'off' | null}.
  */
 export async function status(ctx) {
@@ -217,7 +219,7 @@ export async function status(ctx) {
   const owners = who(ctx, body);
   await rateLimit(`heartbeats-status:ip:${ipHash(ctx)}`, 600, 'checked your coding time');
   if (owners.user && owners.guestId) await claimGuest(owners.guestId, owners.user.id);
-  return json(await statusOf(ctx.config, ownerOf(owners), owners.user, sinceOf(body.since, Date.now())));
+  return json(await statusOf(ctx.config, ownerOf(owners), owners.user, sinceOf(body.since, Date.now()), text(body.project, 200, 'project') || null));
 }
 
 /** POST /api/heartbeats/claim {guest} (signed in): the guest's heartbeats become the account's. {moved} */

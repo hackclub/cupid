@@ -6,10 +6,24 @@ const { account } = useAccount();
 const editorUrl = useEditorUrl();
 const signInUrl = useSignInUrl();
 const user = computed(() => account.value.user);
-// The Guides and Docs tabs stay lit on their pages.
+// One tab is always lit: the section that the page belongs to, or Home for
+// pages outside the tabs (your account, signing in). Games covers a game's
+// pages, profiles and devlogs, but its tab only shows once you sign in.
 const route = useRoute();
-const inGuides = computed(() => route.path === '/guides' || route.path.startsWith('/guides/'));
-const inDocs = computed(() => route.path === '/docs' || route.path.startsWith('/docs/'));
+const SECTIONS: [RegExp, string][] = [
+  [/^\/(games|play|u|devlogs)(\/|$)/, 'games'],
+  [/^\/guides(\/|$)/, 'guides'],
+  [/^\/docs(\/|$)/, 'docs'],
+  [/^\/shop(\/|$)/, 'shop'],
+  [/^\/review(\/|$)/, 'review'],
+  [/^\/admin(\/|$)/, 'admin'],
+];
+const tab = computed(() => {
+  const found = SECTIONS.find(([re]) => re.test(route.path))?.[1];
+  if (found === 'games' && account.value.loaded && !user.value) return 'home';
+  return found || 'home';
+});
+const current = (name: string) => (tab.value === name ? 'page' : undefined);
 
 const COINS_KEY = 'cupid.coins-seen';
 const shown = ref(0);
@@ -50,14 +64,14 @@ watch(() => user.value?.coins, (n) => {
       </div>
     </div>
     <nav class="nav" aria-label="Site">
-      <NuxtLink to="/">Home</NuxtLink>
-      <NuxtLink v-if="user" to="/games">Games</NuxtLink>
-      <a :href="editorUrl">Make a game</a>
-      <NuxtLink to="/guides" :aria-current="inGuides ? 'page' : undefined">Guides</NuxtLink>
-      <NuxtLink to="/docs" :aria-current="inDocs ? 'page' : undefined">Docs</NuxtLink>
-      <NuxtLink to="/shop">Shop</NuxtLink>
-      <NuxtLink v-if="hasRole(user, 'reviewer')" to="/review">Review</NuxtLink>
-      <NuxtLink v-if="hasRole(user, 'admin')" to="/admin">Admin</NuxtLink>
+      <NuxtLink to="/" :aria-current="current('home')">Home</NuxtLink>
+      <NuxtLink v-if="user" to="/games" :aria-current="current('games')">Games</NuxtLink>
+      <a :href="editorUrl">Editor</a>
+      <NuxtLink to="/guides" :aria-current="current('guides')">Guides</NuxtLink>
+      <NuxtLink to="/docs" :aria-current="current('docs')">Docs</NuxtLink>
+      <NuxtLink to="/shop" :aria-current="current('shop')">Shop</NuxtLink>
+      <NuxtLink v-if="hasRole(user, 'reviewer')" to="/review" :aria-current="current('review')">Review</NuxtLink>
+      <NuxtLink v-if="hasRole(user, 'admin')" to="/admin" :aria-current="current('admin')">Admin</NuxtLink>
     </nav>
   </header>
 </template>

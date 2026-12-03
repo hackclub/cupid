@@ -87,7 +87,7 @@ a game is plain LÖVE code: Cupid has no scene editor or engine of its own.
    updated.
 2. **Connect Hackatime** (in Settings › Hackatime, or in the status bar). The editor sends heartbeats to the site
    while you type, paint or compose, from before you sign in too. The site keeps them and sends them to Hackatime
-   once your account is connected, earlier time included. The status bar shows your time for today.
+   once your account is connected, earlier time included. The status bar shows your time on the open project today.
 3. On the game's page on the site, post **devlogs** and press **Ship**. To ship, your Hack Club account must be
    verified, and you need at least `SHIP_MIN_HOURS` (1 hour) of new coding time, a thumbnail and a description.
 4. A reviewer plays the exact version that you shipped and approves the hours. You get `COINS_PER_HOUR` (10)

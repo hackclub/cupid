@@ -222,7 +222,7 @@ async function importShareHash() {
   return true;
 }
 
-/** <editor>#template=<id>: a new project from one of the examples (the site's link to Coin Chase). */
+/** <editor>#template=<id>: a new project from one of the examples. */
 async function importTemplateHash() {
   const m = /[#&]template=([\w-]+)/.exec(location.hash);
   if (!m) return false;
@@ -1371,7 +1371,7 @@ export function showHackatimeStatus(s) {
   if (!s.signedIn) {
     set(`${today} · sign in`, `Your coding time is kept on ${host}. Sign in and connect Hackatime, and all of it is sent there, earlier time too. Click for Hackatime settings.`, false);
   } else if (s.hackatime === 'connected') {
-    set(today, 'Coding time today. It goes to Hackatime a few minutes after you work. Only coding time counts for Cupid ships.');
+    set(today, 'Coding time on this project today. It goes to Hackatime a few minutes after you work. Only coding time counts for Cupid ships.');
   } else if (s.hackatime === 'stopped') {
     set('Reconnect Hackatime', 'Hackatime stopped taking your time. Connect it again in Settings › Hackatime, and the time waiting is sent.', false);
   } else if (s.hackatime === 'off') {
