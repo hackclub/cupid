@@ -279,7 +279,7 @@ async function deleteAccount() {
     <div id="account" class="acct-stack mt-24">
       <template v-if="loaded && user && ledger">
         <section id="coins" class="acct-coins c-in">
-          <p><span class="coin" aria-hidden="true" /> <span class="n">{{ formatCount(shownCoins) }}</span> coin{{ ledger.coins === 1 ? '' : 's' }}. You get {{ config?.ysws.coinsPerHour }} for every hour of coding that a reviewer approves. <NuxtLink to="/shop">Go to the shop</NuxtLink></p>
+          <p><span class="coin" aria-hidden="true" /> <span class="n">{{ formatCount(shownCoins) }}</span> coin{{ ledger.coins === 1 ? '' : 's' }}. <NuxtLink to="/shop">Go to the shop</NuxtLink></p>
           <details v-if="entries.length" class="acct-more">
             <summary>History</summary>
             <div class="table-wrap">

@@ -5,7 +5,10 @@
 //
 // Only verified, YSWS-eligible people can order. The shipping address is
 // fetched from Hack Club Auth when ordering and sealed onto the order: the
-// only place an address is ever kept, for whoever sends the parcel.
+// only place an address is ever kept, for whoever sends the parcel. A
+// digital item (a gift card, a licence, a grant) needs no address: its
+// order keeps only the name and email. Some items need an approved ship
+// first, like the free sticker pack for your first ship.
 
 import { HttpError, json, readJson, readOptionalJson } from './http.js';
 import { db, rateLimit } from './db.js';
@@ -16,6 +19,7 @@ import { sealJson, unsealJson } from './seal.js';
 import { save, serveFile, storeWith, sweepSoon } from './storage.js';
 import { bannedError, trustLevel } from './hackatime.js';
 import { logAction } from './log.js';
+import { dmUser, esc, post, quote } from './slack.js';
 import { LIMITS, cleanImageUrl, cleanLine, cleanText, inspectImage } from './validate.js';
 
 const COLORS = ['pink', 'yellow', 'blue', 'green', 'violet', 'orange'];
@@ -35,6 +39,8 @@ function itemView(row, origin) {
     color: row.color,
     active: Boolean(row.active),
     sort: row.sort,
+    needsShip: Boolean(row.needs_ship),
+    digital: Boolean(row.digital),
   };
 }
 
@@ -64,9 +70,15 @@ export async function listShop(ctx) {
     out.me = {
       coins: await balanceOf(user.id), eligible: isEligible(ctx.config, user), verification: verificationOf(user), ordered: mine,
       hackatimeBanned: user.hackatime_trust === 'red',
+      shipped: await hasApprovedShip(user.id),
     };
   }
   return json(out);
+}
+
+/** Whether someone has had a ship approved (some items need one). */
+async function hasApprovedShip(userId) {
+  return Boolean(await db.get("SELECT 1 FROM ships WHERE user_id = $1 AND status = 'approved' LIMIT 1", userId));
 }
 
 export async function getItemImage(ctx, id) {
@@ -90,6 +102,9 @@ export async function orderItem(ctx, id) {
   const coins = await balanceOf(user.id);
   if (coins < item.price) throw new HttpError(409, `That costs ${item.price} coins, but you only have ${coins}.`, { code: 'not-enough-coins', balance: coins });
   if (item.stock !== null && item.stock <= 0) throw new HttpError(409, 'That one is sold out.', { code: 'sold-out' });
+  if (item.needs_ship && !await hasApprovedShip(user.id)) {
+    throw new HttpError(409, 'You can get this once a reviewer approves one of your ships.', { code: 'needs-ship' });
+  }
   // Hackatime's word on the account, asked now when it's connected.
   if (await trustLevel(config, user) === 'red') throw bannedError();
 
@@ -98,10 +113,13 @@ export async function orderItem(ctx, id) {
   if (!isEligible(config, fresh)) {
     throw new HttpError(403, 'Only people who are verified with Hack Club and eligible for YSWS can order. Check your verification status on auth.hackclub.com.', { code: 'not-eligible', verification: verificationOf(fresh) });
   }
-  if (!identity.address) {
+  if (!item.digital && !identity.address) {
     throw new HttpError(409, 'Add a shipping address to your Hack Club account (auth.hackclub.com) first, so we know where to send it.', { code: 'no-address' });
   }
-  const address = {
+  const address = item.digital ? {
+    name: [identity.firstName, identity.lastName].filter(Boolean).join(' '),
+    email: identity.email,
+  } : {
     name: [identity.address.firstName || identity.firstName, identity.address.lastName || identity.lastName].filter(Boolean).join(' '),
     ...identity.address,
     email: identity.email,
@@ -125,10 +143,11 @@ export async function orderItem(ctx, id) {
     const row = await db.get(`INSERT INTO orders (user_id, item_id, item_name, sku, price, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING *`,
       user.id, it.id, it.name, it.sku, it.price, now);
     await db.run('UPDATE orders SET address = $1 WHERE id = $2', sealJson(config, 'order-address', row.id, address), row.id);
-    await spend(user.id, it.price, 'order', { ref: `order:${row.id}`, note: it.name });
+    if (it.price > 0) await spend(user.id, it.price, 'order', { ref: `order:${row.id}`, note: it.name });
     if (it.stock !== null && !await db.get('UPDATE shop_items SET stock = stock - 1 WHERE id = $1 AND stock > 0 RETURNING stock', it.id)) {
       throw new HttpError(409, 'That one is sold out.', { code: 'sold-out' });
     }
+    await post(config, 'adminChannel', `New order: ${esc(it.name)} for @${esc(user.username)}. ${config.publicOrigin}/admin`);
     return row;
   });
   return json({ order: orderView(order), coins: await balanceOf(user.id) }, 201);
@@ -144,7 +163,7 @@ function cleanItem(body, partial) {
   if (!partial || has('description')) out.description = cleanText('description', body.description, LIMITS.itemDescription, { label: 'description', words: false });
   if (!partial || has('price')) {
     const p = Number(body.price);
-    if (!Number.isInteger(p) || p < 1 || p > 1_000_000) throw new HttpError(422, 'The price must be a whole number of coins, and at least 1.', { field: 'price' });
+    if (!Number.isInteger(p) || p < 0 || p > 1_000_000) throw new HttpError(422, 'The price must be a whole number of coins (0 for free).', { field: 'price' });
     out.price = p;
   }
   const optInt = (k, field, label) => {
@@ -163,6 +182,8 @@ function cleanItem(body, partial) {
   if (!partial || has('color')) out.color = COLORS.includes(body.color) ? body.color : 'pink';
   if (!partial || has('active')) out.active = body.active !== false;
   if (!partial || has('sort')) out.sort = Number.isInteger(Number(body.sort)) ? Number(body.sort) : 0;
+  if (!partial || has('needsShip')) out.needs_ship = body.needsShip === true;
+  if (!partial || has('digital')) out.digital = body.digital === true;
   return out;
 }
 
@@ -188,9 +209,9 @@ export async function adminCreateItem(ctx) {
   const { actor } = requireRole(ctx, 'admin');
   const f = cleanItem(await readJson(ctx.request), false);
   const now = Date.now();
-  const row = await db.get(`INSERT INTO shop_items (name, description, image_url, price, stock, max_per_user, regions, color, active, sort, sku, created_at, updated_at)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12) RETURNING *`,
-  f.name, f.description, f.image_url, f.price, f.stock, f.max_per_user, f.regions, f.color, f.active, f.sort, f.sku, now);
+  const row = await db.get(`INSERT INTO shop_items (name, description, image_url, price, stock, max_per_user, regions, color, active, sort, sku, needs_ship, digital, created_at, updated_at)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14) RETURNING *`,
+  f.name, f.description, f.image_url, f.price, f.stock, f.max_per_user, f.regions, f.color, f.active, f.sort, f.sku, f.needs_ship, f.digital, now);
   await logAction(actor, 'shop-create', `item:${row.id}`, `${f.name} (${f.price})`);
   return json({ item: itemView(row, ctx.origin) }, 201);
 }
@@ -321,9 +342,13 @@ async function decide(ctx, id, status) {
       WHERE id = $5 AND status = 'pending' RETURNING *`, status, note, actor, Date.now(), row.id);
     if (!order) throw new HttpError(409, 'Someone already handled this order.');
     if (status === 'rejected') {
-      await addEntry(order.user_id, order.price, 'refund', { ref: `order:${order.id}`, note: `Refund for ${order.item_name}`, actor });
+      if (order.price > 0) await addEntry(order.user_id, order.price, 'refund', { ref: `order:${order.id}`, note: `Refund for ${order.item_name}`, actor });
       if (order.item_id) await db.run('UPDATE shop_items SET stock = stock + 1 WHERE id = $1 AND stock IS NOT NULL', order.item_id);
     }
+    const said = note ? `\n${quote(note)}` : '';
+    await dmUser(ctx.config, order.user_id, status === 'fulfilled'
+      ? `Your order of ${esc(order.item_name)} is on its way!${said}`
+      : `Your order of ${esc(order.item_name)} couldn’t be sent${order.price > 0 ? `, so you got your ${order.price} coins back` : ''}.${said}`);
     await logAction(actor, status === 'fulfilled' ? 'order-fulfil' : 'order-reject', `order:${order.id}`, note.slice(0, 200));
     return order;
   });

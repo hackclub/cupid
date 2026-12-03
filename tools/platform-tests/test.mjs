@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { join as joinPath } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { fakeAirtable, fakeGitHub, fakeHackatime, fakeHackclub } from '../../platform/dev/standins.mjs';
+import { fakeAirtable, fakeGitHub, fakeHackatime, fakeHackclub, fakeSlack } from '../../platform/dev/standins.mjs';
 import { coverPng, crc32, png, zip } from '../../platform/dev/fixtures.mjs';
 import { loadConfig } from '../../platform/src/config.js';
 import { openSite } from '../../platform/src/server.js';
@@ -31,6 +31,7 @@ import { signRequest, EMPTY_SHA256 } from '../../platform/src/r2.js';
 import { justificationFor, startSyncWorker, stopSyncWorker, syncDue } from '../../platform/src/airtable.js';
 import { cappedSeconds } from '../../platform/src/hours.js';
 import { sendOnce } from '../../platform/src/heartbeats.js';
+import { runSlackOnce } from '../../platform/src/slack.js';
 import { fakeR2 } from './r2-standin.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -111,6 +112,51 @@ const ht = fakeHackatime(HT);
 const at = fakeAirtable(AT);
 const r2 = fakeR2(R2);
 const gh = fakeGitHub();
+const sl = fakeSlack({ token: 'xoxb-test' });
+
+/** Cupid's Slack bot, against the stand-in (the tests before this made the messages). */
+async function slackTests() {
+  section('Slack');
+  await test('the bot welcomes people into the channel, tells reviewers and admins, and DMs decisions', async () => {
+    await runSlackOnce(siteConfig);
+    const calls = sl.calls;
+    const posts = (channel) => calls.filter((c) => c.method === 'chat.postMessage' && c.channel === channel).map((c) => c.text);
+    assert.ok(calls.some((c) => c.method === 'conversations.invite' && c.channel === 'C0CUPID01' && c.users === 'U0ADA'), 'no invite');
+    assert.ok(posts('U0ADA').some((t) => t.includes('Cupid’s bot') && t.includes('<#C0CUPID01>') && t.includes(`${BASE}/editor/`)), 'no welcome');
+    assert.ok(posts('C0REVIEW1').some((t) => t.includes('waiting for review') && t.includes(`${BASE}/review`)), 'no post for reviewers');
+    assert.ok(posts('C0ADMIN01').some((t) => t.startsWith('New order:')), 'no post for admins');
+    const dms = calls.filter((c) => c.method === 'chat.postMessage' && c.channel.startsWith('U')).map((c) => c.text);
+    assert.ok(dms.some((t) => /^A reviewer approved “.+”! You got \d+ coins\./.test(t)), 'no DM for an approved ship');
+    assert.ok(dms.some((t) => t.includes('couldn’t be sent')), 'no DM for a rejected order');
+    assert.ok(calls.every((c) => c.method !== 'chat.postMessage' || c.unfurl_links === false));
+    assert.equal((await db.get("SELECT COUNT(*)::int AS n FROM slack_queue WHERE status <> 'done'")).n, 0);
+  });
+  await test('Slack being busy or down waits and tries again; other errors are final', async () => {
+    const queue = async (text) => (await db.get(`INSERT INTO slack_queue (method, body, next_at, created_at, updated_at) VALUES ('chat.postMessage', $1, $2, $2, $2) RETURNING id`,
+      JSON.stringify({ channel: 'C0CUPID01', text }), Date.now())).id;
+    let id = await queue('Busy');
+    sl.failNext = 429;
+    await runSlackOnce(siteConfig);
+    let row = await db.get('SELECT * FROM slack_queue WHERE id = $1', id);
+    assert.equal(row.status, 'waiting');
+    assert.equal(row.last_error, 'ratelimited');
+    assert.ok(row.next_at > Date.now());
+    await db.run('UPDATE slack_queue SET next_at = 0 WHERE id = $1', id);
+    await runSlackOnce(siteConfig);
+    assert.equal((await db.get('SELECT status FROM slack_queue WHERE id = $1', id)).status, 'done');
+    id = await queue('Nowhere');
+    sl.failNext = 'channel_not_found';
+    await runSlackOnce(siteConfig);
+    row = await db.get('SELECT * FROM slack_queue WHERE id = $1', id);
+    assert.equal(row.status, 'failed');
+    assert.equal(row.last_error, 'channel_not_found');
+  });
+  await test('names and feedback are escaped for Slack', async () => {
+    const { esc, quote } = await import('../../platform/src/slack.js');
+    assert.equal(esc('<@U123> & <!channel>'), '&lt;@U123&gt; &amp; &lt;!channel&gt;');
+    assert.equal(quote('one\ntwo'), '> one\n> two');
+  });
+}
 
 /** A new, empty database: PGlite in memory, or a new database on TEST_DATABASE_URL's server. */
 async function freshDatabase() {
@@ -145,7 +191,9 @@ async function startSite(extra = {}) {
     HACKATIME_SEND: 'off',
     AIRTABLE_TOKEN: AT.token, AIRTABLE_BASE_ID: AT.baseId, AIRTABLE_URL: at.url, AIRTABLE_RETRY_BASE_MS: '100',
     GITHUB_API_URL: gh.url,
-    PUBLISH_LIMIT_PER_HOUR: '6', SHIP_MIN_HOURS: '1', COINS_PER_HOUR: '10', MAX_BONUS_COINS: '50',
+    SLACK_BOT_TOKEN: 'xoxb-test', SLACK_API_URL: sl.url, SLACK_SPACING_MS: '0',
+    SLACK_CHANNEL: 'C0CUPID01', SLACK_REVIEW_CHANNEL: 'https://hackclub.slack.com/archives/C0REVIEW1', SLACK_ADMIN_CHANNEL: 'C0ADMIN01',
+    PUBLISH_LIMIT_PER_HOUR: '6', SHIP_MIN_HOURS: '1', COINS_PER_HOUR: '10', MAX_MULTIPLIER: '1.5',
     ...extra,
   });
   site = await openSite(siteConfig);
@@ -275,6 +323,7 @@ async function main() {
   await at.start();
   await r2.start();
   await gh.start();
+  await sl.start();
   try {
     say(`Part 1: files in PostgreSQL (${process.env.TEST_DATABASE_URL ? 'PostgreSQL at TEST_DATABASE_URL' : 'PGlite'})`);
     await startSite();
@@ -282,22 +331,21 @@ async function main() {
     await raceTests();
     await ruleTests();
     await socialTests();
+    await slackTests();
     await migrationTests();
     await fileChecks('PostgreSQL');
     await stopSite();
 
-    say('\nPart 2: files in R2 (the stand-in), on a new database, with a sponsor');
+    say('\nPart 2: files in R2 (the stand-in), on a new database');
     partTwoLog = serverLog.length;
     await startSite({
       R2_ACCOUNT_ID: R2.accountId, R2_ACCESS_KEY_ID: R2.accessKeyId, R2_SECRET_ACCESS_KEY: R2.secretAccessKey, R2_BUCKET: R2.bucket, R2_ENDPOINT: r2.url,
-      SPONSOR_NAME: 'Orpheus <HQ>', SPONSOR_URL: 'https://hackclub.com/team/',
     });
-    await sponsorChecks();
     await r2Checks();
     await fileChecks('R2');
   } finally {
     await stopSite().catch(() => {});
-    for (const s of [hc, ht, at, r2, gh]) s.server?.close();
+    for (const s of [hc, ht, at, r2, gh, sl]) s.server?.close();
   }
   if (failed && process.env.SHOW_SERVER_LOG) say(serverLog.join('\n'));
   say(`\n${passed} passed, ${failed} failed`);
@@ -848,23 +896,25 @@ async function tests() {
     assert.equal(r.status, 409);
     assert.equal(r.data.code, 'claimed');
   });
-  await test('changed hours need a justification; bonus within bounds', async () => {
+  await test('changed hours need a justification; the multiplier stays within bounds', async () => {
     let r = await call('POST', `/api/review/ships/${ship.id}/approve`, { session: rev.session, body: { hours: 2 } });
     assert.equal(r.status, 422);
     assert.equal(r.data.field, 'justification');
-    r = await call('POST', `/api/review/ships/${ship.id}/approve`, { session: rev.session, body: { bonus: 500 } });
-    assert.equal(r.status, 422);
-    assert.equal(r.data.field, 'bonus');
+    for (const multiplier of [2, 0.5, 1.25]) {
+      r = await call('POST', `/api/review/ships/${ship.id}/approve`, { session: rev.session, body: { multiplier } });
+      assert.equal(r.status, 422, String(multiplier));
+      assert.equal(r.data.field, 'multiplier');
+    }
   });
-  await test('approving credits coins: hours × rate, plus the bonus', async () => {
-    const r = await call('POST', `/api/review/ships/${ship.id}/approve`, { session: rev.session, body: { hours: 3, justification: 'Not counting the desktop project.', bonus: 5, feedback: 'Fun!', features: FEATURES } });
+  await test('approving credits coins: hours × rate, and the quality bonus multiplies them', async () => {
+    const r = await call('POST', `/api/review/ships/${ship.id}/approve`, { session: rev.session, body: { hours: 3, justification: 'Not counting the desktop project.', multiplier: 1.2, feedback: 'Fun!', features: FEATURES } });
     assert.equal(r.status, 200, JSON.stringify(r.data));
-    assert.equal(r.data.coins, 35);
+    assert.equal(r.data.coins, 36);
     const l = await call('GET', '/api/account/ledger', { session: ada.session });
-    assert.equal(l.data.coins, 35);
-    assert.deepEqual(l.data.entries.map((e) => [e.reason, e.delta]).sort(), [['bonus', 5], ['ship', 30]]);
+    assert.equal(l.data.coins, 36);
+    assert.deepEqual(l.data.entries.map((e) => [e.reason, e.delta]).sort(), [['bonus', 6], ['ship', 30]]);
     const me = await call('GET', '/api/account', { token: ada.token });
-    assert.equal(me.data.user.coins, 35);
+    assert.equal(me.data.user.coins, 36);
     assert.equal((await call('POST', `/api/review/ships/${ship.id}/approve`, { session: rev.session, body: {} })).status, 409);
   });
   await test('the game shows its approved hours, publicly', async () => {
@@ -963,7 +1013,7 @@ async function tests() {
     item = r.data.item;
     r = await call('POST', '/api/admin/shop/items', { token: ADMIN, body: { name: 'Pin', price: 5, maxPerUser: 1 } });
     limited = r.data.item;
-    assert.equal((await call('POST', '/api/admin/shop/items', { token: ADMIN, body: { name: 'Free', price: 0 } })).status, 422);
+    assert.equal((await call('POST', '/api/admin/shop/items', { token: ADMIN, body: { name: 'Less than free', price: -1 } })).status, 422);
     const pic = await call('PUT', `/api/admin/shop/items/${item.id}/image`, { token: ADMIN, body: png(3, 3), headers: { 'Content-Type': 'image/png' } });
     assert.equal(pic.status, 200, JSON.stringify(pic.data));
     assert.equal((await call('GET', new URL(pic.data.item.image).pathname)).status, 200);
@@ -971,13 +1021,13 @@ async function tests() {
   await test('the shop lists items, and your coins', async () => {
     const r = await call('GET', '/api/shop', { session: ada.session });
     assert.equal(r.data.items.length, 2);
-    assert.equal(r.data.me.coins, 55);
+    assert.equal(r.data.me.coins, 56);
     assert.equal(r.data.me.eligible, true);
   });
   await test('ordering takes coins and stock, and seals the address on the order', async () => {
     const r = await call('POST', `/api/shop/items/${item.id}/order`, { session: ada.session });
     assert.equal(r.status, 201, JSON.stringify(r.data));
-    assert.equal(r.data.coins, 35);
+    assert.equal(r.data.coins, 36);
     const row = await db.get('SELECT address FROM orders WHERE id = $1', r.data.order.id);
     assert.match(row.address, /^v1\./);
     assert.ok(!row.address.includes('Falls'));
@@ -1006,6 +1056,35 @@ async function tests() {
     assert.equal(r.status, 403);
     assert.equal(r.data.code, 'not-eligible');
   });
+  await test('a free item that needs an approved ship, and a digital item that needs no address', async () => {
+    const free = (await call('POST', '/api/admin/shop/items', { token: ADMIN, body: { name: 'Sticker pack', price: 0, needsShip: true, maxPerUser: 1 } })).data.item;
+    const card = (await call('POST', '/api/admin/shop/items', { token: ADMIN, body: { name: 'Gift card', price: 10, digital: true } })).data.item;
+    assert.equal(free.needsShip, true);
+    assert.equal(card.digital, true);
+    // No approved ship yet: no stickers.
+    const p = await signUp('noship-t', { overrides: { addresses: [] } });
+    assert.equal((await call('GET', '/api/shop', { session: p.session })).data.me.shipped, false);
+    let r = await call('POST', `/api/shop/items/${free.id}/order`, { session: p.session });
+    assert.equal(r.data.code, 'needs-ship');
+    // A digital item without an address on Hack Club: fine, with just the name and email sealed.
+    await call('POST', `/api/admin/users/${p.username}/coins`, { token: ADMIN, body: { delta: 10, note: 'Testing' } });
+    r = await call('POST', `/api/shop/items/${card.id}/order`, { session: p.session });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal(r.data.coins, 0);
+    const digitalOrder = r.data.order;
+    // Ada has an approved ship: the stickers are free, once.
+    assert.equal((await call('GET', '/api/shop', { session: ada.session })).data.me.shipped, true);
+    const before = (await call('GET', '/api/account/ledger', { session: ada.session })).data.coins;
+    r = await call('POST', `/api/shop/items/${free.id}/order`, { session: ada.session });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal(r.data.coins, before);
+    assert.equal((await call('POST', `/api/shop/items/${free.id}/order`, { session: ada.session })).data.code, 'limit');
+    // Rejecting a free order refunds nothing and doesn't fail; the digital one refunds its coins.
+    assert.equal((await call('POST', `/api/admin/orders/${r.data.order.id}/reject`, { token: ADMIN, body: { note: 'Testing' } })).status, 200);
+    assert.equal((await call('POST', `/api/admin/orders/${digitalOrder.id}/reject`, { token: ADMIN, body: { note: 'Testing' } })).status, 200);
+    assert.equal((await call('GET', '/api/account/ledger', { session: p.session })).data.coins, 10);
+    for (const it of [free, card]) await call('PATCH', `/api/admin/shop/items/${it.id}`, { token: ADMIN, body: { active: false } });
+  });
   await test('admins see the address; rejecting refunds and restocks; fulfilling clears the address', async () => {
     const list = await call('GET', '/api/admin/orders?status=pending', { session: admin.session });
     assert.equal(list.status, 200);
@@ -1016,18 +1095,19 @@ async function tests() {
     assert.equal((await call('POST', `/api/admin/orders/${first.id}/reject`, { session: admin.session, body: {} })).status, 422);
     let r = await call('POST', `/api/admin/orders/${first.id}/reject`, { session: admin.session, body: { note: 'Out of stickers, sorry!' } });
     assert.equal(r.status, 200);
-    assert.equal((await call('GET', '/api/account/ledger', { session: ada.session })).data.coins, 50);
+    assert.equal((await call('GET', '/api/account/ledger', { session: ada.session })).data.coins, 51);
     assert.equal((await db.get('SELECT stock FROM shop_items WHERE id = $1', item.id)).stock, 1);
     r = await call('POST', `/api/admin/orders/${second.id}/fulfil`, { session: admin.session, body: { note: 'Tracking 1Z999' } });
     assert.equal(r.status, 200);
     assert.equal((await db.get('SELECT address FROM orders WHERE id = $1', second.id)).address, null);
     const mine = await call('GET', '/api/account/orders', { session: ada.session });
-    assert.deepEqual(mine.data.orders.map((x) => x.status).sort(), ['fulfilled', 'rejected']);
+    // (The third is the free sticker pack from the test before.)
+    assert.deepEqual(mine.data.orders.map((x) => x.status).sort(), ['fulfilled', 'rejected', 'rejected']);
     assert.equal((await call('POST', `/api/admin/orders/${second.id}/fulfil`, { session: admin.session, body: {} })).status, 409);
   });
   await test('a correction shows in the ledger with its reason; a short balance stays honest', async () => {
     const r = await call('POST', `/api/admin/users/${ada.username}/coins`, { session: admin.session, body: { delta: -10, note: 'Double-counted ship' } });
-    assert.equal(r.data.coins, 40);
+    assert.equal(r.data.coins, 41);
     assert.equal((await call('POST', `/api/admin/users/${ada.username}/coins`, { session: admin.session, body: { delta: 5 } })).status, 422);
     const l = await call('GET', '/api/account/ledger', { session: ada.session });
     assert.equal(l.data.entries[0].note, 'Double-counted ship');
@@ -1459,12 +1539,6 @@ async function maker(prefix, { repo = true } = {}) {
 const ship = (m, body = {}) => call('POST', `/api/games/${m.id}/ships`, { session: m.p.session, body });
 
 async function ruleTests() {
-  section('Website rules');
-  await test('without SPONSOR_NAME, the site names no one and the log warns before launch', async () => {
-    assert.ok(serverLog.some((l) => l.includes('SPONSOR_NAME is not set')), 'no warning in the log');
-    assert.equal((await call('GET', '/api/config')).data.sponsor, null);
-  });
-
   section('Hackatime: hours, categories and trust');
   let caps;
   await test('a ship’s hours are Hackatime’s total for the game’s projects, never their sum', async () => {
@@ -1782,7 +1856,7 @@ async function socialTests() {
   await test('/api/config, the account and the editor say coins, and nothing says hearts', async () => {
     const c = await call('GET', '/api/config');
     assert.equal(c.data.ysws.coinsPerHour, 10);
-    assert.equal(c.data.ysws.maxBonusCoins, 50);
+    assert.equal(c.data.ysws.maxMultiplier, 1.5);
     assert.ok(!JSON.stringify(c.data).toLowerCase().includes('heart'));
     const p = await person(uniqueName('coin'));
     for (const path of ['/api/account', '/api/account/ysws', '/api/account/ledger']) {
@@ -1793,14 +1867,14 @@ async function socialTests() {
     assert.equal((await call('GET', '/api/account/ysws', { token: p.token })).data.coins, 0);
     assert.equal((await call('POST', `/api/admin/users/${p.username}/hearts`, { token: ADMIN, body: { delta: 5, note: 'Old route' } })).status, 404);
   });
-  await test('COINS_PER_HOUR and MAX_BONUS_COINS, or the old HEARTS_ names when only they are set', async () => {
+  await test('COINS_PER_HOUR (or the old HEARTS_PER_HOUR) and MAX_MULTIPLIER', async () => {
     const base = { DATABASE_URL: 'pglite:memory' };
     assert.equal(loadConfig({ ...base }).ysws.coinsPerHour, 10);
-    assert.equal(loadConfig({ ...base, HEARTS_PER_HOUR: '7', MAX_BONUS_HEARTS: '9' }).ysws.coinsPerHour, 7);
-    assert.equal(loadConfig({ ...base, HEARTS_PER_HOUR: '7', MAX_BONUS_HEARTS: '9' }).ysws.maxBonusCoins, 9);
-    const both = loadConfig({ ...base, COINS_PER_HOUR: '12', HEARTS_PER_HOUR: '7', MAX_BONUS_COINS: '30', MAX_BONUS_HEARTS: '9' });
-    assert.equal(both.ysws.coinsPerHour, 12);
-    assert.equal(both.ysws.maxBonusCoins, 30);
+    assert.equal(loadConfig({ ...base }).ysws.maxMultiplier, 1.5);
+    assert.equal(loadConfig({ ...base, HEARTS_PER_HOUR: '7' }).ysws.coinsPerHour, 7);
+    assert.equal(loadConfig({ ...base, COINS_PER_HOUR: '12', HEARTS_PER_HOUR: '7' }).ysws.coinsPerHour, 12);
+    assert.equal(loadConfig({ ...base, MAX_MULTIPLIER: '0.5' }).ysws.maxMultiplier, 1);
+    assert.equal(loadConfig({ ...base, MAX_MULTIPLIER: '9' }).ysws.maxMultiplier, 3);
   });
   await test('"coins" is a reserved username', async () => {
     const cb = await hackclubCallback(uniqueName('id'));
@@ -2277,15 +2351,6 @@ async function migrationTests() {
     } finally {
       await pg.close();
     }
-  });
-}
-
-/** With SPONSOR_NAME and SPONSOR_URL (part 2): the landing page names them above the title. */
-async function sponsorChecks() {
-  section('The sponsor');
-  await test('the site says who runs the program (pages.mjs checks the landing page)', async () => {
-    assert.deepEqual((await call('GET', '/api/config')).data.sponsor, { name: 'Orpheus <HQ>', url: 'https://hackclub.com/team/' });
-    assert.ok(!serverLog.slice(partTwoLog).some((l) => l.includes('SPONSOR_NAME is not set')));
   });
 }
 

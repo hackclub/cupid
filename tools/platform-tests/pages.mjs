@@ -118,7 +118,6 @@ async function start() {
       HACKATIME_CLIENT_ID: HT.clientId, HACKATIME_CLIENT_SECRET: HT.clientSecret, HACKATIME_URL: ht.url, HACKATIME_SEND: 'off',
       AIRTABLE_TOKEN: AT.token, AIRTABLE_BASE_ID: AT.baseId, AIRTABLE_URL: at.url,
       GITHUB_API_URL: gh.url,
-      SPONSOR_NAME: 'Orpheus <HQ>', SPONSOR_URL: 'https://hackclub.com/team/',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -251,11 +250,6 @@ async function main() {
         assert.match(text, /Terms &amp; Privacy Policy/);
       }
     });
-    await test('the landing page says who runs the program, above the title, linked and escaped', async () => {
-      const { text } = await call('GET', '/');
-      assert.match(text, /<p class="hero-sponsor">\s*Run by <a href="https:\/\/hackclub\.com\/team\/" rel="noopener">Orpheus &lt;HQ&gt;<\/a>\s*at <a href="https:\/\/hackclub\.com\/" rel="noopener">Hack Club<\/a>\s*<\/p>/);
-      assert.ok(text.indexOf('hero-sponsor') < text.indexOf('id="hero-title"'));
-    });
     await test('links to the editor point at /editor/', async () => {
       const { text } = await call('GET', '/');
       assert.ok(text.includes(`href="${BASE}/editor/"`), 'no link to the editor');
@@ -371,7 +365,6 @@ async function main() {
     await test('the API answers with its own headers', async () => {
       const r = await call('GET', '/api/config');
       assert.equal(r.status, 200);
-      assert.equal(r.data.sponsor.name, 'Orpheus <HQ>');
       assert.match(r.headers.get('content-security-policy'), /default-src 'none'/);
       assert.equal((await call('GET', '/api/nope')).status, 404);
     });

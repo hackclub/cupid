@@ -235,12 +235,11 @@ export async function getConfig(ctx) {
     ysws: {
       shipMinHours: config.ysws.shipMinHours,
       coinsPerHour: config.ysws.coinsPerHour,
-      maxBonusCoins: config.ysws.maxBonusCoins,
+      maxMultiplier: config.ysws.maxMultiplier,
       requireEligible: config.ysws.requireEligible,
       hoursSince: config.ysws.hoursSince,
     },
     accounts: { hackclub: Boolean(config.hackclub), hackatime: Boolean(config.hackatime), usernameRules: USERNAME_RULES },
-    sponsor: config.sponsor,
     airtable: Boolean(config.airtable),
     gallery: await galleryState(),
   });

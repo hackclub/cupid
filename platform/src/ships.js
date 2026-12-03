@@ -30,6 +30,7 @@ import { addEntry } from './ledger.js';
 import { logAction } from './log.js';
 import { LIMITS, cleanText } from './validate.js';
 import { syncStatusOf } from './airtable.js';
+import { dmUser, esc, post, quote } from './slack.js';
 import { checkRepo, fewCommits, githubRepo } from './github.js';
 import { AI_SHARE, cappedSeconds, hoursDown, hoursOf as hours } from './hours.js';
 
@@ -206,6 +207,7 @@ export async function shipGame(ctx, id) {
       stats.since, JSON.stringify(categories), JSON.stringify(stats.perProject || {}), counted,
       JSON.stringify(projectRanges(stats, now)), fresh.hackatime_id, game.github_url, repo.checked ? repo.commits : null, now);
       await save(copy);
+      await post(ctx.config, 'reviewChannel', `A ship is waiting for review: “${esc(game.title)}” by ${esc(user.display_name)}. ${ctx.config.publicOrigin}/review`);
       return s;
     });
   } catch (e) {
@@ -286,7 +288,7 @@ export async function reviewQueue(ctx) {
     counts: { pending: counts.pending || 0, approved: counts.approved || 0, rejected: counts.rejected || 0, today: counts.today || 0 },
     airtable: Boolean(ctx.config.airtable),
     coinsPerHour: ctx.config.ysws.coinsPerHour,
-    maxBonusCoins: ctx.config.ysws.maxBonusCoins,
+    maxMultiplier: ctx.config.ysws.maxMultiplier,
   });
 }
 
@@ -373,7 +375,7 @@ export async function reviewShip(ctx, id) {
     })),
     sync: await syncStatusOf(ship.id),
     coinsPerHour: config.ysws.coinsPerHour,
-    maxBonusCoins: config.ysws.maxBonusCoins,
+    maxMultiplier: config.ysws.maxMultiplier,
   });
 }
 
@@ -426,7 +428,7 @@ export async function releaseShip(ctx, id) {
 }
 
 /**
- * POST /api/review/ships/<id>/approve {hours, justification, bonus, feedback}.
+ * POST /api/review/ships/<id>/approve {hours, justification, multiplier, feedback}.
  * hours defaults to the tracked new time; anything else needs a justification.
  */
 export async function approveShip(ctx, id) {
@@ -449,9 +451,10 @@ export async function approveShip(ctx, id) {
   if (approvedHours > suggested + 0.05 && !justification) {
     throw new HttpError(422, `That’s more than the ${suggested} h that the rules allow for this ship (only coding counts: art and sound time doesn’t, and AI coding counts a third). To approve more, say why in the justification.`, { field: 'justification' });
   }
-  const bonus = body.bonus === undefined || body.bonus === '' || body.bonus === null ? 0 : Number(body.bonus);
-  if (!Number.isInteger(bonus) || bonus < 0 || bonus > config.ysws.maxBonusCoins) {
-    throw new HttpError(422, `The bonus must be a whole number of coins from 0 to ${config.ysws.maxBonusCoins}.`, { field: 'bonus' });
+  // A bonus for quality multiplies the coins from the hours (1 is none).
+  const multiplier = body.multiplier === undefined || body.multiplier === '' || body.multiplier === null ? 1 : Number(body.multiplier);
+  if (!Number.isFinite(multiplier) || multiplier < 1 || multiplier > config.ysws.maxMultiplier + 1e-9 || Math.abs(multiplier * 10 - Math.round(multiplier * 10)) > 1e-6) {
+    throw new HttpError(422, `The multiplier must be from 1 to ${config.ysws.maxMultiplier}, in steps of 0.1.`, { field: 'multiplier' });
   }
   const features = cleanText('features', body.features, FEATURES_MAX, { label: 'list of technical features', required: true, words: false });
   if ([...features].length < 12) {
@@ -460,6 +463,7 @@ export async function approveShip(ctx, id) {
   const additional = cleanText('additional', body.additional, LIMITS.feedback, { label: 'additional justification', words: false });
   const feedback = cleanText('feedback', body.feedback, LIMITS.feedback, { label: 'feedback', words: false });
   const fromHours = Math.round(approvedHours * config.ysws.coinsPerHour);
+  const bonus = Math.round(fromHours * (multiplier - 1));
   const total = fromHours + bonus;
   const approvedSeconds = Math.round(approvedHours * 3600);
   const now = Date.now();
@@ -474,9 +478,10 @@ export async function approveShip(ctx, id) {
     await db.run('UPDATE games SET shipped_seconds = GREATEST(shipped_seconds, $1), approved_seconds = approved_seconds + $2 WHERE id = $3',
       row.tracked_seconds, approvedSeconds, row.game_id);
     if (fromHours > 0) await addEntry(row.user_id, fromHours, 'ship', { ref: `ship:${row.id}`, note: `${approvedHours} h approved for “${row.title}”`, actor });
-    if (bonus > 0) await addEntry(row.user_id, bonus, 'bonus', { ref: `ship:${row.id}`, note: `Bonus for “${row.title}”`, actor });
+    if (bonus > 0) await addEntry(row.user_id, bonus, 'bonus', { ref: `ship:${row.id}`, note: `Quality bonus (×${multiplier}) for “${row.title}”`, actor });
     await db.run('INSERT INTO sync_queue (ship_id, next_at, created_at, updated_at) VALUES ($1, $2, $2, $2)', row.id, now);
-    await logAction(actor, 'approve', `ship:${row.id}`, `${approvedHours} h, ${total} coins${bonus ? ` (${bonus} bonus)` : ''}`);
+    await dmUser(config, row.user_id, `A reviewer approved “${esc(row.title)}”! You got ${total} coins.${feedback ? `\n${quote(feedback)}` : ''}\n${config.publicOrigin}/play/${row.game_id}`);
+    await logAction(actor, 'approve', `ship:${row.id}`, `${approvedHours} h, ${total} coins${bonus ? ` (×${multiplier}, ${bonus} bonus)` : ''}`);
     return row;
   });
   return json({ ship: shipView(decided, ctx.origin, { full: true }), coins: total });
@@ -495,6 +500,7 @@ export async function rejectShip(ctx, id) {
         claimed_by = NULL, claimed_until = NULL
       WHERE id = $5 AND ${decidable(1, now)} RETURNING *`, user?.id ?? null, nameOf(user), now, feedback, ship.id);
     if (!row) throw await whyNot(ship.id, user);
+    await dmUser(ctx.config, row.user_id, `A reviewer sent “${esc(row.title)}” back. What to change:\n${quote(feedback)}\nFix it, publish it again and ship it: ${ctx.config.publicOrigin}/play/${row.game_id}`);
     await logAction(actor, 'reject', `ship:${row.id}`, feedback.slice(0, 200));
     return row;
   });

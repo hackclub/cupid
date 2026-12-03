@@ -40,9 +40,8 @@ export interface SiteConfig {
   playerOrigin: string | null;
   reportReasons: { id: string; label: string }[];
   limits: Record<string, any>;
-  ysws: { shipMinHours: number; coinsPerHour: number; maxBonusCoins: number; requireEligible: boolean; hoursSince: string | null };
+  ysws: { shipMinHours: number; coinsPerHour: number; maxMultiplier: number; requireEligible: boolean; hoursSince: string | null };
   accounts: { hackclub: boolean; hackatime: boolean; usernameRules: string };
-  sponsor: { name: string; url: string | null } | null;
   airtable: boolean;
   gallery: { open: boolean };
 }

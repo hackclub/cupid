@@ -20,6 +20,12 @@ const num = (value, fallback) => {
   const n = Number.parseFloat(value);
   return Number.isFinite(n) ? n : fallback;
 };
+/** A Slack channel's id, from an id ("C0123ABC") or a link to it (…/archives/C0123ABC). */
+export function channelId(value) {
+  const v = String(value || '').trim();
+  const m = /\/archives\/([CG][A-Z0-9]+)/.exec(v) || /^([CG][A-Z0-9]{6,})$/.exec(v);
+  return m ? m[1] : null;
+}
 const list = (value) => String(value || '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean);
 const flag = (value) => /^(1|true|yes|on)$/i.test(String(value || ''));
 
@@ -69,13 +75,6 @@ export function loadConfig(env = null) {
     databaseUrl: env.DATABASE_URL || (production ? null : 'pglite:data/pg'),
 
     programName: env.PROGRAM_NAME || 'Cupid',
-    // The Hack Club HQ member who runs the program. Hack Club's YSWS website
-    // rules ask for their name on the landing page, where people see it
-    // without scrolling.
-    sponsor: env.SPONSOR_NAME?.trim() ? {
-      name: env.SPONSOR_NAME.trim().slice(0, 80),
-      url: /^https:\/\/[^\s"<>]+$/.test(env.SPONSOR_URL || '') ? env.SPONSOR_URL : null,
-    } : null,
     // The editor is the site's own page, /editor (app/pages/editor/).
     // EDITOR_URL points the site's links at another copy instead.
     editorUrl: env.EDITOR_URL || `${publicUrl.origin}/editor/`,
@@ -94,6 +93,16 @@ export function loadConfig(env = null) {
     adminToken: env.ADMIN_TOKEN || '',
     // Slack ids of people who become admins when they sign in.
     adminSlackIds: list(env.ADMIN_SLACK_IDS),
+    // Cupid's Slack bot (src/slack.js): off without a token. The channels
+    // are ids or links; each is optional.
+    slack: env.SLACK_BOT_TOKEN?.trim() ? {
+      token: env.SLACK_BOT_TOKEN.trim(),
+      url: (env.SLACK_API_URL || 'https://slack.com/api').replace(/\/+$/, ''),
+      channel: channelId(env.SLACK_CHANNEL),
+      reviewChannel: channelId(env.SLACK_REVIEW_CHANNEL),
+      adminChannel: channelId(env.SLACK_ADMIN_CHANNEL),
+      spacingMs: Math.max(0, int(env.SLACK_SPACING_MS, 1100)),
+    } : null,
     // Signs and encrypts stored tokens, the addresses on orders and IP
     // hashes. Required in production; otherwise made once and kept in the
     // database (db.js, ensureSecret).
@@ -118,7 +127,9 @@ export function loadConfig(env = null) {
       shipMinHours: Math.max(0, num(env.SHIP_MIN_HOURS, 1)),
       // Coins were called hearts: the old names still work.
       coinsPerHour: Math.max(0, num(env.COINS_PER_HOUR || env.HEARTS_PER_HOUR, 10)),
-      maxBonusCoins: Math.max(0, int(env.MAX_BONUS_COINS || env.MAX_BONUS_HEARTS, 100)),
+      // The most that a reviewer can multiply a ship's coins by, as a bonus
+      // for quality (1 turns bonuses off). They pick it in steps of 0.1.
+      maxMultiplier: Math.min(3, Math.max(1, Math.round(num(env.MAX_MULTIPLIER, 1.5) * 10) / 10)),
       // How long a reviewer holds a ship they opened, so two don't review it at once.
       claimMinutes: Math.max(1, int(env.REVIEW_CLAIM_MINUTES, 20)),
       // Optional: the first day that counts (YYYY-MM-DD), sent to Hackatime.

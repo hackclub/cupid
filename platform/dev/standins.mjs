@@ -416,6 +416,40 @@ export function fakeHackatime({ clientId, clientSecret, interactive = false, aut
  * case) to {private, readme, commits}; any other repository is public, with
  * a README and defaultCommits commits, unless strict is set.
  */
+/**
+ * Slack's Web API, as much as Cupid's bot uses: chat.postMessage and
+ * conversations.invite, each kept in calls. failNext makes the next call
+ * fail with that error (or 429, rate limited).
+ */
+export function fakeSlack({ token }) {
+  const fake = {
+    calls: [],
+    failNext: null,
+    url: null,
+    server: null,
+    async start(port = 0) {
+      this.server = createServer(async (req, res) => {
+        const send = sender(res);
+        const method = new URL(req.url, 'http://x').pathname.replace(/^\//, '');
+        let body = {};
+        try { body = JSON.parse(await readBody(req) || '{}'); } catch { return send(200, { ok: false, error: 'invalid_json' }); }
+        if (req.headers.authorization !== `Bearer ${token}`) return send(200, { ok: false, error: 'invalid_auth' });
+        if (this.failNext) {
+          const error = this.failNext;
+          this.failNext = null;
+          return error === 429 ? send(429, { ok: false, error: 'ratelimited' }, { 'Retry-After': '1' }) : send(200, { ok: false, error });
+        }
+        if (!['chat.postMessage', 'conversations.invite'].includes(method)) return send(200, { ok: false, error: 'unknown_method' });
+        this.calls.push({ method, ...body });
+        send(200, { ok: true });
+      });
+      this.url = await listen(this.server, port);
+      return this.url;
+    },
+  };
+  return fake;
+}
+
 export function fakeGitHub({ defaultCommits = 12 } = {}) {
   const fake = {
     repos: new Map(),

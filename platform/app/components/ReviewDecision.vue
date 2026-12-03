@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The decision on a waiting ship: approving it (hours, bonus, the evidence
+// The decision on a waiting ship: approving it (hours, a bonus multiplier, the evidence
 // for the YSWS database, feedback) or sending it back with feedback. Emits
 // done once it's decided.
 const props = defineProps<{ data: any }>();
@@ -10,14 +10,17 @@ const ship = props.data.ship;
 const suggested: number = ship.suggestedHours;
 
 const form = reactive<Record<string, any>>({
-  hours: String(suggested), bonus: '0', justification: '', features: '', additional: '', feedback: '',
+  hours: String(suggested), multiplier: '1', justification: '', features: '', additional: '', feedback: '',
 });
 const errors = reactive<Record<string, string>>({
-  hours: '', bonus: '', justification: '', features: '', additional: '', feedback: '', form: '',
+  hours: '', multiplier: '', justification: '', features: '', additional: '', feedback: '', form: '',
 });
 
 const hrs = computed(() => Number(form.hours) || 0);
-const total = computed(() => Math.round(hrs.value * props.data.coinsPerHour) + (Number(form.bonus) || 0));
+const fromHours = computed(() => Math.round(hrs.value * props.data.coinsPerHour));
+const total = computed(() => fromHours.value + Math.round(fromHours.value * ((Number(form.multiplier) || 1) - 1)));
+// 1, 1.1, 1.2 … up to the most that the site allows.
+const multipliers = computed(() => Array.from({ length: Math.round(((props.data.maxMultiplier ?? 1) - 1) * 10) + 1 }, (_, i) => String(Math.round((1 + i / 10) * 10) / 10)));
 const less = computed(() => hrs.value < suggested - 0.05);
 const more = computed(() => hrs.value > suggested + 0.05);
 
@@ -52,7 +55,7 @@ async function approve() {
   if (approving.value) return;
   try {
     const r = await busy(approving, () => send(`/api/review/ships/${ship.id}/approve`, {
-      hours: form.hours, bonus: form.bonus, justification: form.justification, features: form.features, additional: form.additional, feedback: form.feedback,
+      hours: form.hours, multiplier: form.multiplier, justification: form.justification, features: form.features, additional: form.additional, feedback: form.feedback,
     }));
     burst(approveEl.value, 24);
     toast(`Approved. ${props.data.owner?.displayName || 'The maker'} gets ${r.coins} coins.`, 'good');
@@ -78,7 +81,7 @@ async function reject() {
     <h3>Your decision</h3>
     <div class="row">
       <div class="field"><label>Hours <span class="subtle">(the rules allow {{ hoursText(suggested) }})</span></label><input v-model="form.hours" class="c-input" name="hours" type="number" min="0" max="1000" step="0.1" inputmode="decimal"><span class="error" data-error-for="hours">{{ errors.hours }}</span></div>
-      <div class="field"><label>Bonus coins</label><input v-model="form.bonus" class="c-input" name="bonus" type="number" min="0" :max="String(data.maxBonusCoins)" step="1" inputmode="numeric"><span class="error" data-error-for="bonus">{{ errors.bonus }}</span></div>
+      <div v-if="multipliers.length > 1" class="field"><label>Quality bonus</label><select v-model="form.multiplier" class="c-input" name="multiplier"><option v-for="m in multipliers" :key="m" :value="m">{{ m === '1' ? 'None' : `×${m}` }}</option></select><span class="error" data-error-for="multiplier">{{ errors.multiplier }}</span></div>
       <div class="grow" />
       <b class="big-hours">+<CoinAmount :n="total" /></b>
     </div>

@@ -29,7 +29,7 @@ async function copy() {
     <ol class="publish-steps">
       <li><span class="n">1</span><span>Post a devlog on the game's page. Say what you made since last time, and add a screenshot.</span></li>
       <li><span class="n">2</span><span>When the game is playable and you have tracked enough time, press Ship on the game's page.</span></li>
-      <li><span class="n">3</span><span>A reviewer plays your game. For each hour of coding that the reviewer approves, you get coins to spend in the shop.</span></li>
+      <li><span class="n">3</span><span>A reviewer plays your game. If they approve it, you get coins to spend in the shop.</span></li>
     </ol>
   </div>
 </template>

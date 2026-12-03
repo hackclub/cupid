@@ -18,6 +18,8 @@ const form = reactive<Record<string, any>>({
   color: item?.color || 'pink',
   sort: item?.sort ?? 0,
   active: item ? item.active : true,
+  digital: item ? item.digital : false,
+  needsShip: item ? item.needsShip : false,
 });
 const errors = reactive<Record<string, string>>({
   name: '', description: '', price: '', stock: '', maxPerUser: '', sku: '', regions: '', imageUrl: '', sort: '', form: '',
@@ -45,7 +47,7 @@ async function save() {
     const payload = {
       name: form.name, description: form.description, price: Number(form.price),
       stock: form.stock === '' ? null : Number(form.stock), maxPerUser: form.maxPerUser === '' ? null : Number(form.maxPerUser),
-      regions: form.regions, imageUrl: form.imageUrl || null, color: form.color, sort: Number(form.sort) || 0, active: form.active,
+      regions: form.regions, imageUrl: form.imageUrl || null, color: form.color, sort: Number(form.sort) || 0, active: form.active, digital: form.digital, needsShip: form.needsShip,
       sku: form.sku,
     };
     const r = item ? await send(`/api/admin/shop/items/${item.id}`, payload, 'PATCH') : await send('/api/admin/shop/items', payload);
@@ -67,7 +69,7 @@ async function save() {
     <div class="field"><label>Description</label><textarea v-model="form.description" class="c-input wide area" name="description" aria-label="Description" maxlength="1000" /><span class="error" data-error-for="description">{{ errors.description }}</span></div>
     <p v-if="pricing" class="fine">Programs spend about ${{ pricing.dollarsPerHour }} on prizes for each approved hour, and an hour here is worth {{ pricing.coinsPerHour }} coins. So price an item at about {{ pricing.coinsPerDollar }} coins for each dollar that it costs, with shipping.</p>
     <div class="row">
-      <div class="field"><label>Price in coins</label><input v-model="form.price" class="c-input wide" name="price" aria-label="Price in coins" type="number" min="1"><span class="error" data-error-for="price">{{ errors.price }}</span></div>
+      <div class="field"><label>Price in coins</label><input v-model="form.price" class="c-input wide" name="price" aria-label="Price in coins" type="number" min="0"><span class="error" data-error-for="price">{{ errors.price }}</span></div>
       <div class="field"><label>Stock (leave empty for unlimited)</label><input v-model="form.stock" class="c-input wide" name="stock" aria-label="Stock (leave empty for unlimited)" type="number" min="0"><span class="error" data-error-for="stock">{{ errors.stock }}</span></div>
       <div class="field"><label>Limit per person (leave empty for no limit)</label><input v-model="form.maxPerUser" class="c-input wide" name="maxPerUser" aria-label="Limit per person (leave empty for no limit)" type="number" min="0"><span class="error" data-error-for="maxPerUser">{{ errors.maxPerUser }}</span></div>
     </div>
@@ -79,6 +81,8 @@ async function save() {
       <div class="field"><label>Color</label><select v-model="form.color" class="c-input" name="color" aria-label="Color"><option v-for="c in colors" :key="c" :value="c">{{ c }}</option></select></div>
       <div class="field"><label>Sort order</label><input v-model="form.sort" class="c-input wide" name="sort" aria-label="Sort order" type="number"><span class="error" data-error-for="sort">{{ errors.sort }}</span></div>
       <label class="check"><input v-model="form.active" type="checkbox" name="active">On sale</label>
+      <label class="check"><input v-model="form.digital" type="checkbox" name="digital">Digital (sent by email, no address)</label>
+      <label class="check"><input v-model="form.needsShip" type="checkbox" name="needsShip">Needs an approved ship first</label>
     </div>
     <p ref="formError" class="error" data-error-for="form">{{ errors.form }}</p>
     <template #foot>

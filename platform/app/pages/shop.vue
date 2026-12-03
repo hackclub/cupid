@@ -42,14 +42,17 @@ const cards = computed(() => items.value.map((item) => {
   const soldOut = item.stock !== null && item.stock <= 0;
   const limit = item.maxPerUser !== null && ordered >= item.maxPerUser;
   const short = Boolean(m && m.coins < item.price);
+  const needsShip = Boolean(item.needsShip && m && !m.shipped);
   const meta: string[] = [];
+  if (item.needsShip) meta.push(item.price ? 'After your first approved ship' : 'Free once a reviewer approves your first ship');
+  if (item.digital) meta.push('Digital, sent by email');
   if (item.stock !== null) meta.push(`${item.stock} left`);
   if (item.maxPerUser !== null) meta.push(`${item.maxPerUser} per person`);
   if (item.regions) meta.push(item.regions);
   return {
     item,
-    label: soldOut ? 'Sold out' : limit ? 'Limit reached' : 'Get it',
-    disabled: m ? Boolean(soldOut || limit || !m.eligible || short || m.hackatimeBanned) : false,
+    label: soldOut ? 'Sold out' : limit ? 'Limit reached' : needsShip ? 'Ship a game first' : 'Get it',
+    disabled: m ? Boolean(soldOut || limit || needsShip || !m.eligible || short || m.hackatimeBanned) : false,
     meta: meta.join(' · '),
     need: m && short ? item.price - m.coins : 0,
   };
@@ -136,7 +139,7 @@ async function confirmOrder() {
             <p class="desc">{{ c.item.description }}</p>
             <p v-if="c.meta" class="fine">{{ c.meta }}</p>
             <div class="item-foot">
-              <span class="price"><CoinAmount :n="c.item.price" /></span>
+              <span class="price"><CoinAmount v-if="c.item.price" :n="c.item.price" /><b v-else>Free</b></span>
               <button type="button" class="c-btn primary" :disabled="c.disabled" @click="get(c.item, $event)">{{ c.label }}</button>
             </div>
             <p v-if="c.need" class="fine">You need {{ c.need }} more coins.</p>
@@ -147,13 +150,15 @@ async function confirmOrder() {
 
     <AppDialog v-if="orderItem" v-model:open="orderOpen" :title="`Get ${orderItem.name}?`" @submit="confirmOrder">
       <template v-if="me">
-        <p>It costs {{ orderItem.price }} coins. You have {{ me.coins }}.</p>
-        <p class="muted">We send it to the address on your Hack Club account (auth.hackclub.com), so check that the address is right first. An admin usually sends it within a couple of weeks. If they can’t send it, you get your coins back.</p>
+        <p v-if="orderItem.price">It costs {{ orderItem.price }} coins. You have {{ me.coins }}.</p>
+        <p v-else>It’s free.</p>
+        <p v-if="orderItem.digital" class="muted">An admin sends it to the email on your Hack Club account, usually within a couple of weeks. If they can’t, you get your coins back.</p>
+        <p v-else class="muted">We send it to the address on your Hack Club account (auth.hackclub.com), so check that the address is right first. An admin usually sends it within a couple of weeks. If they can’t send it, you get your coins back.</p>
       </template>
       <p ref="orderErrorEl" class="error" data-error-for="form">{{ orderError }}</p>
       <template #foot>
         <button type="button" class="c-btn ghost" @click="orderOpen = false">Not now</button>
-        <button type="submit" :class="['c-btn', 'primary', { busy: orderBusy }]" :disabled="orderBusy"><span v-if="orderBusy" class="spinner" aria-hidden="true" />Spend {{ orderItem.price }} coins</button>
+        <button type="submit" :class="['c-btn', 'primary', { busy: orderBusy }]" :disabled="orderBusy"><span v-if="orderBusy" class="spinner" aria-hidden="true" />{{ orderItem.price ? `Spend ${orderItem.price} coins` : 'Get it' }}</button>
       </template>
     </AppDialog>
   </div>

@@ -413,8 +413,6 @@ img.avatar { display: inline-block; }
 .spotlight .lead { color: #e6ddfa; margin-top: 10px; font-size: 13px; }
 .spotlight a:not(.c-btn) { color: #ffd6ea; }
 .spotlight a:not(.c-btn):hover { color: #fff; }
-.hero-sponsor { margin: 0 0 8px; font-size: 11px; color: #c9b9ee; }
-.hero-sponsor b, .hero-sponsor a { color: #fff; font-weight: bold; }
 .hero-actions { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
 
 .how-list { margin: 0; padding: 0; list-style: none; counter-reset: how; display: grid; gap: 10px; }

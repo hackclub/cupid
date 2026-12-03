@@ -72,11 +72,10 @@ To try running the player on its own host (described below), add
 | --- | --- | --- |
 | `SHIP_MIN_HOURS` | 1 | The smallest amount of new coding time that a ship can have |
 | `COINS_PER_HOUR` | 10 | How many coins each approved hour earns (the old name, `HEARTS_PER_HOUR`, still works) |
-| `MAX_BONUS_COINS` | 100 | The most bonus coins that a reviewer can add to one ship (the old name, `MAX_BONUS_HEARTS`, still works) |
+| `MAX_MULTIPLIER` | 1.5 | The most that a reviewer can multiply a ship's coins by, as a bonus for quality, in steps of 0.1 (1 turns bonuses off) |
 | `REVIEW_CLAIM_MINUTES` | 20 | How many minutes a ship stays reserved for a reviewer after they open it |
 | `HOURS_SINCE` | none | If set, only time from this day on counts (Hackatime's `start`) |
 | `REQUIRE_YSWS_ELIGIBLE` | on | People must be verified with Hack Club and eligible for YSWS to ship and order |
-| `SPONSOR_NAME`, `SPONSOR_URL` | none | The Hack Club HQ member who runs the program, and an optional link. Hack Club's YSWS website rules ask for this name on the landing page, so set it before launch; the log warns while it's empty |
 | `GITHUB_TOKEN` | none | Optional. GitHub allows 60 requests an hour without it, from one address, for checking repositories |
 
 - **Who can ship and order:** people who are signed in, verified with Hack
@@ -123,7 +122,7 @@ To try running the player on its own host (described below), add
   verification status, the trust level that Hackatime gives the maker, the
   maker's Hackatime ID with a link to Telescreen, earlier ships, and a
   reminder to check the Unified YSWS database for the same project. To
-  **approve** a ship, a reviewer enters the hours, an optional bonus, the
+  **approve** a ship, a reviewer enters the hours, an optional bonus multiplier, the
   game's specific technical features, an optional additional justification
   (the last three go to the YSWS database only), and feedback for the maker.
   The hours start at what the caps allow; fewer hours need a deflation
@@ -353,6 +352,43 @@ node scripts/admin.mjs role <username> reviewer      # with ADMIN_TOKEN set
 (stats, roles, coins, avatars, bans, reports, comments, orders, the sync
 and the log).
 
+### Slack
+
+With `SLACK_BOT_TOKEN` set, Cupid's bot:
+
+- invites each person to `SLACK_CHANNEL` when they sign up, and DMs them a
+  welcome;
+- DMs them when a reviewer approves or sends back a ship, and when an order
+  is sent or rejected;
+- posts each new ship in `SLACK_REVIEW_CHANNEL` and each new order in
+  `SLACK_ADMIN_CHANNEL` (both optional).
+
+To set it up, make an app at https://api.slack.com/apps, give its bot the
+scopes `chat:write` and `channels:manage` (`groups:write` too if a channel is
+private), install it to the Hack Club Slack, and set its Bot User OAuth Token
+(`xoxb-...`) as `SLACK_BOT_TOKEN`. Invite the bot to each channel. Leave
+**App Home › Messages Tab** on, so that people can read its DMs. Each
+channel setting is a channel id or a link to the channel.
+
+Messages wait in the `slack_queue` table and go out about one a second. When
+Slack is busy or rate-limits the bot, a message is tried again later (up to 8
+times); any other error (a wrong channel, a missing scope) fails it at once
+and is logged.
+
+### The shop
+
+Admins add, change and hide items in **Admin › Shop**. To start with a set
+of common prizes, priced from what they cost:
+
+```bash
+node scripts/stock-shop.mjs --dry-run   # lists the items and their prices
+node scripts/stock-shop.mjs             # adds the ones that aren't there yet
+```
+
+The script's first lines explain the prices. An item can be free, can need
+an approved ship first (the free sticker pack does), and can be digital
+(sent by email, so the order needs no address).
+
 ### The player's own host
 
 Games are code that other people wrote. By default, the player runs in an
@@ -402,6 +438,7 @@ platform/
   src/ledger.js       coins
   src/shop.js         the shop and orders
   src/airtable.js     the YSWS database sync
+  src/slack.js        the Slack bot (invites, DMs, staff posts)
   src/admin.js        staff endpoints
   src/seal.js         encryption at rest (tokens, addresses)
   src/validate.js     text, names, links, images, avatars, the word filter
@@ -412,7 +449,7 @@ platform/
   public/             favicons and the coin (served as they are)
   player/             the player (copied by scripts/copy-player.sh, not in git)
   dev/                run.mjs and stand-ins for trying it locally, fixtures
-  scripts/            copy-player.sh, seed.mjs, admin.mjs, move-files-to-r2.mjs, precompress.mjs
+  scripts/            copy-player.sh, seed.mjs, admin.mjs, stock-shop.mjs, move-files-to-r2.mjs, precompress.mjs
   deploy/             env.example, Orchard notes, a systemd unit, a Caddyfile
 ```
 
@@ -521,8 +558,7 @@ rate limit, and two sync workers), and checks files in both stores: once in
 PostgreSQL, and once in R2, through a stand-in (`r2-standin.mjs`) that checks
 the signature of every request. The files must come back byte for byte, with
 `ETag`s and `304`s, and must go when their game, devlog, shop item, avatar or
-account does. It checks Hack Club's YSWS rules too: the footer's links and the
-sponsor's name, hours from Hackatime's stats (with projects that overlap),
+account does. It checks Hack Club's YSWS rules too: the footer's links, hours from Hackatime's stats (with projects that overlap),
 the split by category and the caps (only coding counts), the record's evidence, red and yellow
 trust levels, repositories (through a GitHub stand-in), the shop's SKUs and
 CSV export, and the NPS. `play-e2e.mjs` publishes a game and checks that it runs in the player on the
@@ -544,7 +580,7 @@ or admin's session, or `ADMIN_TOKEN`.
 
 | Endpoint | Who | What |
 | --- | --- | --- |
-| `GET /api/config` | anyone | The editor's URL and origins, the player's origin, limits, the YSWS rules (`ysws: {shipMinHours, coinsPerHour, maxBonusCoins, …}`), `gallery: {open}`, and which features are turned on |
+| `GET /api/config` | anyone | The editor's URL and origins, the player's origin, limits, the YSWS rules (`ysws: {shipMinHours, coinsPerHour, maxMultiplier, …}`), `gallery: {open}`, and which features are turned on |
 | `GET /api/games?sort=new\|popular\|liked\|shipped&q=&user=&limit=&cursor=` | anyone | Public games, each with `likes` (and `liked` when you're signed in), plus `gallery`. Empty while the gallery is closed, except with `user=` and for admins |
 | `POST /api/games` | session or editor | Publish: multipart `meta` (`{title, description, engineVersion, remixOf, hackatimeProject}`), `game` (the .love), `thumbnail` (PNG) |
 | `GET /api/games/<id>` | anyone | A game with `likes`, `comments` (how many), `liked` when you're signed in, and `owner.avatar`; plus `hackatimeProjects`, `trackedSeconds` and `shippedSeconds` for its owner |
@@ -586,7 +622,7 @@ or admin's session, or `ADMIN_TOKEN`.
 | `POST /api/heartbeats/status` (`{guest?, since?, project?}`) | editor, session or guest token | `{seconds, waiting, signedIn, hackatime}`: today's time (only that project's, given one) and how sending to Hackatime stands |
 | `POST /api/heartbeats/claim` (`{guest}`) | session or editor | Moves a guest's heartbeats to the account: `{moved}` |
 | `GET /api/review/queue`; `GET /api/review/ships/<id>` | staff | |
-| `POST /api/review/ships/<id>/claim`, `/release`, `/approve` (`{hours, justification, bonus, feedback}`), `/reject` (`{feedback}`) | staff | |
+| `POST /api/review/ships/<id>/claim`, `/release`, `/approve` (`{hours, justification, multiplier, feedback}`), `/reject` (`{feedback}`) | staff | |
 | `GET /api/admin/stats`, `/users?q=&role=`, `/users/<name>`, `/reports` (`{games, comments}`), `/log`, `/sync`, `/addresses`, `/request` | admin | |
 | `POST /api/admin/users/<name>/role`, `/ban`, `/unban`, `/coins`; `DELETE /api/admin/users/<name>`, `/users/<name>/avatar` | admin | |
 | `POST /api/admin/games/<id>/hide`, `/restore`; `DELETE /api/admin/games/<id>` | admin | |

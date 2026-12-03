@@ -60,6 +60,7 @@ import {
   adminLog, adminSync, adminSyncRetry, adminRequestInfo, adminRestoreComment, adminGallery,
 } from './admin.js';
 import { startSyncWorker, stopSyncWorker } from './airtable.js';
+import { startSlackWorker, stopSlackWorker } from './slack.js';
 import { LIMITS } from './validate.js';
 
 const ID = `(${ID_PATTERN})`;
@@ -492,14 +493,13 @@ export async function startServices(config) {
   await openDb(config.databaseUrl);
   await ensureSecret(config);
   await initStorage(config);
-  if (!config.sponsor) {
-    console.log('Warning: SPONSOR_NAME is not set. Hack Club\'s YSWS website rules ask for the name of the HQ member who runs the program on the landing page: set it before launch.');
-  }
   startSyncWorker(config);
+  startSlackWorker(config);
   startStorageWorker(config);
   heartbeats.startHeartbeatWorker(config);
   return async function stop() {
     stopSyncWorker();
+    stopSlackWorker();
     stopStorageWorker();
     heartbeats.stopHeartbeatWorker();
     await closeDb();

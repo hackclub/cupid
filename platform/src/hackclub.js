@@ -27,6 +27,7 @@ import { SESSION_COOKIE, SESSION_DAYS, accountView, createSession, ipHash, requi
 import { sealJson, unsealJson } from './seal.js';
 import { cleanDisplayName, cleanUsername } from './validate.js';
 import { checkAddress, noteAddress } from './bans.js';
+import { dm, invite } from './slack.js';
 
 const FLOW_COOKIE = 'cupid_hackclub_flow';
 const PENDING_COOKIE = 'cupid_signup';
@@ -345,6 +346,10 @@ export async function signUp(ctx) {
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $7, $7) RETURNING *`,
         username, displayName, pending.hackclub_id, pending.slack_id, pending.verification_status, pending.ysws_eligible, now, role);
       await db.run('DELETE FROM pending_signups WHERE id_hash = $1', pending.id_hash);
+      // Slack: into the program's channel, and a hello from the bot.
+      await invite(config, row.slack_id);
+      const channel = config.slack?.channel;
+      await dm(config, row.slack_id, `Hi, I’m Cupid’s bot! I’ll message you here when a reviewer looks at your game, and when your prizes are on their way.${channel ? ` Come say hi in <#${channel}>.` : ''}\nMake a game: ${config.publicOrigin}/editor/`);
       return row;
     });
   } catch (e) {
