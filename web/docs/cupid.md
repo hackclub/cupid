@@ -1,16 +1,16 @@
 # cupid.lua
 
-`cupid.lua` is Cupid's helper library for LÖVE games. It saves small values between runs, loads animated sprites from the sprite editor, checks if things touch, reads keys and buttons by name, and moves numbers smoothly over time.
+`cupid.lua` is our LÖVE helper library! It's a small Lua file automatically part of every Cupid project that helps you simplify lots of tedious tasks like collision, sprite loading, input, tweening, and data saving!
 
-To use it, put this at the top of `main.lua`:
+To use it, import it at the top of your main Lua file (i.e. `main.lua`):
 
 ```lua
 local cupid = require("cupid")
 ```
 
-You don't need to add the file to your project: the editor adds it when you run, export or publish your game. If you want to change it, put your own `cupid.lua` in the project (start from a copy of [the library's code](/docs/cupid.lua)), and the editor uses yours instead.
+Importing the file lets you use it within your project however you like!
 
-Input, tweens and timers need one line in `love.update`:
+If you plan on using `cupid.lua`'s input, tween, or timer functionality, you need to add the code `cupid.update(dt)` to the top of your `love.update` loop, like so:
 
 ```lua
 function love.update(dt)
@@ -19,11 +19,9 @@ function love.update(dt)
 end
 ```
 
-Everything else works without it.
+## Example
 
-## An example
-
-A square that you move with the arrow keys or a gamepad. Space makes it jump to a random spot, smoothly, and it's back there the next time the game runs.
+Imagine a square that you move with the arrow keys or a gamepad. Pressing space would make it jump to a random spot, smoothly, and the position is saved across sessions (meaning you can leave the game and come back and it'll still be there!)
 
 ```lua
 local cupid = require("cupid")
@@ -31,14 +29,19 @@ local cupid = require("cupid")
 local box = { x = 100, y = 100, w = 40, h = 40 }
 
 function love.load()
+  -- Loads from the "x" and "y" entries in save data. If those do not exist, then use 100 as a default value
   box.x = cupid.load("x", 100)
   box.y = cupid.load("y", 100)
 end
 
 function love.update(dt)
   cupid.update(dt)
+
+  -- Uses cupid.input.axis to get a value of -1 for the "left" input and +1 for the "right" input
   box.x = box.x + cupid.input.axis("left", "right") * 200 * dt
+  -- Uses cupid.input.axis to get a value of -1 for the "up" input and +1 for the "down" input
   box.y = box.y + cupid.input.axis("up", "down") * 200 * dt
+  
   if cupid.input.pressed("jump") then
     local goal = { x = love.math.random(0, 700), y = love.math.random(0, 500) }
     -- When it lands, remember where.
