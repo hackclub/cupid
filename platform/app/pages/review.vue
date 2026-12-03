@@ -149,14 +149,16 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
 
 <template>
   <div class="wrap page">
-    <div class="section-title">
-      <h1>Review</h1>
-      <div id="review-counts" class="row">
-        <template v-if="queue">
-          <span class="c-chip yellow">{{ queue.counts.pending }} waiting</span>
-          <span class="c-chip blue">{{ queue.counts.today }} today</span>
-          <span class="c-chip green">{{ queue.counts.approved }} approved</span>
-        </template>
+    <div class="band">
+      <div class="section-title">
+        <h1>Review</h1>
+        <div id="review-counts" class="row">
+          <template v-if="queue">
+            <span class="c-chip yellow">{{ queue.counts.pending }} waiting</span>
+            <span class="c-chip blue">{{ queue.counts.today }} today</span>
+            <span class="c-chip green">{{ queue.counts.approved }} approved</span>
+          </template>
+        </div>
       </div>
     </div>
     <div id="review-notice"><div v-if="notice" :class="['notice', notice.kind]">{{ notice.text }}</div></div>

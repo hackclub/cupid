@@ -215,13 +215,15 @@ const reportOpen = ref(false);
       <div class="row mt-24"><NuxtLink class="c-btn primary" to="/games">All games</NuxtLink></div>
     </div>
     <template v-else>
-      <div id="game-head" class="game-head">
-        <div v-if="!game" class="card skeleton narrow"><div class="line wide" /><div class="line" /></div>
-        <template v-else>
-          <div v-if="game.status === 'hidden'" class="row mb-8"><span class="c-chip bad">Hidden</span></div>
-          <h1>{{ game.title }}</h1>
-          <p class="by"><Avatar v-if="game.owner" :user="game.owner" />by <NuxtLink v-if="game.owner" :to="`/u/${game.owner.username}`">{{ game.owner.displayName }}</NuxtLink><template v-else>someone</template> · {{ plays(game.plays) }} · updated {{ timeAgo(game.updatedAt) }}</p>
-        </template>
+      <div class="band">
+        <div id="game-head" class="game-head">
+          <div v-if="!game" class="card skeleton narrow"><div class="line wide" /><div class="line" /></div>
+          <template v-else>
+            <div v-if="game.status === 'hidden'" class="row mb-8"><span class="c-chip bad">Hidden</span></div>
+            <h1>{{ game.title }}</h1>
+            <p class="by"><Avatar v-if="game.owner" :user="game.owner" />by <NuxtLink v-if="game.owner" :to="`/u/${game.owner.username}`">{{ game.owner.displayName }}</NuxtLink><template v-else>someone</template> · {{ plays(game.plays) }} · updated {{ timeAgo(game.updatedAt) }}</p>
+          </template>
+        </div>
       </div>
 
       <div :class="['play-layout', 'mt-16', { solo: game && !game.yours }]">

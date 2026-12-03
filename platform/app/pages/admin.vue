@@ -174,7 +174,9 @@ const TABS: [string, string][] = [['overview', 'Overview'], ['users', 'People'],
 
 <template>
   <div class="wrap page">
-    <div class="section-title"><h1>Admin</h1></div>
+    <div class="band">
+      <div class="section-title"><h1>Admin</h1></div>
+    </div>
     <div id="admin-tabs" class="tabs wraps mb-24" role="tablist" :hidden="allowed === false">
       <button v-for="[id, label] in TABS" :key="id" type="button" role="tab" :data-tab="id" :aria-selected="String(id === tab)" @click="allowed && select(id)">{{ label }}</button>
     </div>

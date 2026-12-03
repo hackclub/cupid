@@ -1,7 +1,13 @@
 /* Cupid's YSWS site: a game portal from the Flash years, kept calm. A dark
- * wall with faint diagonal hatching around a centered white page, the pixel
- * logo over a pink tab bar, boxes with soft gradient title strips, small
- * Verdana text, blue links.
+ * wall with faint pixel hatching around a centered page, the pixel logo over
+ * a pink tab bar, small Verdana text, blue links.
+ *
+ * Each page is laid out like the old portals: a white band at the top with
+ * the page's title (on the home page, the hero), a hatched strip along its
+ * bottom edge, and a light gray zone below where the rest sits. Boxes and
+ * cards in the zone are white. Hatched strips always run the full width of
+ * the page, edge to edge. The hatching is pixel art: 1px lines that step a
+ * pixel every two rows, never blurred.
  *
  * Texture, but quiet: gradients are soft (two close shades), edges are
  * hairlines a little darker than what they edge, and fields are sunken.
@@ -40,13 +46,20 @@
   --hover-row: #fde9f1;
   /* A light top half laid over a solid color, for small raised things. */
   --sheen: linear-gradient(rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0) 70%);
-  /* Faint diagonal hatching, for the dark areas. */
-  --pattern: repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 6px);
+  /* Faint pixel hatching, for the dark areas. */
+  --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='8' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' fill-opacity='.05' d='M1 0h1v2H1zM0 2h1v2H0zM3 4h1v2H3zM2 6h1v2H2z'/%3E%3C/svg%3E");
+  /* The light gray zone under a page's white band, and the hatched strip
+     (4 x 10, like the old portals') that runs along the band's bottom and
+     between rows. */
+  --zone: #efecf4;
+  --hatch-strip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='10' shape-rendering='crispEdges'%3E%3Crect width='4' height='10' fill='%23efecf4'/%3E%3Cpath fill='%23cbc3da' d='M1 0h1v2H1zM0 2h1v2H0zM3 4h1v2H3zM2 6h1v2H2zM1 8h1v2H1z'/%3E%3C/svg%3E");
   /* Dashed lines between rows and under titles, and the hatching for a
-     place that's empty or waits for something. */
+     place that's empty or waits for something: a shade darker than the
+     zone, or white where a file can be dropped. */
   --dash: #cdc3de;
   --dash-strong: #c3b8d6;
-  --hatch: repeating-linear-gradient(-45deg, #ebe6f3 0 1px, #f8f6fb 1px 6px);
+  --hatch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='8' shape-rendering='crispEdges'%3E%3Crect width='4' height='8' fill='%23e9e5f0'/%3E%3Cpath fill='%23d3cbe0' d='M1 0h1v2H1zM0 2h1v2H0zM3 4h1v2H3zM2 6h1v2H2z'/%3E%3C/svg%3E");
+  --hatch-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='8' shape-rendering='crispEdges'%3E%3Crect width='4' height='8' fill='%23ffffff'/%3E%3Cpath fill='%23e4deed' d='M1 0h1v2H1zM0 2h1v2H0zM3 4h1v2H3zM2 6h1v2H2z'/%3E%3C/svg%3E");
   /* The gloss of the main call to action and the Play button. */
   --gloss-green: linear-gradient(#8fdc6c, #56bd36 48%, #3a9f20 52%, #2c8a16);
   --gloss-green-line: #1d5a10;
@@ -114,7 +127,7 @@ body {
 }
 .topbar, main, .footer { width: min(1000px, 100%); margin-inline: auto; }
 /* The page sits on the wall, with a dark edge and a soft shadow. */
-main { flex: 1; background: var(--page); box-shadow: 0 0 0 1px #140b28, 0 8px 26px rgba(0, 0, 0, 0.35); }
+main { flex: 1; --fill: #fff; background: var(--zone); box-shadow: 0 0 0 1px #140b28, 0 8px 26px rgba(0, 0, 0, 0.35); }
 @media (min-width: 1001px) { main { border-radius: 0 0 4px 4px; } }
 img { max-width: 100%; display: block; }
 a { color: var(--link); text-decoration: none; }
@@ -152,6 +165,18 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.95em; }
 .fine { font-size: 11px; color: var(--fg-muted); }
 .prose { max-width: 72ch; white-space: pre-wrap; overflow-wrap: anywhere; }
 .text-link { font-weight: bold; }
+
+/* The page's white band: its title, across the full width of the page, and
+   a hatched strip along its bottom where the gray zone begins. Boxes in the
+   band keep their light fill. */
+.band { --fill: #f6f4fa; margin: -18px -16px 24px; padding: 18px 16px 0; background: var(--page); }
+.band::after { content: ""; display: block; height: 10px; margin: 18px -16px 0; background: var(--hatch-strip) repeat-x; }
+.page > .band + * { margin-top: 0; }
+.band > :is(.section-title, .game-head) { margin-bottom: 12px; padding-bottom: 0; border-bottom: 0; }
+.band > :last-child { margin-bottom: 0; }
+#account-flash:empty { display: none; }
+/* A hatched strip between two rows of the zone. */
+.hatch-rule { height: 10px; margin: 28px -16px 24px; background: var(--hatch-strip) repeat-x; }
 
 /* ---------------------------------------------------------------- Header */
 
@@ -354,6 +379,16 @@ img.avatar { display: inline-block; }
 .panel.tint-violet { background: var(--tint-violet); color: var(--tint-violet-fg); }
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 
+/* An open section in the gray zone: no box, a big title. */
+.box.open { padding: 0; background: none; border: 0; border-radius: 0; }
+.box.open + .box.open { margin-top: 0; }
+.box.open > h2:first-child, .box.open > h3:first-child {
+  margin: 0 0 12px; padding: 0; background: none; border: 0; box-shadow: none; text-shadow: none; border-radius: 0;
+  font: bold 20px/1.2 var(--font-display); color: var(--title);
+}
+.box.open .faq details { border-bottom-color: #c9c0d8; }
+.box.open .faq summary { padding-left: 0; }
+
 /* A page's own title: big purple text over a dashed rule. */
 .section-title {
   display: flex; align-items: baseline; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap;
@@ -361,14 +396,12 @@ img.avatar { display: inline-block; }
 }
 .section-title h1 { font-size: 24px; }
 
-.band { padding: 24px 0; }
-.band.slim { padding: 16px 0; }
-
 /* ---------------------------------------------------------------- Landing */
 
-.home-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 840px) { .home-grid { grid-template-columns: minmax(0, 1fr) 270px; } }
-.home-main, .home-side { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.home-top, .home-row { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.home-row { gap: 24px 32px; }
+@media (min-width: 840px) { .home-top, .home-row { grid-template-columns: minmax(0, 1fr) 270px; } }
+.home-top > *, .home-row > * { min-width: 0; }
 
 .spotlight {
   position: relative; padding: 22px 24px; border-radius: 4px; color: #fff; border: 1px solid #1d1238;
@@ -586,6 +619,7 @@ img.avatar { display: inline-block; }
 /* ---------------------------------------------------------------- Profiles */
 
 .profile-head { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 14px; background: linear-gradient(#fff, var(--fill)); border: 1px solid var(--box-line); border-radius: 4px; margin-bottom: 16px; }
+.band > .profile-head { padding: 0; background: none; border: 0; border-radius: 0; margin-bottom: 14px; }
 .profile-head h1 { font-size: 24px; }
 .avatar-edit { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 
@@ -608,7 +642,7 @@ select.c-input { padding-right: 24px; }
 /* The dashed rim and the hatching say "drop a file here". */
 .file-drop {
   display: flex; align-items: center; gap: 10px; padding: 10px; cursor: pointer; border-radius: 4px;
-  background: repeating-linear-gradient(-45deg, #f0ecf6 0 1px, #fff 1px 6px); border: 1px dashed #a69dbd; transition: background-color var(--t-fast);
+  background: var(--hatch-light); border: 1px dashed #a69dbd; transition: background-color var(--t-fast);
 }
 .file-drop:hover { background: var(--hatch); }
 .file-drop.over { background: var(--tint-pink); color: var(--tint-pink-fg); border-color: var(--pink); }
@@ -930,6 +964,8 @@ dialog.c-dialog::backdrop { background: var(--backdrop); }
 
 .notfound { padding-block: 48px; text-align: center; }
 .notfound h1 { font-size: 72px; line-height: 1; }
+.notfound .lead { margin-inline: auto; }
+.notfound .row { justify-content: center; }
 
 .steps { display: grid; gap: 10px; grid-template-columns: 1fr; }
 @media (min-width: 760px) { .steps { grid-template-columns: repeat(3, 1fr); } .steps.tiles { grid-template-columns: repeat(4, 1fr); } }

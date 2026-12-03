@@ -99,11 +99,13 @@ async function confirmOrder() {
 
 <template>
   <div class="wrap page">
-    <div class="section-title">
-      <h1>Shop</h1>
-      <div id="shop-me">
-        <div v-if="me" class="balance-num"><span class="coin" aria-hidden="true" /> <span>{{ formatCount(shownCoins) }}</span><span class="sr-only"> coins</span></div>
-        <NuxtLink v-else-if="loaded" class="c-btn ink" :to="signInUrl">Sign in to shop</NuxtLink>
+    <div class="band">
+      <div class="section-title">
+        <h1>Shop</h1>
+        <div id="shop-me">
+          <div v-if="me" class="balance-num"><span class="coin" aria-hidden="true" /> <span>{{ formatCount(shownCoins) }}</span><span class="sr-only"> coins</span></div>
+          <NuxtLink v-else-if="loaded" class="c-btn ink" :to="signInUrl">Sign in to shop</NuxtLink>
+        </div>
       </div>
     </div>
     <div id="shop-notice">

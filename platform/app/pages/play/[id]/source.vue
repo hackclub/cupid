@@ -63,16 +63,18 @@ onMounted(async () => {
 
 <template>
   <div class="wrap page">
-    <div id="source-head" class="section-title">
-      <h1 v-if="failed">Not found</h1>
-      <template v-else-if="source">
-        <h1><NuxtLink :to="`/play/${id}`">{{ source.title }}</NuxtLink><span class="subtle"> / source</span></h1>
-        <div class="row">
-          <NuxtLink class="c-btn small" :to="`/play/${id}`"><Icon name="play" :size="14" />Play</NuxtLink>
-          <a class="c-btn small primary" :href="`/api/games/${id}/game.love`" download><Icon name="download" :size="14" />Download .love</a>
-        </div>
-      </template>
-      <h1 v-else>Source</h1>
+    <div class="band">
+      <div id="source-head" class="section-title">
+        <h1 v-if="failed">Not found</h1>
+        <template v-else-if="source">
+          <h1><NuxtLink :to="`/play/${id}`">{{ source.title }}</NuxtLink><span class="subtle"> / source</span></h1>
+          <div class="row">
+            <NuxtLink class="c-btn small" :to="`/play/${id}`"><Icon name="play" :size="14" />Play</NuxtLink>
+            <a class="c-btn small primary" :href="`/api/games/${id}/game.love`" download><Icon name="download" :size="14" />Download .love</a>
+          </div>
+        </template>
+        <h1 v-else>Source</h1>
+      </div>
     </div>
     <p id="source-lead" class="lead">{{ lead }}</p>
     <div class="source-layout mt-24">

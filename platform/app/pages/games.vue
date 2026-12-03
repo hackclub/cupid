@@ -124,7 +124,9 @@ const TABS = [
 
 <template>
   <div class="wrap page">
-    <div class="section-title"><h1>Games</h1><a class="c-btn green" :href="editorUrl">Make a game</a></div>
+    <div class="band">
+      <div class="section-title"><h1>Games</h1><a class="c-btn green" :href="editorUrl">Make a game</a></div>
+    </div>
     <section id="coming-soon" class="empty coming-soon" :hidden="!(account.loaded && !account.user)">
       <h2>Coming Soon!</h2>
       <p class="muted">The games gallery isn't open yet. In the meantime, you can start making your own game.</p>

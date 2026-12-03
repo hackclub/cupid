@@ -35,21 +35,23 @@ const stats = computed(() => (profile.value
 
 <template>
   <div class="wrap page">
-    <div id="profile-head" class="row profile-head">
-      <template v-if="missing">
-        <h1>Nobody here</h1>
-        <p class="lead">{{ missing }}</p>
-      </template>
-      <template v-else-if="profile">
-        <Avatar :user="profile" big />
-        <div>
-          <h1>{{ profile.displayName }}</h1>
-          <p class="muted mt-8">@{{ profile.username }} · joined {{ timeAgo(profile.createdAt) }}<span v-if="profile.likes" class="like-count"> · {{ likes(profile.likes) }}</span> <span v-if="profile.role" class="c-chip violet">{{ profile.role }}</span></p>
-        </div>
-      </template>
-    </div>
-    <div id="profile-stats" class="stat-row narrow">
-      <div v-for="[value, label] in stats" :key="label" class="stat"><b>{{ value }}</b><span>{{ label }}</span></div>
+    <div class="band">
+      <div id="profile-head" class="row profile-head">
+        <template v-if="missing">
+          <h1>Nobody here</h1>
+          <p class="lead">{{ missing }}</p>
+        </template>
+        <template v-else-if="profile">
+          <Avatar :user="profile" big />
+          <div>
+            <h1>{{ profile.displayName }}</h1>
+            <p class="muted mt-8">@{{ profile.username }} · joined {{ timeAgo(profile.createdAt) }}<span v-if="profile.likes" class="like-count"> · {{ likes(profile.likes) }}</span> <span v-if="profile.role" class="c-chip violet">{{ profile.role }}</span></p>
+          </div>
+        </template>
+      </div>
+      <div id="profile-stats" class="stat-row narrow">
+        <div v-for="[value, label] in stats" :key="label" class="stat"><b>{{ value }}</b><span>{{ label }}</span></div>
+      </div>
     </div>
     <section class="box mt-16" aria-labelledby="games-title">
       <h2 id="games-title">Games</h2>

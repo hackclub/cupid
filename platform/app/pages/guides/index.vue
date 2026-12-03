@@ -13,10 +13,12 @@ const meta = (level: string, minutes: number, first: boolean) => [first && /^sta
 
 <template>
   <div class="wrap page">
-    <div class="section-title">
-      <h1>Guides</h1>
+    <div class="band">
+      <div class="section-title">
+        <h1>Guides</h1>
+      </div>
+      <p class="lead">Each guide makes a game one step at a time. You type the code into the editor yourself, run it, and see what it does. You don’t need to know how to code yet. Start with the first guide, and keep it open next to the editor.</p>
     </div>
-    <p class="lead">Each guide makes a game one step at a time. You type the code into the editor yourself, run it, and see what it does. You don’t need to know how to code yet. Start with the first guide, and keep it open next to the editor.</p>
 
     <div v-if="!guides.length" class="empty mt-24">
       <h3>The guides aren’t ready yet.</h3>

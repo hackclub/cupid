@@ -264,15 +264,17 @@ async function deleteAccount() {
 
 <template>
   <div class="wrap page">
-    <div id="account-head" class="row between">
-      <template v-if="loaded && user">
-        <h1>Hi, {{ user.displayName }}</h1>
-        <button type="button" class="c-btn small ghost" @click="signOut">Sign out</button>
-      </template>
-      <h1 v-else>Your account</h1>
-    </div>
-    <div id="account-flash" class="mt-16">
-      <div v-if="flash" :class="['notice', flash.kind, 'c-in']"><b v-if="flash.title">{{ flash.title }}</b>{{ flash.text }}</div>
+    <div class="band">
+      <div id="account-head" class="row between">
+        <template v-if="loaded && user">
+          <h1>Hi, {{ user.displayName }}</h1>
+          <button type="button" class="c-btn small ghost" @click="signOut">Sign out</button>
+        </template>
+        <h1 v-else>Your account</h1>
+      </div>
+      <div id="account-flash" class="mt-16">
+        <div v-if="flash" :class="['notice', flash.kind, 'c-in']"><b v-if="flash.title">{{ flash.title }}</b>{{ flash.text }}</div>
+      </div>
     </div>
     <div id="account" class="acct-stack mt-24">
       <template v-if="loaded && user && ledger">

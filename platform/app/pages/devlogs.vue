@@ -47,7 +47,9 @@ const DESCRIPTION = 'Make a game in your browser, ship it, and get real things f
 
 <template>
   <div class="wrap page">
-    <div class="section-title"><h1>Devlogs</h1><span class="c-label">What people are making, with the newest first</span></div>
+    <div class="band">
+      <div class="section-title"><h1>Devlogs</h1><span class="c-label">What people are making, with the newest first</span></div>
+    </div>
     <div id="feed" class="feed stagger">
       <template v-for="e in entries" :key="e.key">
         <article v-if="e.kind === 'devlog'" class="devlog-card">

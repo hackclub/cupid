@@ -9,10 +9,12 @@ useSeoMeta({ title: 'Docs', description: DESCRIPTION, ogTitle: 'Docs', ogDescrip
 
 <template>
   <div class="wrap page">
-    <div class="section-title">
-      <h1>Docs</h1>
+    <div class="band">
+      <div class="section-title">
+        <h1>Docs</h1>
+      </div>
+      <p class="lead">Look things up here while you make a game. To learn from the start, follow the <NuxtLink to="/guides">guides</NuxtLink>.</p>
     </div>
-    <p class="lead">Look things up here while you make a game. To learn from the start, follow the <NuxtLink to="/guides">guides</NuxtLink>.</p>
     <ul class="guide-list mt-24">
       <li v-for="d in docs" :key="d.slug" class="guide-card plain">
         <div class="guide-card-body">

@@ -16,13 +16,15 @@ const editorUrl = useEditorUrl();
 
 <template>
   <div v-if="info" class="wrap page">
-    <p class="guide-crumbs"><NuxtLink to="/guides">Guides</NuxtLink> <span aria-hidden="true">›</span></p>
-    <div class="section-title guide-head">
-      <div>
-        <h1 id="guide-title">{{ info.title }}</h1>
-        <p class="guide-meta">{{ info.level }} · {{ duration(info.minutes) }}</p>
+    <div class="band">
+      <p class="guide-crumbs"><NuxtLink to="/guides">Guides</NuxtLink> <span aria-hidden="true">›</span></p>
+      <div class="section-title guide-head">
+        <div>
+          <h1 id="guide-title">{{ info.title }}</h1>
+          <p class="guide-meta">{{ info.level }} · {{ duration(info.minutes) }}</p>
+        </div>
+        <a class="c-btn green" :href="editorUrl" target="_blank" rel="noopener">Open the editor<span class="sr-only"> (in a new tab)</span></a>
       </div>
-      <a class="c-btn green" :href="editorUrl" target="_blank" rel="noopener">Open the editor<span class="sr-only"> (in a new tab)</span></a>
     </div>
     <GuideArticle :slug="info.slug" />
   </div>
