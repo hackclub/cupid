@@ -59,7 +59,7 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
         <ol class="how-list">
           <li><b>Build your game</b>Write Lua code in the browser editor while Hackatime tracks your coding hours. Don't know how to code? No worries! <NuxtLink to="/guides/first-game">We have guides that help you out.</NuxtLink></li>
           <li><b>Publish and ship</b>Publish and ship your game to our platform, and get awarded coins based on the time and effort you put into it!</li>
-          <li><b>Spend coins</b>Spend your hard-earned coins in <NuxtLink to="/shop">our shop</NuxtLink>, where we offer everything from Steam gift card to keyboards and laptops!</li>
+          <li><b>Spend coins</b>Spend your hard-earned coins in <NuxtLink to="/shop">our shop</NuxtLink>, where we offer everything from Steam gift cards to keyboards and laptops!</li>
         </ol>
       </section>
       <section class="box goldhead" aria-labelledby="prizes-title">
