@@ -380,7 +380,7 @@ kbd {
   background: transparent;
   font-weight: 700;
   cursor: pointer;
-  min-width: 0;
+  min-width: 96px; /* the name stays readable when the bar is full */
   transition: background-color var(--t-fast);
 }
 .project-btn:hover { background: var(--surface-3); }
@@ -1177,9 +1177,12 @@ kbd {
 /* ----------------------------------------------------------------------- */
 /* Responsive */
 
+/* The portal's top bar is at most 1000 px wide on any screen, so Share and
+   Export are always icons (their titles say what they do). */
+#btn-share .label, #btn-export .label { display: none; }
+#app .topbar :is(#btn-share, #btn-export) { padding: 0 8px; }
+
 @media (max-width: 1180px) {
-  #btn-share .label, #btn-export .label { display: none; }
-  #btn-share, #btn-export { padding: 0 8px; }
   .account-btn .account-name { display: none; }
   .account-btn { padding: 0 4px; }
 }

@@ -222,6 +222,11 @@
 :root:root:not([data-contrast="high"]) .topbar :is(.btn, .project-btn, .account-btn, .coins) { padding: 0 12px; }
 :root:root:not([data-contrast="high"]) .topbar .project-btn { padding-right: 8px; }
 :root:root:not([data-contrast="high"]) .topbar .icon-btn { width: 30px; padding: 0; color: var(--bar-fg); }
+/* Icon buttons and Share and Export stay flat on the bar until you point
+   at one, so Run, Publish and the project stand out. */
+:root:root:not([data-contrast="high"]) .topbar :is(.icon-btn, .btn.ghost):is(:disabled, :not(:hover)):not(:active):not([aria-pressed="true"]) {
+  background: none; border-color: transparent;
+}
 :root:root:not([data-contrast="high"]) .topbar :is(.btn, .icon-btn) .icon svg { width: 16px; height: 16px; }
 :root:root:not([data-contrast="high"]) .topbar .project-btn .chev { color: var(--bar-fg); }
 :root:root:not([data-contrast="high"]) .topbar .coins { color: #ffe27a; }

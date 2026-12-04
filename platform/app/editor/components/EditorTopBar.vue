@@ -35,7 +35,7 @@ const canPause = computed(() => state.runState === 'running' || paused.value);
     <div class="toolbar run-controls" role="toolbar" aria-label="Run controls">
       <button id="btn-run" :class="['btn', 'primary', 'run-btn', 'cta', { running: active }]" type="button" :title="active ? 'Save and restart (F5 or Ctrl+Enter)' : 'Save and run (F5 or Ctrl+Enter)'" @click="run()"><EditorIcon name="play" :size="14" /><span class="label">Run</span></button>
       <button id="btn-stop" class="icon-btn" type="button" title="Stop (Shift+F5)" aria-label="Stop" :disabled="!active" @click="stop"><EditorIcon name="stop" /></button>
-      <button id="btn-restart" class="icon-btn" type="button" title="Restart (F5)" aria-label="Restart" :disabled="!active && !state.hasRun" @click="run()"><EditorIcon name="restart" /></button>
+      <button id="btn-restart" class="icon-btn" type="button" title="Restart (F5)" aria-label="Restart" :disabled="!active" @click="run()"><EditorIcon name="restart" /></button>
       <button id="btn-pause" class="icon-btn" type="button" :title="paused ? 'Resume (F8)' : 'Pause (F8)'" :aria-label="paused ? 'Resume' : 'Pause'" :aria-pressed="String(paused)" :disabled="!canPause" @click="togglePause"><EditorIcon :name="paused ? 'play' : 'pause'" /></button>
     </div>
     <span class="topbar-sep" aria-hidden="true" />
