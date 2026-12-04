@@ -1165,6 +1165,23 @@ async function tests() {
     assert.equal((await call('POST', `/api/admin/orders/${r.data.order.id}/reject`, { token: ADMIN, body: { note: 'Testing' } })).status, 200);
     assert.equal((await call('POST', `/api/admin/orders/${digitalOrder.id}/reject`, { token: ADMIN, body: { note: 'Testing' } })).status, 200);
     assert.equal((await call('GET', '/api/account/ledger', { session: p.session })).data.coins, 10);
+    // An item whose first one is free after a ship: full price before shipping,
+    // free once for Ada, then its price again.
+    const pack = (await call('POST', '/api/admin/shop/items', { token: ADMIN, body: { name: 'More stickers', price: 5, firstFree: true } })).data.item;
+    assert.equal(pack.firstFree, true);
+    assert.deepEqual((await call('GET', '/api/shop', { session: p.session })).data.me.free, []);
+    assert.deepEqual((await call('GET', '/api/shop', { session: ada.session })).data.me.free, [pack.id]);
+    const coins = (await call('GET', '/api/account/ledger', { session: ada.session })).data.coins;
+    const one = await call('POST', `/api/shop/items/${pack.id}/order`, { session: ada.session });
+    assert.equal(one.data.order.price, 0);
+    assert.equal(one.data.coins, coins);
+    assert.deepEqual((await call('GET', '/api/shop', { session: ada.session })).data.me.free, []);
+    const two = await call('POST', `/api/shop/items/${pack.id}/order`, { session: ada.session });
+    assert.equal(two.data.order.price, 5);
+    assert.equal(two.data.coins, coins - 5);
+    for (const o of [one, two]) await call('POST', `/api/admin/orders/${o.data.order.id}/reject`, { token: ADMIN, body: { note: 'Testing' } });
+    assert.equal((await call('GET', '/api/account/ledger', { session: ada.session })).data.coins, coins);
+    await call('PATCH', `/api/admin/shop/items/${pack.id}`, { token: ADMIN, body: { active: false } });
     // Pinned items first, then the rest by price.
     assert.equal((await call('PATCH', `/api/admin/shop/items/${card.id}`, { token: ADMIN, body: { pinned: true } })).data.item.pinned, true);
     const listed = (await call('GET', '/api/shop')).data.items;
@@ -1189,8 +1206,8 @@ async function tests() {
     assert.equal(r.status, 200);
     assert.equal((await db.get('SELECT address FROM orders WHERE id = $1', second.id)).address, null);
     const mine = await call('GET', '/api/account/orders', { session: ada.session });
-    // (The third is the free sticker pack from the test before.)
-    assert.deepEqual(mine.data.orders.map((x) => x.status).sort(), ['fulfilled', 'rejected', 'rejected']);
+    // (The others are the free items from the test before.)
+    assert.deepEqual(mine.data.orders.map((x) => x.status).sort(), ['fulfilled', 'rejected', 'rejected', 'rejected', 'rejected']);
     assert.equal((await call('POST', `/api/admin/orders/${second.id}/fulfil`, { session: admin.session, body: {} })).status, 409);
   });
   await test('a correction shows in the ledger with its reason; a short balance stays honest', async () => {

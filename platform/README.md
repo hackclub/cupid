@@ -400,18 +400,25 @@ Disconnecting revokes the token and leaves the repositories.
 ### The shop
 
 Admins add, change, pin and hide items in **Admin › Shop**. Pinned items come
-first, then the rest from cheapest to dearest. To start with a set of common
+first, marked "Featured", then the rest from cheapest to dearest. To start with a set of common
 prizes, priced from what they cost, with their pictures:
 
 ```bash
 node scripts/stock-shop.mjs --dry-run   # lists the items and their prices
 node scripts/stock-shop.mjs             # adds the ones that aren't there yet
+node scripts/stock-shop.mjs --pictures  # and replaces every item's picture
 ```
 
-The pictures are in `scripts/shop-pictures` (640×480; the shop puts each
-one in a warm frame). The script's first lines explain the prices. An item can be free, can need
-an approved ship first (the free sticker pack does), and can be digital
-(sent by email, so the order needs no address).
+The pictures are in `scripts/shop-pictures`. Most come from other Hack Club
+programs' shops (Stardance, Phantom, Forge, Crossroads). A physical thing is
+a PNG cut out on a transparent background; box art, logos and gift cards keep
+their own background. The shop shows each one whole, never cropped, on a lit
+stage in the item's colour. The script's first lines explain the prices.
+
+An item can be free, can need an approved ship first, and can be digital
+(sent by email, so the order needs no address). An item can also be "first
+one free": the sticker pack costs its price, except that the first one is
+free for anyone with an approved ship.
 
 ### The player's own host
 

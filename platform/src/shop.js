@@ -40,6 +40,7 @@ function itemView(row, origin) {
     active: Boolean(row.active),
     pinned: Boolean(row.pinned),
     needsShip: Boolean(row.needs_ship),
+    firstFree: Boolean(row.first_free),
     digital: Boolean(row.digital),
   };
 }
@@ -67,13 +68,26 @@ export async function listShop(ctx) {
   if (user) {
     const mine = Object.fromEntries((await db.all("SELECT item_id, COUNT(*) AS n FROM orders WHERE user_id = $1 AND status <> 'rejected' GROUP BY item_id", user.id))
       .map((r) => [r.item_id, r.n]));
+    const shipped = await hasApprovedShip(user.id);
     out.me = {
       coins: await balanceOf(user.id), eligible: isEligible(ctx.config, user), verification: verificationOf(user), ordered: mine,
       hackatimeBanned: user.hackatime_trust === 'red',
-      shipped: await hasApprovedShip(user.id),
+      shipped,
+      // The items that cost nothing for this person right now.
+      free: shipped ? items.filter((it) => it.firstFree && !mine[it.id]).map((it) => it.id) : [],
     };
   }
   return json(out);
+}
+
+/**
+ * What an item costs this person now: nothing for the first one of a
+ * first_free item once they have an approved ship, else its price.
+ */
+async function priceFor(userId, item, shipped) {
+  if (!item.first_free || !shipped) return item.price;
+  const n = (await db.get("SELECT COUNT(*) AS n FROM orders WHERE user_id = $1 AND item_id = $2 AND status <> 'rejected'", userId, item.id)).n;
+  return n ? item.price : 0;
 }
 
 /** Whether someone has had a ship approved (some items need one). */
@@ -100,9 +114,11 @@ export async function orderItem(ctx, id) {
   // Cheap checks first, so nobody waits on Hack Club for an order that can't
   // happen. They're asked again, for real, in the transaction below.
   const coins = await balanceOf(user.id);
-  if (coins < item.price) throw new HttpError(409, `That costs ${item.price} coins, but you only have ${coins}.`, { code: 'not-enough-coins', balance: coins });
+  const shipped = await hasApprovedShip(user.id);
+  const cost = await priceFor(user.id, item, shipped);
+  if (coins < cost) throw new HttpError(409, `That costs ${cost} coins, but you only have ${coins}.`, { code: 'not-enough-coins', balance: coins });
   if (item.stock !== null && item.stock <= 0) throw new HttpError(409, 'That one is sold out.', { code: 'sold-out' });
-  if (item.needs_ship && !await hasApprovedShip(user.id)) {
+  if (item.needs_ship && !shipped) {
     throw new HttpError(409, 'You can get this once a reviewer approves one of your ships.', { code: 'needs-ship' });
   }
   // Hackatime's word on the account, asked now when it's connected.
@@ -140,10 +156,12 @@ export async function orderItem(ctx, id) {
       const n = (await db.get("SELECT COUNT(*) AS n FROM orders WHERE user_id = $1 AND item_id = $2 AND status <> 'rejected'", user.id, it.id)).n;
       if (n >= it.max_per_user) throw new HttpError(409, `You can get at most ${it.max_per_user} of these.`, { code: 'limit' });
     }
+    // Counted again here, under the lock, so two orders can't both be the free one.
+    const price = await priceFor(user.id, it, shipped);
     const row = await db.get(`INSERT INTO orders (user_id, item_id, item_name, sku, price, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING *`,
-      user.id, it.id, it.name, it.sku, it.price, now);
+      user.id, it.id, it.name, it.sku, price, now);
     await db.run('UPDATE orders SET address = $1 WHERE id = $2', sealJson(config, 'order-address', row.id, address), row.id);
-    if (it.price > 0) await spend(user.id, it.price, 'order', { ref: `order:${row.id}`, note: it.name });
+    if (price > 0) await spend(user.id, price, 'order', { ref: `order:${row.id}`, note: it.name });
     if (it.stock !== null && !await db.get('UPDATE shop_items SET stock = stock - 1 WHERE id = $1 AND stock > 0 RETURNING stock', it.id)) {
       throw new HttpError(409, 'That one is sold out.', { code: 'sold-out' });
     }
@@ -183,6 +201,7 @@ function cleanItem(body, partial) {
   if (!partial || has('active')) out.active = body.active !== false;
   if (!partial || has('pinned')) out.pinned = body.pinned === true;
   if (!partial || has('needsShip')) out.needs_ship = body.needsShip === true;
+  if (!partial || has('firstFree')) out.first_free = body.firstFree === true;
   if (!partial || has('digital')) out.digital = body.digital === true;
   return out;
 }
@@ -209,9 +228,9 @@ export async function adminCreateItem(ctx) {
   const { actor } = requireRole(ctx, 'admin');
   const f = cleanItem(await readJson(ctx.request), false);
   const now = Date.now();
-  const row = await db.get(`INSERT INTO shop_items (name, description, image_url, price, stock, max_per_user, regions, color, active, pinned, sku, needs_ship, digital, created_at, updated_at)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14) RETURNING *`,
-  f.name, f.description, f.image_url, f.price, f.stock, f.max_per_user, f.regions, f.color, f.active, f.pinned, f.sku, f.needs_ship, f.digital, now);
+  const row = await db.get(`INSERT INTO shop_items (name, description, image_url, price, stock, max_per_user, regions, color, active, pinned, sku, needs_ship, digital, first_free, created_at, updated_at)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15) RETURNING *`,
+  f.name, f.description, f.image_url, f.price, f.stock, f.max_per_user, f.regions, f.color, f.active, f.pinned, f.sku, f.needs_ship, f.digital, f.first_free, now);
   await logAction(actor, 'shop-create', `item:${row.id}`, `${f.name} (${f.price})`);
   return json({ item: itemView(row, ctx.origin) }, 201);
 }

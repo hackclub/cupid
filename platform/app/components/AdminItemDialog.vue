@@ -20,6 +20,7 @@ const form = reactive<Record<string, any>>({
   active: item ? item.active : true,
   digital: item ? item.digital : false,
   needsShip: item ? item.needsShip : false,
+  firstFree: item ? item.firstFree : false,
 });
 const errors = reactive<Record<string, string>>({
   name: '', description: '', price: '', stock: '', maxPerUser: '', sku: '', regions: '', imageUrl: '', form: '',
@@ -47,7 +48,7 @@ async function save() {
     const payload = {
       name: form.name, description: form.description, price: Number(form.price),
       stock: form.stock === '' ? null : Number(form.stock), maxPerUser: form.maxPerUser === '' ? null : Number(form.maxPerUser),
-      regions: form.regions, imageUrl: form.imageUrl || null, color: form.color, pinned: form.pinned, active: form.active, digital: form.digital, needsShip: form.needsShip,
+      regions: form.regions, imageUrl: form.imageUrl || null, color: form.color, pinned: form.pinned, active: form.active, digital: form.digital, needsShip: form.needsShip, firstFree: form.firstFree,
       sku: form.sku,
     };
     const r = item ? await send(`/api/admin/shop/items/${item.id}`, payload, 'PATCH') : await send('/api/admin/shop/items', payload);
@@ -83,6 +84,7 @@ async function save() {
       <label class="check"><input v-model="form.pinned" type="checkbox" name="pinned">Pinned to the top</label>
       <label class="check"><input v-model="form.digital" type="checkbox" name="digital">Digital (sent by email, no address)</label>
       <label class="check"><input v-model="form.needsShip" type="checkbox" name="needsShip">Needs an approved ship first</label>
+      <label class="check"><input v-model="form.firstFree" type="checkbox" name="firstFree">The first one is free after an approved ship</label>
     </div>
     <p ref="formError" class="error" data-error-for="form">{{ errors.form }}</p>
     <template #foot>

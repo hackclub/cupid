@@ -6,6 +6,7 @@
 //
 //   node scripts/stock-shop.mjs            (adds the items)
 //   node scripts/stock-shop.mjs --dry-run  (lists them with their prices)
+//   node scripts/stock-shop.mjs --pictures (also replaces every item's picture)
 //
 // Pricing. Cupid gives at most $5 of prizes for each approved hour, and an
 // hour is COINS_PER_HOUR coins (10), so a coin is worth at most 50 cents:
@@ -17,9 +18,10 @@
 //     for a big parcel.
 // The result is rounded up to a multiple of 5.
 //
-// The sticker pack is free, once, after your first approved ship.
+// The sticker pack is one item: the first one is free after your first
+// approved ship, and later ones cost its price.
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { loadConfig } from '../src/config.js';
 import { closeDb, db, openDb } from '../src/db.js';
 import { initStorage } from '../src/storage.js';
@@ -39,16 +41,15 @@ export function price(usd, ship) {
 }
 
 // [name, description, cost in USD, shipping size or null for digital, options]
-// The picture is scripts/shop-pictures/<the name as a slug>.jpg unless
-// options.picture names another.
+// The picture is scripts/shop-pictures/<the name as a slug>.png (or .jpg)
+// unless options.picture names another.
 const ITEMS = [
-  ['Sticker pack', 'A pack of Hack Club stickers, sent to you for free.', 0, 'letter', { free: true, needsShip: true, maxPerUser: 1, color: 'pink' }],
-  ['Sticker sheet', 'Another sheet of Hack Club stickers.', 3, 'letter', { color: 'pink' }],
+  ['Sticker pack', 'A pack of Hack Club stickers.', 3, 'letter', { firstFree: true, pinned: true, color: 'pink' }],
 
   ['Domain for a year', 'A grant for a domain name of your choice for a year, for your game’s website.', 11, null, { maxPerUser: 1, color: 'blue' }],
-  ['$10 on Steam', 'A $10 Steam gift card.', 10, null, { color: 'blue', picture: 'steam-10' }],
-  ['$25 on Steam', 'A $25 Steam gift card.', 25, null, { color: 'blue', picture: 'steam-25' }],
-  ['$50 on Steam', 'A $50 Steam gift card.', 50, null, { color: 'blue', picture: 'steam-50' }],
+  ['$10 on Steam', 'A $10 Steam gift card.', 10, null, { color: 'blue', picture: 'steam' }],
+  ['$25 on Steam', 'A $25 Steam gift card.', 25, null, { color: 'blue', picture: 'steam' }],
+  ['$50 on Steam', 'A $50 Steam gift card.', 50, null, { color: 'blue', picture: 'steam' }],
   ['Balatro', 'The poker roguelike that was made with LÖVE, on Steam.', 15, null, { maxPerUser: 1, color: 'violet' }],
   ['PICO-8', 'A licence for PICO-8, the fantasy console for making tiny games.', 15, null, { maxPerUser: 1, color: 'violet' }],
   ['Aseprite', 'A licence for Aseprite, the pixel art and animation tool.', 20, null, { maxPerUser: 1, color: 'violet' }],
@@ -57,7 +58,7 @@ const ITEMS = [
   ['Hardware grant', 'A $50 grant for hardware of your choice.', 50, null, { color: 'orange' }],
   ['Steam publishing grant', 'A grant for the $100 Steam Direct fee, to put your game on Steam.', 100, null, { maxPerUser: 1, color: 'orange' }],
 
-  ['Raspberry Pi Pico 2 W', 'A small microcontroller board with Wi-Fi.', 7, 'parcel', { color: 'green' }],
+  ['Raspberry Pi Pico 2', 'A small microcontroller board.', 5, 'parcel', { color: 'green' }],
   ['Raspberry Pi Zero 2 W', 'A tiny Linux computer with Wi-Fi.', 15, 'parcel', { color: 'green' }],
   ['ESP32 starter kit', 'An ESP32 board with sensors, buttons, LEDs and wires.', 25, 'parcel', { color: 'green' }],
   ['Pinecil', 'A small, smart soldering iron that runs on USB-C.', 26, 'parcel', { color: 'yellow' }],
@@ -82,10 +83,18 @@ const ITEMS = [
 ];
 
 const slugOf = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const pictureOf = (base) => {
+  for (const ext of ['png', 'jpg']) {
+    const url = new URL(`./shop-pictures/${base}.${ext}`, import.meta.url);
+    if (existsSync(url)) return url;
+  }
+  throw new Error(`No picture for ${base} in scripts/shop-pictures`);
+};
 const rows = ITEMS.map(([name, description, usd, ship, o]) => ({
-  name, description, price: o.free ? 0 : price(usd, ship), usd, ship,
-  digital: !ship, needsShip: Boolean(o.needsShip), maxPerUser: o.maxPerUser ?? null, color: o.color,
-  picture: new URL(`./shop-pictures/${o.picture || slugOf(name)}.jpg`, import.meta.url),
+  name, description, price: price(usd, ship), usd, ship,
+  digital: !ship, needsShip: Boolean(o.needsShip), firstFree: Boolean(o.firstFree), pinned: Boolean(o.pinned),
+  maxPerUser: o.maxPerUser ?? null, color: o.color,
+  picture: pictureOf(o.picture || slugOf(name)),
 }));
 for (const r of rows) readFileSync(r.picture); // every picture is there before anything changes
 
@@ -97,6 +106,7 @@ if (process.argv.includes('--dry-run')) {
   process.exit(0);
 }
 
+const replacePictures = process.argv.includes('--pictures');
 await openDb(config.databaseUrl);
 await initStorage(config);
 let added = 0;
@@ -105,12 +115,12 @@ const now = Date.now();
 for (const r of rows) {
   let item = await db.get('SELECT id, image_ext, image_url FROM shop_items WHERE name = $1', r.name);
   if (!item) {
-    item = await db.get(`INSERT INTO shop_items (name, description, price, max_per_user, color, needs_ship, digital, active, created_at, updated_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $8) RETURNING id, image_ext, image_url`,
-    r.name, r.description, r.price, r.maxPerUser, r.color, r.needsShip, r.digital, now);
+    item = await db.get(`INSERT INTO shop_items (name, description, price, max_per_user, color, needs_ship, digital, first_free, pinned, active, created_at, updated_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, $10, $10) RETURNING id, image_ext, image_url`,
+    r.name, r.description, r.price, r.maxPerUser, r.color, r.needsShip, r.digital, r.firstFree, r.pinned, now);
     added++;
   }
-  if (!item.image_ext && !item.image_url) {
+  if (replacePictures || (!item.image_ext && !item.image_url)) {
     await setItemPicture(item.id, new Uint8Array(readFileSync(r.picture)), 'stock-shop');
     pictured++;
   }

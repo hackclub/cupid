@@ -41,20 +41,25 @@ const cards = computed(() => items.value.map((item) => {
   const ordered = m?.ordered?.[item.id] || 0;
   const soldOut = item.stock !== null && item.stock <= 0;
   const limit = item.maxPerUser !== null && ordered >= item.maxPerUser;
-  const short = Boolean(m && m.coins < item.price);
+  const free = Boolean(m?.free?.includes(item.id));
+  const price = free ? 0 : item.price;
+  const short = Boolean(m && m.coins < price);
   const needsShip = Boolean(item.needsShip && m && !m.shipped);
   const meta: string[] = [];
   if (item.needsShip) meta.push(item.price ? 'After your first approved ship' : 'Free once a reviewer approves your first ship');
+  if (item.firstFree) meta.push(free ? `Your first one is free, then ${item.price} coins` : m?.shipped && ordered ? 'You got your free one' : 'Your first one is free after an approved ship');
   if (item.digital) meta.push('Digital, sent by email');
   if (item.stock !== null) meta.push(`${item.stock} left`);
   if (item.maxPerUser !== null) meta.push(`${item.maxPerUser} per person`);
   if (item.regions) meta.push(item.regions);
   return {
     item,
+    price,
+    free,
     label: soldOut ? 'Sold out' : limit ? 'Limit reached' : needsShip ? 'Ship a game first' : 'Get it',
     disabled: m ? Boolean(soldOut || limit || needsShip || !m.eligible || short || m.hackatimeBanned) : false,
     meta: meta.join(' · '),
-    need: m && short ? item.price - m.coins : 0,
+    need: m && short ? price - m.coins : 0,
   };
 }));
 
@@ -66,13 +71,13 @@ const orderError = ref('');
 const orderErrorEl = ref<HTMLElement | null>(null);
 let orderButton: HTMLElement | null = null;
 
-function get(item: any, e: Event) {
+function get(item: any, price: number, e: Event) {
   if (!me.value) {
     router.push(signInUrl.value);
     return;
   }
   orderButton = e.currentTarget as HTMLElement;
-  orderItem.value = item;
+  orderItem.value = { ...item, price };
   orderError.value = '';
   orderOpen.value = true;
 }
@@ -129,20 +134,22 @@ async function confirmOrder() {
           <p class="muted">Keep making games in the meantime. Your coins won’t expire.</p>
           <a class="c-btn primary" :href="editorUrl">Open the editor</a>
         </div>
-        <article v-for="c in cards" :key="c.item.id" class="item">
-          <div :class="['pic', c.item.image ? 'photo' : c.item.color]">
-            <div v-if="c.item.image" class="frame"><img :src="c.item.image" alt="" loading="lazy"></div>
+        <article v-for="c in cards" :key="c.item.id" :class="['item', { pinned: c.item.pinned }]">
+          <div :class="['pic', c.item.image ? 'showcase' : 'plain', c.item.color]">
+            <img v-if="c.item.image" :src="c.item.image" alt="" loading="lazy">
             <span v-else class="glyph" aria-hidden="true">{{ initialOf(c.item.name).toUpperCase() }}</span>
+            <span v-if="c.item.pinned" class="item-tag featured">Featured</span>
+            <span v-if="c.free" class="item-tag free">Free for you</span>
           </div>
           <div class="item-body">
             <h3>{{ c.item.name }}</h3>
             <p class="desc">{{ c.item.description }}</p>
             <p v-if="c.meta" class="fine">{{ c.meta }}</p>
-            <div class="item-foot">
-              <span class="price"><CoinAmount v-if="c.item.price" :n="c.item.price" /><b v-else>Free</b></span>
-              <button type="button" class="c-btn primary" :disabled="c.disabled" @click="get(c.item, $event)">{{ c.label }}</button>
-            </div>
-            <p v-if="c.need" class="fine">You need {{ c.need }} more coins.</p>
+          </div>
+          <div class="item-foot">
+            <span class="price"><CoinAmount v-if="c.price" :n="c.price" /><b v-else>Free</b></span>
+            <button type="button" class="c-btn primary" :disabled="c.disabled" @click="get(c.item, c.price, $event)">{{ c.label }}</button>
+            <p v-if="c.need" class="fine need">You need {{ c.need }} more coins.</p>
           </div>
         </article>
       </template>
