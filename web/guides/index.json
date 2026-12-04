@@ -2,7 +2,7 @@
   {
     "slug": "first-game",
     "title": "Make your first game",
-    "summary": "Build Coin Chase from a blank project in Lua. Covers movement, wall collisions, animated sprites, audio, and a saved high score.",
+    "summary": "Build Coin Chase using LÖVE in Lua. Covers movement, wall collisions, animated sprites, audio, and a save system!",
     "level": "Beginner",
     "minutes": 90,
     "example": "starter"
