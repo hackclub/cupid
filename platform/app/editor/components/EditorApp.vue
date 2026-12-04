@@ -13,6 +13,7 @@ import EditorSidebar from './EditorSidebar.vue';
 import EditorPane from './EditorPane.vue';
 import EditorGamePanel from './EditorGamePanel.vue';
 import EditorDropOverlay from './EditorDropOverlay.vue';
+import EditorFirstRun from './EditorFirstRun.vue';
 
 const root = ref(null);
 
@@ -20,8 +21,9 @@ onMounted(() => boot(root.value));
 </script>
 
 <template>
-  <!-- layout.js sets the panes' sizes on #app (a style) and adds .resizing while a splitter is dragged. -->
-  <div id="app" ref="root" :class="{ booting: state.booting, 'sidebar-hidden': !state.sidebarVisible, resizing: state.dropping }">
+  <!-- layout.js sets the panes' sizes on #app (a style) and adds .resizing while a splitter is dragged.
+       While the first-run screen covers it (no projects), it's inert. -->
+  <div id="app" ref="root" :class="{ booting: state.booting, 'sidebar-hidden': !state.sidebarVisible, resizing: state.dropping }" :inert="state.firstRun || undefined">
     <EditorTopBar />
     <main id="workspace">
       <EditorSidebar />
@@ -31,6 +33,7 @@ onMounted(() => boot(root.value));
       <EditorGamePanel />
     </main>
   </div>
+  <EditorFirstRun v-if="state.firstRun" />
   <EditorDropOverlay />
   <!-- ui.js puts its toasts here. -->
   <div id="toasts" aria-live="polite" />

@@ -1009,6 +1009,24 @@ kbd {
 .new-project-row .btn { height: 36px; }
 .projects-footer-note { font-size: 12px; color: var(--fg-subtle); }
 
+/* The first-run screen (components/EditorFirstRun.vue): with no projects,
+   it covers the editor. The top bar with only the logo, like the loading
+   screen, and a window like a dialog's with big template cards. */
+.first-run {
+  position: fixed; inset: 0; z-index: 100;
+  display: grid; grid-template-rows: var(--topbar-h) minmax(0, 1fr);
+  background: var(--bg); color: var(--fg);
+}
+.first-run-main { overflow: auto; display: flex; align-items: flex-start; justify-content: center; padding: 48px 16px; }
+.first-run-window.dialog { width: min(640px, 100%); max-height: none; overflow: visible; }
+.first-run-window .dialog-body { display: flex; flex-direction: column; gap: 18px; overflow: visible; }
+.first-run-window .section-title { margin: 0; }
+.first-run-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.first-run-choices .template-card { min-height: 112px; padding: 12px 14px; gap: 6px; }
+.first-run-choices .template-card strong { font-size: 14px; }
+.first-run-choices .template-card span { font-size: 12.5px; }
+.first-run-window .dialog-footer .btn { height: 36px; padding: 0 22px; font-size: 14px; }
+
 /* Shortcuts list (settings dialog) */
 .shortcuts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
 .shortcuts h3 { margin: 18px 0 6px; font: 800 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
@@ -1158,15 +1176,26 @@ kbd {
   #btn-publish .label { display: none; }
 }
 
+/* A narrow top bar keeps the project's name and the run controls: Share
+   and Export (both also in the command palette), the coins and Help go.
+   (#app: the skin's own display would win over a plain class.) */
+@media (max-width: 700px) {
+  #btn-help, #btn-share, #btn-export, #app .topbar .coins { display: none; }
+}
+
 @media (max-width: 520px) {
   .topbar { gap: 2px; padding: 0 4px 0 0; }
   .brand { padding: 0 10px; }
-  .project-btn { min-width: 72px; padding: 0 4px 0 6px; }
+  .project-btn { min-width: 56px; padding: 0 4px 0 6px; }
   .run-controls #btn-restart, .run-controls #btn-pause { display: none; }
   .run-controls .run-btn .label { display: none; }
   .run-controls .run-btn { padding: 0 9px; }
-  #btn-help, .coins { display: none; }
+  #account-area .btn .label { display: none; }
+  #app .topbar .account-btn { padding: 0 3px; }
   #console-filter { width: 80px; }
+  .first-run-main { padding: 16px 10px; }
+  .first-run-choices { grid-template-columns: minmax(0, 1fr); }
+  .first-run-choices .template-card { min-height: 0; }
 }
 
 .status-item:empty { display: none; }

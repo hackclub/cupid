@@ -35,7 +35,9 @@ function open(p) {
 /** Rename, duplicate or delete; the list changes once it's done. */
 async function act(action, p) {
   const next = await props.actions[action](p);
-  if (next) list.value = next;
+  // The last project is gone: the first-run screen takes over.
+  if (next && !next.length) props.close();
+  else if (next) list.value = next;
 }
 
 function choose(t) {

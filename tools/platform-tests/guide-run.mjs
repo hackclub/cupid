@@ -128,7 +128,8 @@ const waitFor = async (expression, what, ms = 40000) => {
 
 await send('Runtime.enable');
 await send('Page.navigate', { url: `${BASE}/editor` });
-await waitFor('!!window.studio?.state?.project', 'the editor');
+// A new visitor gets the first-run screen, with no project open; the steps make their own.
+await waitFor('!!window.studio && !window.studio.state.booting && (!!window.studio.state.project || window.studio.state.firstRun)', 'the editor');
 
 let passed = 0;
 let failed = 0;

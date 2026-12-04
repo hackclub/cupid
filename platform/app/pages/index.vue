@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// The landing page: what Cupid is, in the white band; below it, how it
-// works beside a few prizes from the shop, then questions.
+// The landing page: what Cupid is, in the band; below it, how it works
+// beside a few prizes from the shop, then questions. Signed in, the band
+// greets you with your coins instead, and your games take how it works's place.
 useHead({
   title: 'Cupid · Make a LÖVE game, earn prizes',
   titleTemplate: null,
@@ -21,6 +22,24 @@ const minHoursText = computed(() => `${minHours.value}\u00A0${minHours.value ===
 // shop if they're gone. The sticker pack isn't one of them.
 const PRIZES = ['Balatro', 'Raspberry Pi 5', 'Flipper Zero', 'Playdate'];
 const prizes = ref<any[]>([]);
+const user = computed(() => account.value.user);
+
+// Signed in: your latest games, newest first, and the prize you're closest to.
+const myGames = ref<any[] | null>(null);
+watch(user, async (u) => {
+  if (!u) { myGames.value = null; return; }
+  try {
+    const { games } = await api('/api/account/games');
+    myGames.value = [...games].sort((a: any, b: any) => b.updatedAt - a.updatedAt);
+  } catch {
+    myGames.value = [];
+  }
+}, { immediate: true });
+const gameMeta = (g: any) => [
+  g.hackatime ? `${hoursText(g.hackatime.seconds / 3600)} tracked` : '',
+  g.approvedHours ? `${hoursText(g.approvedHours)} approved` : '',
+  g.status !== 'public' ? 'Hidden' : '',
+].filter(Boolean).join(' · ');
 onMounted(async () => {
   try {
     const { items } = await api('/api/shop');
@@ -42,19 +61,41 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
 <template>
   <div class="wrap page">
     <div class="band">
-      <section class="spotlight" aria-labelledby="hero-title">
+      <section v-if="user" class="spotlight" aria-labelledby="hero-title">
+        <h1 id="hero-title">Welcome back, {{ user.displayName || user.username }}</h1>
+        <p class="lead">You have <CoinAmount :n="user.coins" />.<template v-if="!user.verified"> <NuxtLink to="/account">Verify your account</NuxtLink> to ship games and order prizes.</template></p>
+        <div class="hero-actions">
+          <a class="c-btn big green cta" :href="editorUrl">Open the editor</a>
+          <NuxtLink class="c-btn yellow" to="/shop">Browse the shop</NuxtLink>
+          <NuxtLink class="text-link" to="/account">Your account</NuxtLink>
+        </div>
+      </section>
+      <section v-else class="spotlight" aria-labelledby="hero-title">
         <h1 id="hero-title">Make LÖVE games in your browser,<br>get free stuff!</h1>
         <p class="lead">A free Hack Club program for ages 13 to 18. Code games in Lua to get coins, and exchange them for real prizes!</p>
         <div class="hero-actions">
           <a class="c-btn big green cta" :href="editorUrl">Open the editor</a>
           <NuxtLink class="c-btn yellow" to="/shop">Browse the shop</NuxtLink>
-          <NuxtLink v-if="account.user" class="text-link" to="/account">Your account</NuxtLink>
-          <NuxtLink v-else class="text-link" to="/signin">Sign in with Hack Club</NuxtLink>
+          <NuxtLink class="text-link" to="/signin">Sign in with Hack Club</NuxtLink>
         </div>
       </section>
     </div>
     <div class="home-row">
-      <section class="box open" aria-labelledby="how">
+      <section v-if="user" class="box open" aria-labelledby="mine">
+        <h2 id="mine">Your games</h2>
+        <div v-if="myGames && myGames.length" class="home-games">
+          <NuxtLink v-for="g in myGames.slice(0, 5)" :key="g.id" class="list-row" :to="`/play/${g.id}`">
+            <span :class="['home-game-thumb', { plain: !g.thumbnail }]"><img v-if="g.thumbnail" :src="g.thumbnail" alt="" loading="lazy"></span>
+            <div>
+              <div class="title">{{ g.title }}</div>
+              <div class="meta">{{ gameMeta(g) || 'Not published yet' }}</div>
+            </div>
+          </NuxtLink>
+          <p v-if="myGames.length > 5" class="mt-8"><NuxtLink to="/account">All {{ myGames.length }} games</NuxtLink></p>
+        </div>
+        <p v-else-if="myGames">No games yet. <a :href="editorUrl">Start one in the editor</a>, or follow <NuxtLink to="/guides/first-game">the first guide</NuxtLink>.</p>
+      </section>
+      <section v-else class="box open" aria-labelledby="how">
         <h2 id="how">How it works</h2>
         <ol class="how-list">
           <li><b>Build your game</b>Write Lua code in the browser editor while Hackatime tracks your coding hours. Don't know how to code? No worries! <NuxtLink to="/guides/first-game">We have guides that help you out.</NuxtLink></li>

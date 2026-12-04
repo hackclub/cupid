@@ -96,11 +96,15 @@ await send('Log.enable');
 await send('Page.enable');
 
 say(`The editor at ${BASE}/editor`);
-await step('it boots: a project, its files, the code editor', async () => {
+await step('it boots to the first-run screen, which makes a blank game: its files, the code editor', async () => {
   await send('Page.navigate', { url: `${BASE}/editor` });
   await waitFor('!!window.studio && !document.querySelector("#app").classList.contains("booting")', 'the editor to boot', 30000);
   await waitFor('!!document.querySelector(".cm-editor")', 'CodeMirror');
-  // A new visitor's first project is the example game, fetched from the site.
+  // A new visitor has no projects: the first-run screen asks how to start.
+  await waitFor('!!document.querySelector(".first-run") && document.querySelector("#app").inert', 'the first-run screen');
+  await click('.first-run [data-choice="blank"]');
+  await click('#first-run-start');
+  await waitFor('!document.querySelector(".first-run") && window.studio.state.project?.name === "My Game"', 'the new project');
   await waitFor(`[...document.querySelectorAll("#file-tree [role=treeitem]")].some((e) => e.textContent.includes("main.lua"))`, 'main.lua in the tree');
 });
 await step('a file opens in a tab, and typing changes it', async () => {

@@ -1,7 +1,8 @@
 <script setup>
-// The top bar: the file panel's toggle, the logo, the project (it opens the
-// Projects dialog), the run controls, sharing, exporting and publishing, the
-// account and its coins, help and settings.
+// The top bar: on the left, the file panel's toggle, the logo and the
+// project (it opens the Projects dialog); on the right, the run controls
+// (above the game), sharing, exporting and publishing, the account and its
+// coins, help and settings.
 import { computed } from 'vue';
 import {
   state, isActiveRun, run, stop, togglePause, toggleSidebar, openProjectsDialog, share, showExportMenu, publish, showHelpMenu, showSettings,
@@ -24,7 +25,8 @@ const canPause = computed(() => state.runState === 'running' || paused.value);
       <span id="project-name" class="project-name">{{ state.project ? state.project.name : 'Loading…' }}</span>
       <span class="chev"><EditorIcon name="chevronDown" :size="14" /></span>
     </button>
-    <span class="topbar-sep" aria-hidden="true" />
+
+    <div class="spacer" />
 
     <div class="toolbar run-controls" role="toolbar" aria-label="Run controls">
       <button id="btn-run" :class="['btn', 'primary', 'run-btn', 'cta', { running: active }]" type="button" :title="active ? 'Save and restart (F5 or Ctrl+Enter)' : 'Save and run (F5 or Ctrl+Enter)'" @click="run()"><EditorIcon name="play" :size="14" /><span class="label">Run</span></button>
@@ -32,8 +34,7 @@ const canPause = computed(() => state.runState === 'running' || paused.value);
       <button id="btn-restart" class="icon-btn" type="button" title="Restart (F5)" aria-label="Restart" :disabled="!active && !state.hasRun" @click="run()"><EditorIcon name="restart" /></button>
       <button id="btn-pause" class="icon-btn" type="button" :title="paused ? 'Resume (F8)' : 'Pause (F8)'" :aria-label="paused ? 'Resume' : 'Pause'" :aria-pressed="String(paused)" :disabled="!canPause" @click="togglePause"><EditorIcon :name="paused ? 'play' : 'pause'" /></button>
     </div>
-
-    <div class="spacer" />
+    <span class="topbar-sep" aria-hidden="true" />
 
     <div class="toolbar" role="toolbar" aria-label="Project actions">
       <button id="btn-share" class="btn ghost" type="button" title="Copy a link that contains this project" @click="share"><EditorIcon name="link" /><span class="label">Share</span></button>

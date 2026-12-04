@@ -52,6 +52,24 @@ end
   },
 };
 
+/**
+ * Coin Chase (examples/starter), the game that the first guide builds. It
+ * isn't in index.json, so it isn't one of the Projects dialog's templates:
+ * only the first-run screen (components/EditorFirstRun.vue) offers it.
+ * `files` is every file in its folder (pages.mjs checks that it still is).
+ */
+export const COIN_CHASE = {
+  id: 'starter',
+  name: 'Coin Chase',
+  files: [
+    'main.lua', 'conf.lua',
+    'sprites/player.png', 'sprites/coin.png', 'sprites/slime.png', 'sprites/heart.png',
+    'sfx/coin.sfx', 'sfx/coin.wav', 'sfx/hurt.sfx', 'sfx/hurt.wav',
+    'music/theme.song', 'music/theme.wav',
+  ],
+  open: ['main.lua'],
+};
+
 let examplesPromise = null;
 
 export function loadExampleIndex() {

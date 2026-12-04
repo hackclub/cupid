@@ -21,7 +21,8 @@ import { createLoveCompletions } from './completions.js';
 import { findLocation } from './console.js';
 import { openPopup, showInPopup } from './runner.js';
 import { readDataTransfer } from './file-tree.js';
-import { BLANK, loadExampleIndex, loadTemplateFiles } from './templates.js';
+import { BLANK, COIN_CHASE, loadExampleIndex, loadTemplateFiles } from './templates.js';
+import FIRST_RUN from './first-run-text.js';
 import { buildLove, buildWebExport, unzipToProjectFiles, slugify } from './exporter.js';
 import { withCupid, isShippedCupid, CUPID_PATH } from './cupid-lib.js';
 import { forgetSave } from './game-saves.js';
@@ -60,6 +61,7 @@ export const state = reactive({
 
   // The shell
   booting: true,
+  firstRun: false, // no projects: the first-run screen (EditorFirstRun.vue) shows, and no project is open
   sidebarVisible: LS.get('lws.sidebar', innerWidth > 860),
   emptyEditor: false, // "No file open"
   preview: null, // {entry, id}: a file shown in #preview
@@ -117,14 +119,8 @@ export async function openProject(id) {
   if (state.project && state.dirty.size) await saveAll({ quiet: true });
   const project = await fs.getProject(id);
   if (!project) return;
-  parts.runner.destroy();
-  for (const path of state.tabs) parts.editor.close(path);
-  parts.assets.closeAll();
-  Object.assign(state, { project, tabs: [], active: null, hasRun: false, lastError: false });
-  onRunnerState('idle');
-  state.saved.clear();
-  state.dirty.clear();
-  state.errors.clear();
+  clearWorkspace(project);
+  state.firstRun = false;
   LS.set('lws.lastProject', id);
 
   state.gameTitle = project.name;
@@ -143,21 +139,67 @@ export async function openProject(id) {
   parts.consolePanel.separator(`Opened ${project.name}`);
 }
 
-/** The project to open when the editor starts: the last one, or a new first game. */
+/** Closes what's open (the game, tabs, tools) and makes `project` (or none) the open one. */
+function clearWorkspace(project) {
+  parts.runner.destroy();
+  for (const path of state.tabs) parts.editor.close(path);
+  parts.assets.closeAll();
+  Object.assign(state, { project, tabs: [], active: null, hasRun: false, lastError: false });
+  onRunnerState('idle');
+  state.saved.clear();
+  state.dirty.clear();
+  state.errors.clear();
+}
+
+/**
+ * The project to open when the editor starts: the one that was open last.
+ * With no projects (a new visitor, or someone who deleted them all), the
+ * first-run screen instead.
+ */
 export async function openFirstProject() {
   const projects = await fs.listProjects();
   const last = LS.get('lws.lastProject');
   const target = projects.find((p) => p.id === last) || projects[0];
-  if (target) {
-    await openProject(target.id);
+  if (target) await openProject(target.id);
+  else showFirstRun();
+}
+
+/** No project is open: the first-run screen (components/EditorFirstRun.vue) asks how to start. */
+function showFirstRun() {
+  if (state.project) {
+    clearWorkspace(null);
+    state.entries = new Map();
+    parts.tree.setEntries([]);
+    showEmptyEditor();
+    refreshPublished();
+  }
+  state.gameTitle = 'Game';
+  document.title = 'Editor · Cupid';
+  state.firstRun = true;
+}
+
+/**
+ * The first-run screen's Start: a new project, made the way the Projects
+ * dialog makes one. choice: 'guide' (a blank project, with the first guide
+ * in a new tab: the guide starts from a blank project), 'blank' or
+ * 'example' (Coin Chase, the game the guide builds).
+ */
+export async function startFirstGame(choice, name) {
+  const guideUrl = `${siteUrl() || location.origin}/guides/first-game`;
+  // The guide opens now, while the click still counts, so the browser
+  // doesn't block the new tab.
+  let guideTab = null;
+  if (choice === 'guide') {
+    guideTab = window.open(guideUrl, '_blank');
+    if (guideTab) guideTab.opener = null;
+  }
+  try {
+    await createFromTemplate(choice === 'example' ? COIN_CHASE : BLANK, name);
+  } catch (e) {
+    toast(FIRST_RUN.failed(e.message), { type: 'error' });
     return;
   }
-  // A new visitor starts with a blank project: the first guide starts
-  // from one too, so that making a game from nothing is the first thing
-  // that people learn.
-  const p = await fs.createProject('My First Game', await loadTemplateFiles(BLANK));
-  await openProject(p.id);
-  parts.consolePanel.info(`Welcome to Cupid! New to making games? The first guide starts from a blank project like this one: ${siteUrl() || location.origin}/guides/first-game (it's also in the Help menu).`);
+  if (choice === 'guide') parts.consolePanel.info(guideTab ? FIRST_RUN.guideOpened(guideUrl) : FIRST_RUN.guideBlocked(guideUrl));
 }
 
 /**
@@ -306,15 +348,9 @@ const projectActions = {
     const current = p.id === state.project?.id;
     await fs.deleteProject(p.id);
     forgetSave(saveKeyOf(p.id));
-    let list = await fs.listProjects();
-    if (current) {
-      if (list.length) await openProject(list[0].id);
-      else {
-        const np = await fs.createProject('My Game', BLANK.files);
-        await openProject(np.id);
-        list = await fs.listProjects();
-      }
-    }
+    const list = await fs.listProjects();
+    if (!list.length) showFirstRun(); // the Projects dialog closes for it
+    else if (current) await openProject(list[0].id);
     toast(`Deleted “${p.name}”`);
     return list;
   },
@@ -714,7 +750,8 @@ export async function filesPicked(kind, files) {
 export async function dropFiles(dataTransfer, onGamePanel) {
   const items = await readDataTransfer(dataTransfer);
   const archives = items.filter((i) => /\.(love|zip)$/i.test(i.path));
-  if (items.length === 1 && archives.length === 1 && onGamePanel) {
+  // With no project open (the first-run screen), a .love opens wherever it lands.
+  if (items.length === 1 && archives.length === 1 && (onGamePanel || !state.project)) {
     await openArchiveAsProject(archives[0].file);
     return;
   }
@@ -1181,6 +1218,7 @@ export function handleShortcut(e, fromGame = false) {
   const key = e.key;
   const lower = key.length === 1 ? key.toLowerCase() : key;
   if (document.querySelector('dialog[open]')) return key === 'F5' && !fromGame; // just block reloads
+  if (state.firstRun) return false; // no project to run, save or search
 
   if (key === 'F5' && !mod) { if (e.shiftKey) stop(); else run(); return true; }
   if (mod && key === 'Enter') { run(); return true; }
