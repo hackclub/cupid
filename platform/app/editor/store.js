@@ -1124,7 +1124,7 @@ export function showHelpMenu(anchor) {
     { label: 'Keyboard shortcuts', icon: 'keyboard', action: () => showSettings('shortcuts') },
     '-',
     { label: 'Guides: make your first game', icon: 'book', action: () => openSite('/guides') },
-    { label: 'How the Cupid YSWS works', icon: 'heart', action: () => openSite('/#how') },
+    { label: 'How the Cupid YSWS works', icon: 'heart', action: () => openSite('/#faq') },
     { label: 'LÖVE documentation', icon: 'book', action: () => window.open('https://love2d.org/wiki/Main_Page', '_blank', 'noopener') },
     { label: 'cupid.lua reference', icon: 'code', action: () => openSite('/docs/cupid') },
     { label: 'Lua compatibility notes', icon: 'info', action: () => window.open('https://github.com/Mostlime12195/cupid#lua-compatibility', '_blank', 'noopener') },

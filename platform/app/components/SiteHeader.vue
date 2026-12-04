@@ -4,11 +4,13 @@
 // its place. Coins count up from what this browser last saw.
 const { account } = useAccount();
 const editorUrl = useEditorUrl();
+const { data: config } = useSiteConfig();
 const signInUrl = useSignInUrl();
 const user = computed(() => account.value.user);
 // The tab of the section the page belongs to is lit. Pages outside the tabs
 // (your account, signing in) light none. Games covers a game's pages,
-// profiles and devlogs, but its tab only shows once you sign in.
+// profiles and devlogs, but its tab only shows once you sign in and an
+// admin has opened the gallery (admins see it before, to check it).
 const route = useRoute();
 const SECTIONS: [RegExp, string][] = [
   [/^\/(games|play|u|devlogs)(\/|$)/, 'games'],
@@ -66,7 +68,7 @@ watch(() => user.value?.coins, (n) => {
     </div>
     <nav class="nav" aria-label="Site">
       <NuxtLink to="/" :aria-current="current('home')">Home</NuxtLink>
-      <NuxtLink v-if="user" to="/games" :aria-current="current('games')">Games</NuxtLink>
+      <NuxtLink v-if="user && (config?.gallery.open || hasRole(user, 'admin'))" to="/games" :aria-current="current('games')">Games</NuxtLink>
       <a :href="editorUrl">Editor</a>
       <NuxtLink to="/shop" :aria-current="current('shop')">Shop</NuxtLink>
       <NuxtLink to="/guides" :aria-current="current('guides')">Guides</NuxtLink>

@@ -1096,4 +1096,4 @@ Ways to build on Coin Chase:
 
 Reference: [cupid.lua](/docs/cupid) and the [LÖVE wiki](https://love2d.org/wiki/Main_Page).
 
-When you have a game of your own ready, publish it from the editor and follow [How it works](/#how) to ship it.
+When you have a game of your own ready, publish it from the editor, then click **Ship this version** on its page. The [FAQ](/#faq) covers what counts.
