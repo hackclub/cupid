@@ -3,7 +3,7 @@
 // game. The guides teach; these say exactly what each function does.
 import { docs } from '~/docs/list';
 
-const DESCRIPTION = 'What each function in cupid.lua, Cupid’s helper library for LÖVE, does, with examples.';
+const DESCRIPTION = 'Function reference for cupid.lua and LÖVE 12.';
 useSeoMeta({ title: 'Docs', description: DESCRIPTION, ogTitle: 'Docs', ogDescription: DESCRIPTION });
 </script>
 
@@ -13,7 +13,7 @@ useSeoMeta({ title: 'Docs', description: DESCRIPTION, ogTitle: 'Docs', ogDescrip
       <div class="section-title">
         <h1>Docs</h1>
       </div>
-      <p class="lead">Function references for Cupid and LÖVE. New to coding? Start with the <NuxtLink to="/guides">guides</NuxtLink>.</p>
+      <p class="lead">Function reference for cupid.lua and LÖVE 12. For a beginner walkthrough, see the <NuxtLink to="/guides">guides</NuxtLink>.</p>
     </div>
     <ul class="guide-list mt-24">
       <li v-for="d in docs" :key="d.slug" class="guide-card plain">
@@ -24,8 +24,8 @@ useSeoMeta({ title: 'Docs', description: DESCRIPTION, ogTitle: 'Docs', ogDescrip
       </li>
       <li class="guide-card plain">
         <div class="guide-card-body">
-          <h2><a href="https://love2d.org/wiki/Main_Page" rel="noopener">The LÖVE wiki</a></h2>
-          <p class="guide-card-summary">Official documentation for LÖVE 12: drawing, sound, input and physics.</p>
+          <h2><a href="https://love2d.org/wiki/Main_Page" rel="noopener">LÖVE wiki</a></h2>
+          <p class="guide-card-summary">Official LÖVE 12 reference for graphics, audio, input, and physics.</p>
         </div>
       </li>
     </ul>

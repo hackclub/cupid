@@ -1,16 +1,14 @@
 # cupid.lua
 
-`cupid.lua` is our LÖVE helper library! It's a small Lua file automatically part of every Cupid project that helps you simplify lots of tedious tasks like collision, sprite loading, input, tweening, and data saving!
+`cupid.lua` is Cupid's helper library for LÖVE. The editor bundles it automatically when you run, export, or publish a project, so it doesn't show up in your file tree. If you put your own `cupid.lua` (or `cupid/init.lua`) in a project, the editor uses yours instead. For desktop LÖVE, download [cupid.lua](/docs/cupid.lua).
 
-To use it, import it at the top of your main Lua file (i.e. `main.lua`):
+Load it at the top of `main.lua`:
 
 ```lua
 local cupid = require("cupid")
 ```
 
-Importing the file lets you use it within your project however you like!
-
-If you plan on using `cupid.lua`'s input, tween, or timer functionality, you need to add the code `cupid.update(dt)` to the top of your `love.update` loop, like so:
+If you use input actions, tweens, or timers, call `cupid.update(dt)` at the top of `love.update`:
 
 ```lua
 function love.update(dt)
@@ -21,7 +19,7 @@ end
 
 ## Example
 
-Imagine a square that you move with the arrow keys or a gamepad. Pressing space would make it jump to a random spot, smoothly, and the position is saved across sessions (meaning you can leave the game and come back and it'll still be there!)
+A square you can move around and bounce to a random spot with [[Space]], saving its position between runs:
 
 ```lua
 local cupid = require("cupid")
@@ -29,7 +27,6 @@ local cupid = require("cupid")
 local box = { x = 100, y = 100, w = 40, h = 40 }
 
 function love.load()
-  -- Loads from the "x" and "y" entries in save data. If those do not exist, then use 100 as a default value
   box.x = cupid.load("x", 100)
   box.y = cupid.load("y", 100)
 end
@@ -37,14 +34,11 @@ end
 function love.update(dt)
   cupid.update(dt)
 
-  -- Uses cupid.input.axis to get a value of -1 for the "left" input and +1 for the "right" input
   box.x = box.x + cupid.input.axis("left", "right") * 200 * dt
-  -- Uses cupid.input.axis to get a value of -1 for the "up" input and +1 for the "down" input
   box.y = box.y + cupid.input.axis("up", "down") * 200 * dt
-  
+
   if cupid.input.pressed("jump") then
     local goal = { x = love.math.random(0, 700), y = love.math.random(0, 500) }
-    -- When it lands, remember where.
     cupid.tween(box, 0.4, goal, "outBack", function()
       cupid.save("x", box.x)
       cupid.save("y", box.y)
@@ -59,27 +53,27 @@ end
 
 ## Saving
 
-On Cupid, a game can't keep files: anything that it writes with `love.filesystem` is gone when it stops. To keep a value for the next time the game runs, like a best score or which levels you've beaten, use `cupid.save` and `cupid.load`.
+On Cupid, files written with `love.filesystem` disappear when a game stops. Use `cupid.save` and `cupid.load` to keep data like high scores or settings between runs.
 
 ### cupid.save(name, value)
 
-Keeps `value` under `name`. Saving `nil` forgets it.
+Stores `value` under `name`. Saving `nil` deletes `name`.
 
 ```lua
 cupid.save("best", 120)
 cupid.save("settings", { music = true, volume = 0.8 })
-cupid.save("best", nil) -- forgets the best score
+cupid.save("best", nil) -- removes the saved value
 ```
 
-- `name` is 1 to 32 letters, digits, `-` and `_`.
-- `value` is `true`, `false`, a number, text, or a table of those: a list (`{ 3, 1, 2 }`) or a table with text keys (`{ x = 10, name = "Bea" }`). Tables can hold tables, 16 deep at most.
-- All of a game's saves together get 4 KB (`cupid.SAVE_LIMIT`, 4096 bytes), counted as the JSON text that they're kept as.
+- `name`: 1 to 32 ASCII letters, digits, `-`, or `_`.
+- `value`: `boolean`, finite `number` (no `nan` or infinity), UTF-8 `string`, or a `table` of those. A table must be either a contiguous list (`1..n` with no `nil` gaps) or a string-keyed map (not both), nested at most 16 levels deep.
+- Total size: all saves for a game share 4 KB (`cupid.SAVE_LIMIT`, `4096` bytes), measured as the stored JSON text.
 
-The limits are small on purpose: keep what matters, not everything. When a save breaks a rule, `cupid.save` stops the game with an error that says which rule, so that you find out while you make the game. Nothing is saved then.
+If a save breaks any of these rules, `cupid.save` raises a Lua error naming the rule and leaves existing saves unchanged.
 
 ### cupid.load(name, default)
 
-Gives back the value saved under `name`. If there isn't one, it gives `default`, or `nil` if you leave `default` out.
+Returns the value stored under `name`, or `default` (`nil` if omitted) when none is saved. Raises a Lua error if `name` is invalid.
 
 ```lua
 local best = cupid.load("best", 0)
@@ -88,7 +82,7 @@ local settings = cupid.load("settings", { music = true, volume = 1 })
 
 ### cupid.saveSize()
 
-How many bytes all of the game's saves take now, out of `cupid.SAVE_LIMIT`.
+Returns how many bytes all current saves take as JSON (`2` bytes when empty, for `{}`), out of `cupid.SAVE_LIMIT`.
 
 ```lua
 print(("Saves: %d of %d bytes"):format(cupid.saveSize(), cupid.SAVE_LIMIT))
@@ -96,25 +90,27 @@ print(("Saves: %d of %d bytes"):format(cupid.saveSize(), cupid.SAVE_LIMIT))
 
 ### cupid.SAVE_LIMIT
 
-4096: how many bytes all of a game's saves can take together. It's there to read: Cupid keeps at most 4 KB of saves for a game, whatever it says.
+`4096`: the byte cap for all of a game's saves combined. Read-only; Cupid enforces the 4 KB limit regardless of changes to this field.
 
 ### Where saves go
 
-On Cupid, saves stay in the browser of whoever plays: on your game's page, and in the editor for each project. Someone who plays in another browser starts fresh. In desktop LÖVE, they go to `cupid-save.json` in the game's save folder.
+On Cupid, saves are stored in the player's browser, separate per published game page and per editor project. In desktop LÖVE, they are written to `cupid-save.json` in LÖVE's save directory.
 
 ## Sprites
 
 ### cupid.sprite(path)
 
-Loads an image from the sprite editor, with its animation: the editor keeps the number of frames and their speed inside the PNG. It gives a table:
+Loads a PNG image at `path` and reads any animation metadata (`frames` and `fps`) that the sprite editor writes into the file. Sets the image filter to `"nearest"` so pixel art stays sharp when scaled.
 
-- `image`: the image, with its frames side by side
-- `quads`: one quad for each frame, `quads[1]` to `quads[frames]`
-- `frames`: how many frames there are (1 for a still image)
-- `fps`: how many frames a second to play, as set in the sprite editor
-- `width`, `height`: the size of one frame
+Returns a table:
 
-It gives `nil` if the image can't be loaded (and prints why in the console). Loading the same path again gives the same table, so you can call it where it's handy. It sets the image's filter to `"nearest"`, which keeps pixel art sharp when you draw it bigger.
+- `image`: LÖVE `Image` with frames arranged side by side
+- `quads`: list of LÖVE `Quad`s, `quads[1]` through `quads[frames]`
+- `frames`: frame count (`1` for a still image, or if the image width isn't divisible by the frame count)
+- `fps`: playback speed in frames per second (defaults to `8` if not set in the PNG)
+- `width`, `height`: pixel dimensions of a single frame
+
+Results are cached by `path`, so repeat calls return the same table. If the image fails to load, `cupid.sprite` prints a message to the console and returns `nil`.
 
 ```lua
 local hero = cupid.sprite("sprites/hero.png")
@@ -130,15 +126,13 @@ function love.draw()
 end
 ```
 
-`% hero.frames` starts the animation over after its last frame, and `+ 1` is there because lists in Lua start at 1.
-
 ## Collision
 
-These check if two things touch. A **box** is a table with `x` and `y` (its top left corner) and `w` and `h` (or `width` and `height`), like `{ x = 10, y = 20, w = 16, h = 16 }`.
+A **box** is a table with `x` and `y` (its top-left corner) and `w` and `h` (or `width` and `height`; missing dimensions default to `0`), such as `{ x = 10, y = 20, w = 16, h = 16 }`.
 
 ### cupid.overlaps(a, b)
 
-`true` if boxes `a` and `b` overlap. A box doesn't overlap itself, and `nil` doesn't overlap anything, so you can check one thing against a whole list:
+Returns `true` if boxes `a` and `b` overlap strictly (touching edges return `false`). Returns `false` if either argument is `nil` or `a == b`, so you can check one box against a whole list safely:
 
 ```lua
 for _, coin in ipairs(coins) do
@@ -150,7 +144,7 @@ end
 
 ### cupid.pointInside(box, x, y)
 
-`true` if the point `x`, `y` is inside the box: the mouse on a button, say.
+Returns `true` if the point `(x, y)` lies inside `box` (`x >= box.x`, `x < box.x + w`, `y >= box.y`, `y < box.y + h`).
 
 ```lua
 function love.mousepressed(x, y, button)
@@ -162,11 +156,11 @@ end
 
 ### cupid.rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh)
 
-The same as `cupid.overlaps`, with numbers instead of tables: two rectangles, each with its top left corner, width and height.
+Same strict overlap check as `cupid.overlaps`, using numbers (top-left corner, width, height) instead of box tables.
 
 ### cupid.circlesOverlap(ax, ay, ar, bx, by, br)
 
-`true` if two circles overlap. `x` and `y` are their middles and `r` their radiuses. Circles suit round things, and things that turn.
+Returns `true` if two circles overlap strictly (`distance < ar + br`), where `x` and `y` are center coordinates and `r` is radius.
 
 ```lua
 if cupid.circlesOverlap(ball.x, ball.y, 8, enemy.x, enemy.y, 12) then
@@ -176,31 +170,31 @@ end
 
 ### cupid.move(box, dx, dy, solids)
 
-Moves `box` by `dx` across and `dy` down, and stops it at the boxes in the list `solids`: walls, floors, platforms. Moving straight into a wall stops the box against it; moving into it at an angle slides the box along it. Other engines call this "move and slide".
+Moves `box` by `dx` across and `dy` down, updating `box.x` and `box.y`, while stopping and sliding against the solid boxes in `solids` (optional list; defaults to `{}`).
 
-It changes `box.x` and `box.y`, and gives back what the box bumped into:
+Returns a collision table:
 
-- `left`, `right`, `up`, `down`: `true` if a solid stopped the box on that side. `down` means that it's standing on something.
-- `solids`: a list of the solids that it touched.
+- `left`, `right`, `up`, `down`: `true` if a solid stopped `box` on that side (`down` is `true` while standing on a floor or ledge)
+- `solids`: list of the distinct solids touched during this call
 
-A platformer: gravity pulls the player down, the floor and ledges hold them up, and they can only jump while they're standing on something.
+Platformer example:
 
 ```lua
 local cupid = require("cupid")
 
 local walls = {
-  { x = 0, y = 560, w = 800, h = 40 },   -- the floor
-  { x = 300, y = 430, w = 200, h = 20 }, -- a ledge
+  { x = 0, y = 560, w = 800, h = 40 },
+  { x = 300, y = 430, w = 200, h = 20 },
 }
 local player = { x = 100, y = 100, w = 32, h = 32, vy = 0 }
 
 function love.update(dt)
   cupid.update(dt)
-  player.vy = player.vy + 900 * dt -- gravity
+  player.vy = player.vy + 900 * dt
   local dx = cupid.input.axis("left", "right") * 200 * dt
   local hit = cupid.move(player, dx, player.vy * dt, walls)
   if hit.down or hit.up then
-    player.vy = 0 -- landed, or bumped a ceiling
+    player.vy = 0
   end
   if hit.down and cupid.input.pressed("jump") then
     player.vy = -450
@@ -215,36 +209,34 @@ function love.draw()
 end
 ```
 
-In a top-down game, it's the same without gravity: `cupid.move(player, dx, dy, walls)`.
+In a top-down game, pass `dx` and `dy` directly without gravity: `cupid.move(player, dx, dy, walls)`.
 
-A few things to know:
+Behavior notes:
 
-- It moves across first, then up and down, in small steps, so that a fast box can't skip through a thin wall.
-- A solid that the box already overlaps doesn't stop it, so a box that starts inside a wall can walk out.
-- It works with boxes, not circles or slopes.
-- It doesn't push the solids that it bumps into. To push a crate, check if `hit.solids` has the crate, and move the crate too.
+- Moves in substeps no larger than half the smallest box dimension (minimum `0.5` px), sliding `x` then `y` per substep, so fast boxes don't skip through thin solids.
+- Ignores `box` itself if it is in `solids`, and ignores any solid `box` already overlaps at the start of a slide so an overlapping box can move out.
+- Works with axis-aligned boxes only (no circles or slopes).
+- Does not move the solids it hits. To push a crate, check `hit.solids` and move it yourself.
 
 ## Input
 
-Instead of checking keys one by one, give each action in your game a name and the keys and buttons that do it. Then the same code works with a keyboard, a mouse and a gamepad, and players can use whichever keys they find natural.
+Binds named actions to keyboard keys, mouse buttons, and gamepad buttons so one check handles all of them. Call `cupid.update(dt)` (or `cupid.input.update()`) once per frame.
 
-These actions are there from the start:
+Built-in actions:
 
-- `"left"`: the left arrow, [[A]], and left on a gamepad's d-pad
-- `"right"`: the right arrow, [[D]], and right on the d-pad
-- `"up"`: the up arrow, [[W]], and up on the d-pad
-- `"down"`: the down arrow, [[S]], and down on the d-pad
-- `"jump"`: [[Space]], and the A button on a gamepad
-
-Call `cupid.update(dt)` in `love.update` for any of this to work.
+- `"left"`: left arrow, [[A]], gamepad d-pad left
+- `"right"`: right arrow, [[D]], gamepad d-pad right
+- `"up"`: up arrow, [[W]], gamepad d-pad up
+- `"down"`: down arrow, [[S]], gamepad d-pad down
+- `"jump"`: [[Space]], gamepad A button
 
 ### cupid.input.bind(name, keys)
 
-Gives the action `name` its keys and buttons, and replaces any that it had. `keys` is a list, or one name on its own:
+Sets the bindings for `name`, replacing any previous bindings. `keys` can be a list of strings or a single string:
 
-- a key, by LÖVE's name for it: `"space"`, `"left"`, `"return"`, `"escape"`, `"a"`, `"1"`
-- a mouse button: `"mouse:1"` (left), `"mouse:2"` (right), `"mouse:3"` (middle)
-- a gamepad button: `"pad:a"`, `"pad:b"`, `"pad:x"`, `"pad:y"`, `"pad:start"`, `"pad:back"`, `"pad:guide"`, `"pad:leftshoulder"`, `"pad:rightshoulder"`, `"pad:leftstick"`, `"pad:rightstick"` (pressing a stick in), `"pad:dpup"`, `"pad:dpdown"`, `"pad:dpleft"` and `"pad:dpright"`
+- LÖVE key names: `"space"`, `"left"`, `"return"`, `"escape"`, `"a"`, `"1"`, `"f1"`, etc.
+- Mouse buttons: `"mouse:1"` (left), `"mouse:2"` (right), `"mouse:3"` (middle), or any button number
+- Gamepad buttons: `"pad:a"`, `"pad:b"`, `"pad:x"`, `"pad:y"`, `"pad:start"`, `"pad:back"`, `"pad:guide"`, `"pad:leftshoulder"`, `"pad:rightshoulder"`, `"pad:leftstick"`, `"pad:rightstick"`, `"pad:dpup"`, `"pad:dpdown"`, `"pad:dpleft"`, `"pad:dpright"`
 
 ```lua
 function love.load()
@@ -254,21 +246,19 @@ function love.load()
 end
 ```
 
-A name that LÖVE doesn't know (like `"spacebar"`) stops the game with an error that says so.
+Passing an unknown key or button name (such as `"spacebar"`) raises a Lua error.
 
 ### cupid.input.down(name)
 
-`true` while the action is held down: for walking, aiming, or charging up.
+Returns `true` while any binding for `name` is held. Raises a Lua error if `name` has not been bound.
 
 ### cupid.input.pressed(name)
 
-`true` only in the frame when the action starts: for jumping, shooting once, or picking a menu item. A tap so quick that it starts and ends between two frames still counts.
+Returns `true` only on the frame the action begins, including quick taps that start and end between two frames. Raises a Lua error if `name` has not been bound.
 
 ### cupid.input.released(name)
 
-`true` only in the frame when the action stops.
-
-Together, they can charge up a shot while you hold the button:
+Returns `true` only on the frame the action stops (including quick taps between frames). Raises a Lua error if `name` has not been bound.
 
 ```lua
 function love.load()
@@ -285,7 +275,7 @@ end
 
 ### cupid.input.axis(negative, positive)
 
-`-1`, `0` or `1`: `-1` while only the first action is down, `1` while only the second is, and `0` while both or neither are. It makes moving one line:
+Returns `-1` when only `negative` is down, `1` when only `positive` is down, and `0` when both or neither are down.
 
 ```lua
 player.x = player.x + cupid.input.axis("left", "right") * player.speed * dt
@@ -293,48 +283,46 @@ player.x = player.x + cupid.input.axis("left", "right") * player.speed * dt
 
 ### cupid.input.actions
 
-The actions and their keys, like `{ jump = { "space", "pad:a" }, … }`, for a settings screen that shows them. Change them with `cupid.input.bind`.
+Table mapping each bound action name to its list of binding strings, such as `{ jump = { "space", "pad:a" } }`. Use `cupid.input.bind` to change bindings.
 
 ## Tweens and timers
 
-A **tween** changes numbers smoothly over time: a menu that slides in, a coin that grows when you pick it up, a door that opens. Timers call a function later. Both run in `cupid.update(dt)`.
+Tweens change numbers smoothly over time; timers call functions later. Both run inside `cupid.update(dt)`.
 
 ### cupid.tween(target, seconds, goal, easing, onDone)
 
-Changes the numbers in the table `target` to the ones in `goal`, over `seconds`. `easing` (optional) is how the change speeds up and slows down: a name from the list below, or a function. `onDone` (optional) is called with `target` when it ends.
+Changes numeric fields on `target` smoothly to the values in `goal` over `seconds` (clamped to `0` or more). `easing` (optional, defaults to `"linear"`) is a name from `cupid.ease` or a function taking a progress value from `0` to `1`. `onDone` (optional) is called as `onDone(target)` when the tween finishes.
 
 ```lua
--- Slide the menu in from the left, slowing down at the end.
 menu.x = -300
 cupid.tween(menu, 0.5, { x = 40 }, "outQuad")
 
--- Fade a message out, then remove it.
 cupid.tween(message, 1, { alpha = 0 }, "linear", function()
   message.visible = false
 end)
 ```
 
-Only numbers can tween, and they have to be numbers in both tables. A new tween on the same number of the same table replaces the old one, so you can start one again before the last one ends.
+Every key in `goal` must be a number in both `target` and `goal`, or `cupid.tween` raises a Lua error. Unknown easing names also raise a Lua error. Starting a new tween on the same `target` and key takes over that key from any earlier active tween.
 
-It gives a handle: `handle:cancel()` stops the tween where it is.
+Returns a handle; call `handle:cancel()` to stop the tween in place.
 
-### Easings: cupid.ease
+### cupid.ease
 
-The easings' names, for `cupid.tween`. **in** starts slowly, **out** ends slowly, and **inOut** does both.
+Easing curves for `cupid.tween`. `in` starts slowly, `out` ends slowly, and `inOut` does both:
 
-- `"linear"`: the same speed all the way (what you get if you leave it out)
-- `"inQuad"`, `"outQuad"`, `"inOutQuad"`: gentle
-- `"inCubic"`, `"outCubic"`, `"inOutCubic"`: a little stronger
-- `"inSine"`, `"outSine"`, `"inOutSine"`: the gentlest
-- `"inBack"`, `"outBack"`: goes a little past the goal, then back (good for things that pop in)
+- `"linear"`: constant speed (default)
+- `"inQuad"`, `"outQuad"`, `"inOutQuad"`: mild curve
+- `"inCubic"`, `"outCubic"`, `"inOutCubic"`: steeper curve
+- `"inSine"`, `"outSine"`, `"inOutSine"`: gentlest curve
+- `"inBack"`, `"outBack"`: overshoots slightly before settling
 - `"outElastic"`: wobbles around the goal like a spring
-- `"outBounce"`: bounces at the end, like a ball landing
+- `"outBounce"`: bounces at the end
 
-They're in `cupid.ease` too, as functions that take a time from 0 to 1 and give how far along the tween is. You can use them yourself: `cupid.ease.outBounce(0.5)`.
+Each easing is also callable as a function taking `t` from `0` to `1`, such as `cupid.ease.outBounce(0.5)`.
 
 ### cupid.after(seconds, fn)
 
-Calls `fn` once, after `seconds`.
+Calls `fn()` once after `seconds`. Returns a handle.
 
 ```lua
 cupid.after(3, function()
@@ -344,13 +332,11 @@ end)
 
 ### cupid.every(seconds, fn, count)
 
-Calls `fn` again and again, every `seconds`. It stops when `fn` returns `false`, after `count` times if you give a count, or when you cancel it.
+Calls `fn()` every `seconds`. Stops if `fn()` returns `false`, after `count` calls (when `count` is given), or when canceled. Returns a handle.
 
 ```lua
--- A new enemy every 2 seconds.
 cupid.every(2, spawnEnemy)
 
--- Count down from 3.
 local count = 3
 cupid.every(1, function()
   count = count - 1
@@ -359,7 +345,7 @@ end, 3)
 
 ### cupid.cancel(handle)
 
-Stops a tween or a timer, like `handle:cancel()`. It does nothing if `handle` is `nil`, so you can cancel something that might not have started.
+Stops a tween or timer, identical to `handle:cancel()`. Safe to call with `nil`.
 
 ```lua
 local blink = cupid.every(0.2, function() visible = not visible end)
@@ -372,7 +358,7 @@ visible = true
 
 ### cupid.update(dt)
 
-Reads the input and runs the tweens and timers. Call it once a frame, at the top of `love.update`:
+Calls `cupid.input.update()` and advances active tweens and timers by `dt`. Call once per frame at the top of `love.update`:
 
 ```lua
 function love.update(dt)
@@ -380,31 +366,31 @@ function love.update(dt)
 end
 ```
 
-If you don't use input, tweens or timers, you don't need it.
+Skip it if you don't use input actions, tweens, or timers.
 
-## Other things
+## Other functions
 
 ### cupid.json.decode(text)
 
-Turns JSON text into Lua values: objects become tables with text keys, arrays become lists. It gives `nil` and a message if the text isn't valid JSON.
+Parses JSON text into Lua values: objects become string-keyed tables, arrays become lists, and `null` becomes `nil`. Returns `nil, errorMessage` if the input isn't valid JSON or has trailing text.
 
 ```lua
-local data, problem = cupid.json.decode('{"name": "Bea", "scores": [3, 1, 2]}')
+local data, err = cupid.json.decode('{"name": "Bea", "scores": [3, 1, 2]}')
 if data then
   print(data.name, data.scores[1])
 else
-  print("Couldn't read it: " .. problem)
+  print("Decode error: " .. err)
 end
 ```
 
 ### cupid.keypressed(key), cupid.mousepressed(x, y, button), cupid.gamepadpressed(joystick, button)
 
-You don't need these in most games: `cupid.lua` sees key, mouse and gamepad presses by itself, before your `love.keypressed` runs. If your game has its own `love.run` and doesn't use `love.handlers`, call them from your event loop so that `cupid.input.pressed` catches quick taps.
+`cupid.lua` hooks these into `love.handlers` automatically when required, running before your own `love.keypressed` and related callbacks. Only call them directly if you replace `love.run` without using `love.handlers`, so `cupid.input.pressed` still catches quick taps.
 
 ### cupid.input.update()
 
-Reads the input. `cupid.update(dt)` calls it for you; call it yourself only if you run tweens and timers without `cupid.update`.
+Updates input action states for the current frame. `cupid.update(dt)` already calls it; call it directly only if you want input updates without advancing tweens and timers.
 
 ### cupid.version
 
-The library's version, as text: `"1.1"`.
+Library version string: `"1.1"`.

@@ -4,7 +4,7 @@
 // numbered and the first is where to start.
 import { duration, guides } from '~/guides/list';
 
-const DESCRIPTION = 'Step-by-step guides to making a game with LÖVE and Lua in your browser. You don’t need to know how to code yet.';
+const DESCRIPTION = 'Walkthroughs for making LÖVE games in the browser editor. No coding experience required.';
 useSeoMeta({ title: 'Guides', description: DESCRIPTION, ogTitle: 'Guides', ogDescription: DESCRIPTION });
 const editorUrl = useEditorUrl();
 // The level and how long a guide takes.
@@ -17,12 +17,12 @@ const meta = (level: string, minutes: number) => [level, duration(minutes)].filt
       <div class="section-title">
         <h1>Guides</h1>
       </div>
-      <p class="lead">Step-by-step guides to making LÖVE games in the editor. No coding experience needed.</p>
+      <p class="lead">Make LÖVE games in the browser editor. No coding experience required.</p>
     </div>
 
     <div v-if="!guides.length" class="empty mt-24">
       <h3>The guides aren’t ready yet.</h3>
-      <p class="muted">Until they are, open the editor and try one of its examples.</p>
+      <p class="muted">Try an example in the editor in the meantime.</p>
       <a class="c-btn primary" :href="editorUrl">Open the editor</a>
     </div>
     <ol v-else class="guide-list mt-24">
@@ -35,6 +35,6 @@ const meta = (level: string, minutes: number) => [level, duration(minutes)].filt
         </div>
       </li>
     </ol>
-    <p class="mt-24 muted">Looking up a function? See <NuxtLink to="/docs/cupid">cupid.lua</NuxtLink> or the <a href="https://love2d.org/wiki/Main_Page" rel="noopener">LÖVE wiki</a>.</p>
+    <p class="mt-24 muted">Reference: <NuxtLink to="/docs/cupid">cupid.lua</NuxtLink> and the <a href="https://love2d.org/wiki/Main_Page" rel="noopener">LÖVE wiki</a>.</p>
   </div>
 </template>

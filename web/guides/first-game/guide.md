@@ -1,28 +1,24 @@
 # Make your first game
 
-In this guide you make **Coin Chase** from a blank project. You move around a room, collect coins, and keep away from the slimes that bounce off the walls. It's a small game, but it has the parts that most games need: drawing, moving, walls and collisions, lists, a score, game over, sound and saving.
+Build **Coin Chase** from a blank project. You move around a walled room to collect spinning coins while avoiding slimes that bounce off the walls.
 
-![Coin Chase: a pink square, a coin and two slimes in a room with walls](images/finished.png)
+![Coin Chase: a pink square, a coin, and two slimes in a room with walls](images/finished.png)
 
-Every step ends with a game that runs. You can stop after any step and come back later: the editor keeps your project in this browser.
+Every step ends with a runnable game. The editor saves your project in this browser, so you can stop after any step and pick up later.
 
 ## Before you start
 
-You don't need to know how to code. You need about an hour and a half, a keyboard, and the [editor](/editor/).
+You don't need any coding experience. Open the [editor](/editor/) in another tab and type the code yourself instead of copying it. At the end of each step, you can open the checkpoint to compare your `main.lua` against the full file.
 
-**Type the code yourself** rather than copying it. Typing makes you read every line, and you'll learn to spot your own typos, which is a big part of programming. When something doesn't work, compare your code with the whole file at the end of the step: it shows what `main.lua` should look like by then.
+- Press [[F5]] (or click **Run**) to save and run the game on the right. Click the game screen before pressing keys in it.
+- The **console** below the game prints errors and anything you pass to `print`. Error lines name the file and line number, such as `main.lua:12`.
+- Lines starting with `--` are comments. Lua ignores them.
 
-A few things about the editor:
+## Step 1: Draw a square
 
-- [[F5]] (or the **Run** button) saves your files and runs the game on the right. Click the game before you press keys in it.
-- The **console** under the game shows errors and anything that you `print`. Read the error: it names the file and the line, like `main.lua:12`.
-- Lines that start with `--` are comments. Lua skips them, so they're notes for people. You can leave them out, but they help you remember what the code does.
+Open the editor, click your project name in the top bar, choose **Blank** under **New project**, name it Coin Chase, and click **Create**.
 
-## Step 1: A window with something in it
-
-Open the editor, click your project's name at the top, and under **New project** choose **Blank**. Name it Coin Chase and click **Create**.
-
-A blank project has two files. `conf.lua` sets up the window before the game starts. Open it and change it to this:
+A blank project has two files. `conf.lua` configures the window before the game starts. Replace its contents with:
 
 ```lua conf.lua
 function love.conf(t)
@@ -32,7 +28,7 @@ function love.conf(t)
 end
 ```
 
-`main.lua` is the game itself. It already has a small example in it. Delete all of it, and type this:
+`main.lua` holds the game code. Delete the starter code in it and type:
 
 ```lua
 -- Coin Chase
@@ -50,29 +46,29 @@ function love.draw()
 end
 ```
 
-LÖVE calls `love.draw` about 60 times a second, and what it draws is what you see. Press [[F5]]: you get a purple floor with a pink square in the middle. The square stands in for the player until you draw one.
+LÖVE calls `love.draw` roughly 60 times a second to paint each frame. Press [[F5]] to see a purple floor with a pink square in the center.
 
-![A pink square in the middle of a purple screen](images/step-01.png)
+![A pink square in the center of a purple screen](images/step-01.png)
 
-Positions on the screen are in pixels. `x` counts from the left edge and `y` counts from the **top**, so a bigger `y` is lower down. The window is 800 pixels wide and 600 tall. `rectangle` takes the top left corner of the box, then its width and height, so a 32-pixel square at 384, 284 sits in the middle: 384 is half of 800, minus half of 32.
+Screen positions are measured in pixels from the top-left corner: `x` increases to the right and `y` increases downward. `rectangle` takes the top-left corner, width, and height. In an 800 by 600 window, a 32-pixel square at `(384, 284)` lands in the center (half of 800 minus half of 32).
 
-Colors are three numbers from 0 to 1: how much red, green and blue. `setColor(1, 0.36, 0.6)` is all the red, some blue and a little green, which makes pink. Each `setColor` stays in effect for everything that's drawn after it.
+Colors use three numbers from `0` to `1` for red, green, and blue. `setColor(1, 0.36, 0.6)` mixes full red, a little green, and some blue into pink. A color stays active until the next `setColor` call.
 
-> **Try it:** Make the square yellow (lots of red and green, no blue), then make it bigger. Put it back as it was before you go on.
+> **Try it:** Make the square yellow (high red and green, zero blue), then make it bigger. Put the numbers back before continuing.
 
 ::: checkpoint
 
 ## Step 2: Move the square
 
-To move the square, you need numbers that change. Put this line under the comment at the top of `main.lua`:
+To move the square, store its position in numbers that can change. Put this line under the top comment in `main.lua`:
 
 ```lua
 local player = { x = 384, y = 284, w = 32, h = 32, speed = 200 }
 ```
 
-`local` makes a **variable**: a name for a value. `player` is a **table**: one value that holds several named ones. `player.x` and `player.y` are where the square is, `player.w` and `player.h` are its width and height, and `player.speed` is how many pixels it moves in a second.
+`local` creates a **variable**, a name holding a value. `player` is a **table**, which groups named values together: position (`x`, `y`), size (`w`, `h`), and movement speed in pixels per second (`speed`).
 
-LÖVE calls `love.update` before each `love.draw`. Put this between the `player` line and `love.draw`:
+LÖVE calls `love.update(dt)` before every `love.draw`. Add it between `player` and `love.draw`:
 
 ```lua
 function love.update(dt)
@@ -88,11 +84,9 @@ function love.update(dt)
 end
 ```
 
-`dt` is the time since the last update, in seconds: about 0.016. Moving by `speed * dt` in each update adds up to `speed` pixels a second, whether the computer runs the game at 30 or 144 updates a second.
+`dt` is the time since the last update in seconds (about `0.016`). Multiplying `speed * dt` moves the square at `speed` pixels per second regardless of frame rate. `dx` and `dy` hold how far to move this frame; each `if` changes one while its arrow key is held, with negative values going left or up.
 
-`dx` and `dy` are how far to move across and down in this update. They start at 0, and each `if` changes one of them while its arrow key is held: left is a negative `dx`, and up is a negative `dy`.
-
-Last, draw the square where the player is:
+Update `love.draw` so it uses `player`'s coordinates and size:
 
 ```lua
 function love.draw()
@@ -107,25 +101,25 @@ end
 
 Press [[F5]], click the game, and hold the arrow keys.
 
-> **If it doesn't work:** An error like `attempt to index global 'player' (a nil value)` means that Lua doesn't know `player` where you used it. Check the spelling, and check that the `local player` line is **above** the functions that use it: Lua reads the file from top to bottom.
+> **If it doesn't work:** An error like `attempt to index global 'player' (a nil value)` means Lua couldn't find `player` on that line. Check the spelling and make sure `local player` sits **above** the functions that use it, since Lua reads top to bottom.
 
-> **Try it:** Change `speed` to 600, then to 50. Which feels best?
+> **Try it:** Set `speed` to `600`, then to `50`, and run the game each time.
 
 ::: checkpoint
 
-## Step 3: Draw the player
+## Step 3: Draw a sprite
 
-Time for some art. In the file panel, click **+ Sprite** and name the file `player.png`. The editor makes `sprites/player.png` and opens the sprite editor. A new sprite is 32 by 32 pixels. Ours are 16 by 16, which is less to draw: click **Size**, pick **16** and click **Apply**.
+In the file panel, click **+ Sprite** and name it `player.png`. The editor creates `sprites/player.png` and opens the sprite editor. A new sprite starts at 32 by 32 pixels; click **Size**, pick **16**, and click **Apply** so you have a 16 by 16 grid.
 
-Draw the player as simply as you like. Ours is just a pink square, a little lighter at the top left corner and darker along the right and bottom edges. Fill the whole grid, or most of it, since the drawing is stretched to the size of the player's box. Your drawing saves when you run the game.
+Draw a simple player shape filling most of the grid, since the code scales it to fill the player's 32 by 32 box. Your sprite saves automatically when you run the game.
 
-Add a table for images under `player`:
+Add an empty table for loaded images under `player`:
 
 ```lua
 local images = {}
 ```
 
-This function draws an image so that it fills a box. Put it under `images`:
+Add a function under `images` that scales any image to fill a box:
 
 ```lua
 -- Draws an image to fill a box, whatever size you drew it in the sprite
@@ -137,9 +131,9 @@ local function drawSprite(image, box)
 end
 ```
 
-`love.graphics.draw` takes the image, where to put its top left corner, how much to turn it, and how much to stretch it across and down. The box is 32 pixels wide, so a 16-pixel sprite gets a `scaleX` of 2. If you drew a 32-pixel sprite after all, it's 1, and it still fits.
+`love.graphics.draw` takes the image, its top-left position, rotation in radians (`0`), and horizontal and vertical scale. Dividing `box.w` by `image:getWidth()` gives `2` for a 16-pixel sprite in a 32-pixel box, or `1` if you kept a 32-pixel canvas.
 
-LÖVE calls `love.load` once, when the game starts. It's where you load files. Put it under `drawSprite`:
+LÖVE calls `love.load` once at startup, which is where files get loaded. Put it under `drawSprite`:
 
 ```lua
 function love.load()
@@ -150,7 +144,7 @@ function love.load()
 end
 ```
 
-Then draw the sprite instead of the square:
+Replace the pink square in `love.draw` with the sprite:
 
 ```lua
 function love.draw()
@@ -163,25 +157,23 @@ function love.draw()
 end
 ```
 
-![The player's sprite on the floor](images/step-03.png)
+![The player sprite on the purple floor](images/step-03.png)
 
-> **Why?** `setColor(1, 1, 1)` comes before the sprite because the color also tints images. White leaves them as you drew them; try pink to see the difference.
+> **Why?** `setColor` tints images too. Setting it to white (`1, 1, 1`) draws the sprite in its original colors.
 
-> **If it doesn't work:** `Could not open file sprites/player.png` means that the file has a different name or folder. It must be `player.png` inside `sprites`, all lowercase.
+> **If it doesn't work:** `Could not open file sprites/player.png` means the path or letter case doesn't match. The file must be lowercase `player.png` inside `sprites`.
 
 ::: checkpoint
 
-## Step 4: Walls
+## Step 4: Add walls
 
-A room needs walls. Each wall is a box, just like the player: `x`, `y`, `w` and `h`. There are ten of them, so they go in a **list**: a table that holds things in order.
-
-Put the size of the screen under the comment at the top, above `player`:
+Each wall is a box with `x`, `y`, `w`, and `h`. Put the screen dimensions above `player`:
 
 ```lua
 local WIDTH, HEIGHT = 800, 600
 ```
 
-And the walls under `player`:
+Add a `walls` **list** (a table holding unnamed values in order) under `player`:
 
 ```lua
 -- The walls. Each one is a box: x and y are its top left corner, and w
@@ -202,9 +194,9 @@ local walls = {
 }
 ```
 
-`WIDTH` and `HEIGHT` are in capitals because they never change. The first four walls are 40 pixels thick and go around the edges of the screen; `WIDTH - 40` is 40 pixels in from the right edge.
+`WIDTH` and `HEIGHT` are uppercase by convention because they stay constant. The first four boxes form a 40-pixel border around the screen; `WIDTH - 40` places the right wall 40 pixels from the right edge.
 
-To draw them, `love.draw` goes through the list with a `for` loop. `ipairs(walls)` gives each wall in turn, and the code inside the loop runs once for each one:
+Draw every wall in `love.draw` using a `for` loop. `ipairs(walls)` steps through the list in order; `_` discards each item's index because the loop only uses `wall`:
 
 ```lua
 function love.draw()
@@ -223,22 +215,17 @@ function love.draw()
 end
 ```
 
-![A room with walls around it and six walls inside](images/step-04.png)
+![A room with border walls and six interior walls](images/step-04.png)
 
-Run the game and walk into a wall: you go right through it. Drawing a wall doesn't make it solid. That's the next step.
+Run the game and walk into a wall. You pass straight through because nothing checks for collisions yet.
 
-> **Try it:** Add an eleventh wall to the list. Remember the comma between walls.
+> **Try it:** Add another wall to the list, with a comma after the wall before it.
 
 ::: checkpoint
 
-## Step 5: Bump into walls
+## Step 5: Stop at walls
 
-To stop at a wall, the game has to know when the player is **in** one. Two boxes overlap when each one starts before the other one ends, both across and down. Across, that's two checks:
-
-- the player's left edge (`box.x`) is left of the wall's right edge (`wall.x + wall.w`)
-- the wall's left edge (`wall.x`) is left of the player's right edge (`box.x + box.w`)
-
-Down is the same with `y` and `h`. When all four are true, the boxes overlap. This function checks the player against every wall. Put it under `drawSprite`:
+To block movement, check whether a box overlaps any wall. Horizontally, two boxes overlap when the first starts before the second ends (`box.x < wall.x + wall.w`) and the second starts before the first ends (`wall.x < box.x + box.w`). Vertically, the same check uses `y` and `h`. Add `hitsWall` under `drawSprite`:
 
 ```lua
 -- Is this box in any of the walls?
@@ -255,9 +242,9 @@ local function hitsWall(box)
 end
 ```
 
-`return` ends the function and gives back a value: `true` as soon as one wall overlaps, or `false` after the loop if none did. The checks use `<` rather than `<=`, so a box that only touches a wall doesn't count, and the player can stand right next to one.
+`return` exits the function immediately with a value: `true` on the first overlapping wall, or `false` if the loop finishes without a hit. Using `<` instead of `<=` lets the player stand flush against a wall without counting as inside it.
 
-Now `love.update` moves the player across, and if that puts it in a wall, moves it back. Then it does the same up and down:
+Update `love.update` to move horizontally first and undo if that hits a wall, then do the same vertically:
 
 ```lua
 function love.update(dt)
@@ -281,23 +268,23 @@ function love.update(dt)
 end
 ```
 
-Run it and walk into the walls: they stop you. Hold right and up against a wall, and you slide along it.
+Run the game and walk into a wall. Holding two arrow keys against a wall slides you along it.
 
-> **Why?** Across and down are checked one at a time so that you can slide. If the code moved both ways at once and then moved back, holding right and up against a wall above you would stop you dead, instead of letting you keep going right.
+> **Why?** Checking one axis at a time lets you slide. Moving both axes at once and undoing both would stop you dead whenever you pressed diagonally into a wall.
 
-Look closely when you stop at a wall: there's a small gap. Each update moves the player about 3 pixels, and if those 3 pixels would put it in the wall, it doesn't move at all. Set `speed` to 1000 to see it better, then set it back.
+Look closely at the wall edge when you stop: there is a small gap. Each frame moves about 3 pixels, and if the next 3-pixel step enters a wall, the player stays back. Set `speed` to `1000` to see the gap clearly, then set it back.
 
 ::: checkpoint
 
-## Step 6: Let cupid.lua do it
+## Step 6: Switch to cupid.lua
 
-Every Cupid game comes with [cupid.lua](/docs/cupid), a small helper library, and it can move things and stop them at walls for you. Put this line under the comment at the top of `main.lua`:
+Every Cupid project can load [cupid.lua](/docs/cupid), a helper library built into the editor. Require it under the top comment in `main.lua`:
 
 ```lua
 local cupid = require("cupid")
 ```
 
-Then change `love.update` to this, and delete the `hitsWall` function, since nothing uses it now:
+Delete `hitsWall` and replace `love.update` with:
 
 ```lua
 function love.update(dt)
@@ -312,33 +299,33 @@ function love.update(dt)
 end
 ```
 
-[cupid.move](/docs/cupid#cupid-move-box-dx-dy-solids) does what your code did: it moves the box across, then down, and stops it at the walls in the list. It also moves the box right up to a wall, so there's no gap, and it moves in small steps, so that something fast can't skip through a thin wall. It also tells you which sides bumped into something, which the slimes use in step 9.
+[cupid.move](/docs/cupid#cupid-move-box-dx-dy-solids) moves `player` along each axis and stops it flush against `walls`, closing the gap and stepping in small increments so fast boxes don't skip through thin walls. It also returns which sides hit a wall, which the slimes use in step 9.
 
-`cupid.input.axis("left", "right")` is -1 while you hold left, 1 while you hold right, and 0 otherwise. It knows the arrow keys, [[W]] [[A]] [[S]] [[D]], and a gamepad's d-pad. `cupid.update(dt)` is what reads those keys, so it comes first in `love.update`.
+`cupid.input.axis("left", "right")` returns `-1` while holding left, `1` while holding right, and `0` otherwise. It supports arrow keys, [[W]] [[A]] [[S]] [[D]], and a gamepad d-pad. `cupid.update(dt)` refreshes that input state, so it comes first in `love.update`.
 
-> **Why?** Why write the collision yourself first? Now you know what `cupid.move` does. When you need something that it doesn't do, like pushing a box across the floor, you know how to write it.
+> **Why?** Writing `hitsWall` first shows what `cupid.move` does underneath. When you need behavior it doesn't provide, such as pushing crates, you can write it yourself.
 
 ::: checkpoint
 
-## Step 7: Coins
+## Step 7: Collect coins
 
-Draw a coin: **+ Sprite**, name it `coin.png`, and make it 16 by 16 like the player. A gold circle is plenty. Draw just one frame for now: the coin starts to spin in the next step.
+Click **+ Sprite**, name it `coin.png`, resize it to 16 by 16, and draw a single gold circle. You will animate it in the next step.
 
-There's one coin at a time, and a score. Put these under the walls:
+Add `coin` and `score` under `walls`:
 
 ```lua
 local coin
 local score = 0
 ```
 
-`local coin` makes the variable without a value yet: it's `nil`, Lua's word for nothing. Add a font under `images`:
+Declaring `local coin` without a value sets it to `nil`, Lua's value for nothing. Add `font` under `images`:
 
 ```lua
 local images = {}
 local font
 ```
 
-A coin should appear at a random place, but not in a wall. This function picks random places until it finds a free one. Put it under `drawSprite`:
+Add `freeSpot` under `drawSprite` to pick a random box on the screen that doesn't overlap any wall:
 
 ```lua
 -- A box of this size at a random place on the screen, but not in a wall.
@@ -363,9 +350,9 @@ local function freeSpot(w, h)
 end
 ```
 
-`love.math.random(0, WIDTH - w)` is a random whole number from 0 to `WIDTH - w`. `while true do` repeats forever, but `return` ends the function, and the loop with it, as soon as it finds a free spot. `cupid.overlaps` is the same check that your `hitsWall` did, for two boxes.
+`love.math.random(0, WIDTH - w)` returns a random integer in that range. `while true do` loops until `return` exits both the loop and the function. `cupid.overlaps` runs the same overlap check `hitsWall` did, for two boxes.
 
-This one puts the coin in a free spot, and tries again if that spot is on the player. `repeat ... until` runs the code inside, then checks the line at the end, and stops once it's true. Put it under `freeSpot`:
+Put `placeCoin` under `freeSpot` so a new coin never appears on top of the player. `repeat ... until` runs its body once, then loops until the condition at the end becomes true:
 
 ```lua
 -- Puts the coin somewhere new, but not on the player.
@@ -376,7 +363,7 @@ local function placeCoin()
 end
 ```
 
-Load the coin's image and the font, and place the first coin:
+Load the font and coin image in `love.load`, then place the first coin:
 
 ```lua
 function love.load()
@@ -391,7 +378,7 @@ function love.load()
 end
 ```
 
-In `love.update`, when the player touches the coin, add a point and move the coin:
+Check for coin pickup in `love.update`:
 
 ```lua
 function love.update(dt)
@@ -411,7 +398,7 @@ function love.update(dt)
 end
 ```
 
-Last, draw the coin and the score. `..` joins two pieces of text: `"Coins: " .. 3` is `"Coins: 3"`.
+Draw the coin and score in `love.draw`. `..` joins text and numbers into one string, so `"Coins: " .. 3` becomes `"Coins: 3"`:
 
 ```lua
 function love.draw()
@@ -435,17 +422,17 @@ function love.draw()
 end
 ```
 
-![The score on the top wall, and a coin in the room](images/step-07.png)
+![The coin counter on the top wall and a coin in the room](images/step-07.png)
 
-> **Try it:** Make each coin worth 10 points.
+> **Try it:** Make each coin add `10` points instead of `1`.
 
 ::: checkpoint
 
-## Step 8: Make the coin spin
+## Step 8: Animate the coin
 
-In the sprite editor, an animation is a few **frames** of the same size, shown one after another. Open `coin.png` and click **Duplicate frame**, under the drawing. In the copy, make the coin a little narrower, as if it had turned. Duplicate that frame and make it narrower again, and once more, until it's a thin line seen from the side. Then add copies of the narrow frames in the opposite order, so that it turns back. **Onion skin** shows the frame before the one that you're drawing, which helps. Press play to watch it, and set it to 8 fps (frames a second).
+Open `sprites/coin.png` and click **Duplicate frame** below the canvas. Make the coin narrower in the new frame as if it turned slightly. Repeat twice more until it is a thin vertical edge, then duplicate the middle frames in reverse order so it turns back. Turn on **Onion skin** to see the previous frame behind the current one. Press play to preview, and set the speed to `8` fps.
 
-The frames sit side by side in one image, so `love.graphics.newImage` would draw all of them at once, squeezed into one box. [cupid.sprite](/docs/cupid#cupid-sprite-path) reads the frames, and the fps that you set in the sprite editor. Load the coin with it:
+The sprite editor packs all frames side by side in one PNG, so `newImage` would draw every frame squashed together. [cupid.sprite](/docs/cupid#cupid-sprite-path) splits the strip into frames and reads the fps stored in the file. Load the coin with it in `love.load`:
 
 ```lua
 function love.load()
@@ -461,13 +448,13 @@ function love.load()
 end
 ```
 
-To pick a frame, the game needs to know how long it has been running. Add this under the other variables:
+Add `time` under the other variables to track how long the game has run:
 
 ```lua
 local time = 0 -- how long the game has run, in seconds
 ```
 
-And count it up in `love.update`:
+Advance `time` in `love.update`:
 
 ```lua
 function love.update(dt)
@@ -488,7 +475,7 @@ function love.update(dt)
 end
 ```
 
-This function draws the frame for the time now. Put it under `drawSprite`:
+Add `drawAnimated` under `drawSprite`:
 
 ```lua
 -- Draws a sprite from cupid.sprite to fill a box. Its frames play one
@@ -501,9 +488,9 @@ local function drawAnimated(sprite, box)
 end
 ```
 
-`time * sprite.fps` grows by `fps` every second, so `math.floor` of it counts frames: 0, 1, 2 and so on. `%` gives the remainder after dividing by the number of frames, so with 6 frames it goes 0, 1, 2, 3, 4, 5, 0, 1… Adding 1 makes it go from 1 to 6, because Lua lists start at 1. `sprite.quads[frame]` is the part of the image that holds that frame, and `love.graphics.draw` draws only that part when you give it one.
+`math.floor(time * sprite.fps)` counts elapsed frames (`0, 1, 2, ...`). `%` takes the remainder after dividing by `sprite.frames`, wrapping a 6-frame sprite through `0, 1, 2, 3, 4, 5, 0, ...`. Adding `1` shifts that to `1` through `6` because Lua lists start at `1`. Passing `sprite.quads[frame]` to `love.graphics.draw` draws only that frame from the strip.
 
-Last, draw the coin with it:
+Switch coin drawing in `love.draw` to `drawAnimated`:
 
 ```lua
 function love.draw()
@@ -527,15 +514,15 @@ function love.draw()
 end
 ```
 
-> **Try it:** Set the fps to 4 in the sprite editor, then to 16, and run the game each time. The code doesn't change: `cupid.sprite` reads the fps from the image.
+> **Try it:** Set the coin to `4` fps, then `16` fps, in the sprite editor and re-run. The code stays the same because `cupid.sprite` reads the fps from the PNG.
 
 ::: checkpoint
 
-## Step 9: Slimes
+## Step 9: Add bouncing slimes
 
-Draw two more sprites, 16 by 16: `slime.png` (ours is a green blob) and `heart.png`.
+Create two more 16 by 16 sprites: `slime.png` and `heart.png`.
 
-Slimes go in a list, like walls. The player gets three hearts, and `hurtTime` stops a slime from taking them all at once: after a hit, the player is safe until it reaches 0. Change the variables under the walls to these:
+Replace the variables under `walls` with these. `hurtTime` gives brief invulnerability after a hit so a slime doesn't drain all three hearts at once:
 
 ```lua
 local coin
@@ -546,7 +533,7 @@ local hearts = 3
 local hurtTime = 0 -- while this is above 0, slimes can't hurt the player
 ```
 
-Each slime is a box with a speed across (`vx`) and down (`vy`). This function adds one somewhere free, at least 250 pixels from the player, so that it can't hit you right away. Put it under `placeCoin`:
+Put `addSlime` under `placeCoin`. Each slime spawns at least 250 pixels from the player and starts moving diagonally at `120` pixels per second (`vx` and `vy`):
 
 ```lua
 -- Adds a slime, not too close to the player, going a random way.
@@ -565,9 +552,9 @@ local function addSlime()
 end
 ```
 
-`math.abs` drops the minus sign from a number, so `math.abs(slime.x - player.x)` is how far apart they are across, whichever one is further left. Each slime starts out moving 120 pixels a second, and each `if` flips one direction at random. `table.insert` adds the slime to the end of the list.
+`math.abs` drops a minus sign, giving the distance along each axis regardless of side. `table.insert` appends the slime to the end of `slimes`.
 
-Load the new images, and add two slimes:
+Load the new sprites in `love.load` and spawn two slimes:
 
 ```lua
 function love.load()
@@ -587,7 +574,7 @@ function love.load()
 end
 ```
 
-`love.update` would get long with slimes in it, so its parts go in their own functions, with names that say what they do. Put both of these under `love.load`. The first one is the player's code from `love.update`, plus one new thing: every 5 coins, a new slime. `score % 5` is the remainder after dividing by 5, so it's 0 at 5, 10, 15 and so on:
+Split `love.update` into two functions under `love.load`. `updatePlayer` keeps movement and coin pickups, and adds another slime every 5 coins (`score % 5 == 0`):
 
 ```lua
 local function updatePlayer(dt)
@@ -608,7 +595,7 @@ local function updatePlayer(dt)
 end
 ```
 
-The second one moves every slime with `cupid.move`, and uses what it gives back. When a slime bumps a wall on its left or right, it turns around across; on its top or bottom, it turns around up and down. That makes it bounce:
+`updateSlimes` moves each slime and checks the `hit` table returned by `cupid.move`. Flipping `vx` on a horizontal hit or `vy` on a vertical hit makes it bounce off walls:
 
 ```lua
 local function updateSlimes(dt)
@@ -630,7 +617,7 @@ local function updateSlimes(dt)
 end
 ```
 
-Now `love.update` counts `hurtTime` down and calls the two functions:
+Count down `hurtTime` and call both functions in `love.update`:
 
 ```lua
 function love.update(dt)
@@ -644,7 +631,7 @@ function love.update(dt)
 end
 ```
 
-And `love.draw` draws the slimes and the hearts. The player blinks while `hurtTime` is above 0: `math.floor(hurtTime * 10)` counts tenths of a second, and the player is only drawn when that count is even.
+Update `love.draw` to draw the slimes and hearts, and to blink the player while `hurtTime` is above `0`. `for i = 1, hearts do` counts `i` from `1` up to `hearts`, drawing one heart per pass:
 
 ```lua
 function love.draw()
@@ -678,17 +665,17 @@ function love.draw()
 end
 ```
 
-![Three slimes in the room, and one heart left](images/step-09.png)
+![Three slimes in the room with one heart left](images/step-09.png)
 
-At 0 hearts, nothing happens yet. That's the next step.
+Running out of hearts does nothing yet.
 
-> **Try it:** Make the slimes faster, or start with one slime instead of two.
+> **Try it:** Increase the slime speed, or start with one slime instead of two.
 
 ::: checkpoint
 
-## Step 10: Start and game over
+## Step 10: Title and game over screens
 
-The game should start on a title screen, end at 0 hearts, and start again when you press [[Space]]. `state` says which of those it's doing. Add it to the variables:
+Add a `state` variable to track whether the game is on the title screen (`"title"`), running (`"play"`), or ended (`"over"`):
 
 ```lua
 local coin
@@ -700,14 +687,14 @@ local hearts = 3
 local hurtTime = 0 -- while this is above 0, slimes can't hurt the player
 ```
 
-And a bigger font for titles:
+Add a larger font for headings:
 
 ```lua
 local images = {}
 local font, bigFont
 ```
 
-A function that puts everything back the way it is at the start. Put it under `addSlime`:
+Add `startGame` under `addSlime` to reset everything for a new round. Assigning `slimes = {}` replaces the list with a fresh empty table:
 
 ```lua
 -- Puts everything back the way it is at the start of a game.
@@ -724,9 +711,7 @@ local function startGame()
 end
 ```
 
-`slimes = {}` makes a new, empty list, and the old slimes are gone.
-
-In `love.load`, load the big font, and take out the two slimes, since `startGame` adds them now. `cupid.input.bind` makes a new action called `"start"`, for [[Space]], [[Enter]] or a gamepad's A button:
+Load `bigFont` in `love.load`, remove the two `addSlime()` calls (since `startGame` handles them), and bind a `"start"` action with `cupid.input.bind`:
 
 ```lua
 function love.load()
@@ -749,7 +734,7 @@ function love.load()
 end
 ```
 
-When the last heart goes, the game is over:
+End the round in `updateSlimes` when `hearts` reaches `0`:
 
 ```lua
 local function updateSlimes(dt)
@@ -774,7 +759,7 @@ local function updateSlimes(dt)
 end
 ```
 
-`love.update` only moves things while you play. On the title and game over screens, it waits for the start action instead. `cupid.input.pressed` is only true in the update when the key goes down, so holding [[Space]] doesn't start game after game.
+Update `love.update` so movement only runs during `"play"`. Otherwise, `elseif` waits for `cupid.input.pressed("start")`, which is true only on the single frame the key goes down (so holding [[Space]] doesn't keep restarting):
 
 ```lua
 function love.update(dt)
@@ -792,7 +777,7 @@ function love.update(dt)
 end
 ```
 
-A function that writes a line of text in the middle of the screen. `printf` lines text up in a space that's `WIDTH` pixels wide. Put it above `love.draw`:
+Add `drawCentered` above `love.draw`. `love.graphics.printf` aligns text inside a width (`WIDTH`):
 
 ```lua
 -- Writes a line of text in the middle of the screen, across.
@@ -802,7 +787,7 @@ local function drawCentered(text, y, f)
 end
 ```
 
-And `love.draw` draws a box with text on it when you aren't playing:
+Update `love.draw` to draw an overlay box whenever `state ~= "play"` (`~=` means "not equal" in Lua):
 
 ```lua
 function love.draw()
@@ -852,19 +837,17 @@ function love.draw()
 end
 ```
 
-![The title screen](images/step-10.png)
-
-You have a whole game now. The last two steps add sound and keep your best score.
+![The Coin Chase title screen](images/step-10.png)
 
 ::: checkpoint
 
-## Step 11: Sound and music
+## Step 11: Sound effects and music
 
-In the file panel, click **+ Sound effect** and name it `coin.sfx`. In the sound editor, click the **Pickup / coin** preset until you like what you hear, and play with the sliders. When the editor saves a sound, it also writes `sfx/coin.wav` next to it, and that's the file that the game plays. Make one more the same way: `hurt.sfx` (try **Hit / hurt**).
+In the file panel, click **+ Sound effect** and name it `coin.sfx`. Click the **Pickup / coin** preset until you find a sound you like, then adjust the sliders if you want. Saving writes `sfx/coin.wav`, which is what LÖVE plays. Create `hurt.sfx` the same way using **Hit / hurt**.
 
-For music, click **+ Song** and name it `theme.song`. A new song starts with a short tune. Press play to hear it, and click the grid to add or take away notes. A few bars that loop are enough. It saves as `music/theme.wav`.
+Click **+ Song** and name it `theme.song`. Press play to hear the starting tune and click the grid to edit notes; saving writes `music/theme.wav`.
 
-Add `sounds` and `music` to the variables:
+Add `sounds` and `music` to the top variables:
 
 ```lua
 local images = {}
@@ -873,7 +856,7 @@ local music
 local font, bigFont
 ```
 
-A function that plays a sound from the start, even if it's still playing from last time. Put it under `drawSprite`:
+Add `play` under `drawSprite` so overlapping sound effects restart cleanly from the beginning:
 
 ```lua
 -- Plays a sound from the start, even if it's still playing.
@@ -883,7 +866,7 @@ local function play(sound)
 end
 ```
 
-Load the sounds and start the music in `love.load`. `"static"` loads a short sound into memory; `"stream"` reads a long one bit by bit while it plays.
+Load the audio files in `love.load`. `"static"` keeps short effects in memory; `"stream"` reads longer tracks as they play:
 
 ```lua
 function love.load()
@@ -914,7 +897,7 @@ function love.load()
 end
 ```
 
-Then play the sounds when you get a coin, and when a slime hits you:
+Play the coin and hurt effects inside `updatePlayer` and `updateSlimes`:
 
 ```lua
 local function updatePlayer(dt)
@@ -960,13 +943,13 @@ local function updateSlimes(dt)
 end
 ```
 
-> **If it doesn't work:** Browsers only play sound after you click the page, so click the game if it's quiet. If a sound file is missing, check the file panel: you need the `.wav` files, which the editor writes when it saves each `.sfx` and `.song`.
+> **If it doesn't work:** Browsers block audio until you click the game window. If LÖVE reports a missing `.wav` file, open the `.sfx` or `.song` file and save it so the `.wav` is written.
 
 ::: checkpoint
 
-## Step 12: Remember the best score
+## Step 12: Save the high score
 
-`cupid.save` keeps a value after the game closes, and `cupid.load` gets it back the next time. Add `best` to the variables:
+`cupid.save` stores values that persist after the game closes, and `cupid.load` reads them back. Add `best` to the state variables:
 
 ```lua
 local coin
@@ -979,7 +962,7 @@ local hearts = 3
 local hurtTime = 0 -- while this is above 0, slimes can't hurt the player
 ```
 
-Load it when the game starts. `cupid.load("best", 0)` gives the value that you saved as `"best"`, or 0 if there isn't one yet:
+Load the saved score in `love.load`, defaulting to `0` when none exists yet:
 
 ```lua
 function love.load()
@@ -1013,7 +996,7 @@ function love.load()
 end
 ```
 
-Save it at game over, when you beat it:
+Update and save `best` at game over when you beat it:
 
 ```lua
 local function updateSlimes(dt)
@@ -1043,7 +1026,7 @@ local function updateSlimes(dt)
 end
 ```
 
-And show it on the title and game over screens:
+Show `best` on the title and game over screens in `love.draw`:
 
 ```lua
 function love.draw()
@@ -1095,28 +1078,19 @@ function love.draw()
 end
 ```
 
-Play a round, then press [[F5]] to run the game again: your best score is still there. On the Cupid site, scores are kept in the browser of whoever plays your game.
+Play a round, then press [[F5]] to restart: your best score stays saved. On the Cupid site, saves are stored in each player's browser.
 
 ::: checkpoint
 
-## You made a game
+## Next steps
 
-From a blank project, you made a game with sprites, sound and music. Along the way you used:
+Ways to build on Coin Chase:
 
-- `love.load`, `love.update` and `love.draw`, the three functions that every LÖVE game is built on
-- variables, tables, and lists of tables
-- `if`, `for` and `while` loops, and your own functions
-- animation, with frames from the sprite editor and `cupid.sprite`
-- collisions, both written yourself and with `cupid.move`
-- random numbers, a timer, game states, and saving with `cupid.save`
+- **Multiple rooms.** Rearrange `walls`, or keep several layouts in a list and pick one in `startGame`.
+- **A chaser slime.** Add an enemy that steers toward `player.x` and `player.y` instead of bouncing.
+- **A countdown.** Give the player 60 seconds to collect as many coins as possible.
+- **Pickups.** Spawn an occasional extra heart or a short speed boost.
 
-Now make it yours. Here are some ideas, without the code: that's the fun part.
+Reference: [cupid.lua](/docs/cupid) and the [LÖVE wiki](https://love2d.org/wiki/Main_Page).
 
-- **Your own room.** Move the walls around, or make a few rooms and pick one at random in `startGame`.
-- **A chaser.** A slime that moves toward the player instead of bouncing.
-- **A clock.** 60 seconds to get as many coins as you can.
-- **Power-ups.** Now and then, a heart to pick up, or a few seconds of extra speed.
-
-When you're stuck, the [cupid.lua reference](/docs/cupid) lists everything that the helper library can do, and the [LÖVE wiki](https://love2d.org/wiki/Main_Page) lists everything that LÖVE can do. To compare your game with ours, the editor has the finished Coin Chase under **New project**.
-
-When it's ready, ship it: put your code on GitHub and press **Publish** in the editor. [How it works](/#how) explains what happens next.
+When you have a game of your own ready, publish it from the editor and follow [How it works](/#how) to ship it.

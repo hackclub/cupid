@@ -2,6 +2,6 @@
   {
     "slug": "cupid",
     "title": "cupid.lua",
-    "summary": "Helper library for saving, sprites, collisions, input, tweens and timers."
+    "summary": "Built-in LÖVE helper library for save data, sprites, collisions, input, tweens, and timers."
   }
 ]

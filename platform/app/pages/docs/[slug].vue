@@ -19,7 +19,7 @@ const editorUrl = useEditorUrl();
       <div class="section-title guide-head">
         <div>
           <h1 id="guide-title">{{ info.title }}</h1>
-          <p class="guide-meta">For LÖVE itself, see the <a href="https://love2d.org/wiki/Main_Page" rel="noopener">LÖVE wiki</a>.</p>
+          <p class="guide-meta">For LÖVE's own functions, see the <a href="https://love2d.org/wiki/Main_Page" rel="noopener">LÖVE wiki</a>.</p>
         </div>
         <a class="c-btn green" :href="editorUrl" target="_blank" rel="noopener">Open the editor<span class="sr-only"> (in a new tab)</span></a>
       </div>
