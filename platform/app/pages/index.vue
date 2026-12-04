@@ -43,7 +43,7 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
   <div class="wrap page">
     <div class="band">
       <section class="spotlight" aria-labelledby="hero-title">
-        <h1 id="hero-title">Make a LÖVE game in your browser,<br>get free stuff!</h1>
+        <h1 id="hero-title">Make LÖVE games in your browser,<br>get free stuff!</h1>
         <p class="lead">A free Hack Club program for ages 13 to 18. Code games in Lua to get coins, and exchange them for real prizes!</p>
         <div class="hero-actions">
           <a class="c-btn big green cta" :href="editorUrl">Open the editor</a>

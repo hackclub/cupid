@@ -8,14 +8,16 @@
 //   node scripts/stock-shop.mjs --dry-run  (lists them with their prices)
 //   node scripts/stock-shop.mjs --pictures (also replaces every item's picture)
 //   node scripts/stock-shop.mjs --copy     (also sets every item's name and description to these)
+//   node scripts/stock-shop.mjs --prices   (also sets every item's price to these)
 //
 // Pricing. Cupid gives at most $5 of prizes for each approved hour, and an
 // hour is COINS_PER_HOUR coins (10), so a coin is worth at most 50 cents:
 // 2 coins for each dollar. On top of that:
 //   - every item is 15% dearer, for the quality bonuses that reviewers give
 //     (up to ×1.5, but most ships get little or none);
-//   - a physical item adds 15% of its cost (tax, customs, breakage) and
-//     shipping by size: $3 for a letter (stickers), $12 for a parcel, $25
+//   - a physical item adds part of its cost for tax, customs and breakage:
+//     15% under $100, 10% under $200 and 5% from $200 up, so the dearest
+//     things aren't padded as much; then shipping by size: $3 for a letter (stickers), $12 for a parcel, $25
 //     for a big parcel.
 // The result is rounded up to a multiple of 5.
 //
@@ -30,14 +32,16 @@ import { setItemPicture } from '../src/shop.js';
 
 const SHIPPING = { letter: 3, parcel: 12, big: 25 };
 const BONUS_PADDING = 1.15;
-const PHYSICAL_PADDING = 1.15;
+// [under this many dollars, padding]; the last one covers everything else.
+const PHYSICAL_PADDING = [[100, 0.15], [200, 0.1], [Infinity, 0.05]];
 
 const config = loadConfig();
 const coinsPerDollar = config.ysws.coinsPerHour / 5;
 
 /** Coins for an item that costs `usd`, sent as `ship` (a SHIPPING size) or digital (no ship). */
 export function price(usd, ship) {
-  const dollars = ship ? usd * PHYSICAL_PADDING + SHIPPING[ship] : usd;
+  const padding = PHYSICAL_PADDING.find(([under]) => usd < under)[1];
+  const dollars = ship ? usd * (1 + padding) + SHIPPING[ship] : usd;
   return Math.ceil((dollars * BONUS_PADDING * coinsPerDollar) / 5) * 5;
 }
 
@@ -110,14 +114,16 @@ if (process.argv.includes('--dry-run')) {
 
 const replacePictures = process.argv.includes('--pictures');
 const replaceCopy = process.argv.includes('--copy');
+const replacePrices = process.argv.includes('--prices');
 await openDb(config.databaseUrl);
 await initStorage(config);
 let added = 0;
 let pictured = 0;
 let copied = 0;
+let repriced = 0;
 const now = Date.now();
 for (const r of rows) {
-  let item = await db.get('SELECT id, image_ext, image_url, description FROM shop_items WHERE name = $1', r.name);
+  let item = await db.get('SELECT id, image_ext, image_url, description, price FROM shop_items WHERE name = $1', r.name);
   if (!item && r.formerly && replaceCopy) {
     item = await db.get('SELECT id, image_ext, image_url, description FROM shop_items WHERE name = $1', r.formerly);
     if (item) {
@@ -128,6 +134,10 @@ for (const r of rows) {
   if (item && replaceCopy && item.description !== r.description) {
     await db.run('UPDATE shop_items SET description = $1, updated_at = $2 WHERE id = $3', r.description, now, item.id);
     copied++;
+  }
+  if (item && replacePrices && item.price !== r.price) {
+    await db.run('UPDATE shop_items SET price = $1, updated_at = $2 WHERE id = $3', r.price, now, item.id);
+    repriced++;
   }
   if (!item) {
     item = await db.get(`INSERT INTO shop_items (name, description, price, max_per_user, color, needs_ship, digital, first_free, pinned, active, created_at, updated_at)
@@ -140,5 +150,5 @@ for (const r of rows) {
     pictured++;
   }
 }
-console.log(`Added ${added} items (${rows.length - added} were already in the shop), pictures for ${pictured}, and ${copied} name or description changes.`);
+console.log(`Added ${added} items (${rows.length - added} were already in the shop), pictures for ${pictured}, ${copied} name or description changes and ${repriced} new prices.`);
 await closeDb();

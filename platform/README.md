@@ -410,6 +410,7 @@ node scripts/stock-shop.mjs --dry-run   # lists the items and their prices
 node scripts/stock-shop.mjs             # adds the ones that aren't there yet
 node scripts/stock-shop.mjs --pictures  # and replaces every item's picture
 node scripts/stock-shop.mjs --copy      # and sets every item's name and description to the script's
+node scripts/stock-shop.mjs --prices    # and sets every item's price to the script's
 ```
 
 The pictures are in `scripts/shop-pictures`. Most come from other Hack Club
