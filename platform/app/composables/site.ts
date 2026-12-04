@@ -41,7 +41,7 @@ export interface SiteConfig {
   reportReasons: { id: string; label: string }[];
   limits: Record<string, any>;
   ysws: { shipMinHours: number; coinsPerHour: number; maxMultiplier: number; requireEligible: boolean; hoursSince: string | null };
-  accounts: { hackclub: boolean; hackatime: boolean; usernameRules: string };
+  accounts: { hackclub: boolean; hackatime: boolean; github: boolean; usernameRules: string };
   airtable: boolean;
   gallery: { open: boolean };
 }
@@ -63,6 +63,7 @@ export interface AccountUser {
   avatar: string | null;
   hackclub: boolean;
   hackatime: boolean;
+  github: string | null;
   verified: boolean;
   verification: string;
   yswsEligible: boolean;

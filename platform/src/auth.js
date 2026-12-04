@@ -197,6 +197,7 @@ export async function accountView(u, origin = '') {
     avatar: avatarUrl(u, origin),
     hackclub: Boolean(u.hackclub_id),
     hackatime: Boolean(u.hackatime_id),
+    github: u.github_login || null,
     verified: u.verification_status === 'verified',
     verification: verificationOf(u),
     yswsEligible: u.ysws_eligible === true,

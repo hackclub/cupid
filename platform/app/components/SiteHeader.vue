@@ -53,7 +53,7 @@ watch(() => user.value?.coins, (n) => {
       <div id="topbar-account" class="topbar-right">
         <span v-if="!account.loaded" class="account-slot" aria-hidden="true" />
         <template v-else-if="user">
-          <NuxtLink id="coins-chip" ref="chip" :class="['coins-chip', { bump: bumping }]" to="/account#coins" title="Your coins">
+          <NuxtLink v-if="route.path !== '/shop'" id="coins-chip" ref="chip" :class="['coins-chip', { bump: bumping }]" to="/account#coins" title="Your coins">
             <span class="coin" aria-hidden="true" /><span class="n">{{ formatCount(shown) }}</span><span class="sr-only">coins</span>
           </NuxtLink>
           <NuxtLink class="account-link" to="/account" :title="`Signed in as @${user.username}`">

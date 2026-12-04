@@ -29,6 +29,7 @@ const query = route.query;
 const one = (v: unknown) => String([v].flat()[0] || '');
 const flash = one(query.error) ? { kind: 'bad', title: '', text: one(query.error) }
   : one(query.connected) === 'hackatime' ? { kind: 'ok', title: 'Hackatime is connected. ', text: 'Your hours will count from now on.' }
+  : one(query.connected) === 'github' ? { kind: 'ok', title: 'GitHub is connected. ', text: 'Each of your games gets its own repository there in a minute, and it’s updated every time you publish.' }
     : one(query.welcome) ? { kind: 'ok', title: 'You’re in. ', text: 'Next, connect Hackatime below. Then open the editor and make something.' }
       : null;
 
@@ -112,9 +113,11 @@ const gameRows = computed(() => {
     const meta = [g.hackatime ? `${hoursText(g.hackatime.seconds / 3600)} tracked` : 'No hours tracked yet'];
     if (g.approvedHours) meta.push(`${hoursText(g.approvedHours)} approved`);
     const chips: [string, string][] = [];
+    if (g.repo?.url && g.repo.upToDate) chips.push(['On GitHub', 'blue']);
     if (g.status !== 'public') chips.push(['Hidden', 'bad']);
     if (ship) chips.push([SHIP_LABEL[ship.status] || ship.status, ship.status === 'approved' ? 'green' : ship.status === 'pending' ? 'yellow' : 'bad']);
-    return { game: g, meta: meta.join(' · '), feedback: ship?.status === 'rejected' && ship.feedback ? ship.feedback : '', chips };
+    const repoError = g.repo?.error ? `Couldn’t update its GitHub repository (${g.repo.error}). It’s tried again soon, and after each publish.` : '';
+    return { game: g, meta: meta.join(' · '), feedback: ship?.status === 'rejected' && ship.feedback ? ship.feedback : '', chips, repoError };
   });
 });
 
@@ -202,6 +205,14 @@ async function saveName() {
     replay(onField ? nameInput.value : nameForm.value, 'c-nope');
     if (onField) nameInput.value?.focus();
   }
+}
+
+// GitHub: a repository for each game.
+const githubOn = computed(() => Boolean(config.value?.accounts.github));
+async function disconnectGithub() {
+  await send('/api/account/github', undefined, 'DELETE').catch((e) => toast(e.message, 'bad'));
+  if (account.value.user) account.value.user.github = null;
+  toast('GitHub is disconnected. Your repositories stay on GitHub.');
 }
 
 // Hackatime.
@@ -317,6 +328,10 @@ async function deleteAccount() {
 
         <section class="acct-section c-in">
           <h2>Your games</h2>
+          <div v-if="githubOn && !user.github" class="notice mb-24">
+            <p>Connect GitHub, and each of your games gets its own repository there, updated every time you publish. Shipping a game needs one.</p>
+            <div class="row mt-8"><a class="c-btn small primary" href="/auth/github?next=/account">Connect GitHub</a></div>
+          </div>
           <p v-if="!games.length" class="muted">You haven’t published a game yet. Make one in the editor, then press Publish. <a :href="editorUrl">Open the editor</a></p>
           <div v-else class="list">
             <NuxtLink v-for="r in gameRows" :key="r.game.id" class="list-row" :to="`/play/${r.game.id}`">
@@ -324,6 +339,7 @@ async function deleteAccount() {
                 <div class="title">{{ r.game.title }}</div>
                 <div class="meta">{{ r.meta }}</div>
                 <div v-if="r.feedback" class="meta">“{{ r.feedback }}”</div>
+                <div v-if="r.repoError" class="meta">{{ r.repoError }}</div>
               </div>
               <div class="row"><span v-for="([text, color], i) in r.chips" :key="i" :class="['c-chip', color]">{{ text }}</span></div>
             </NuxtLink>
@@ -371,6 +387,11 @@ async function deleteAccount() {
             <div v-if="user.hackatime" class="row between">
               <p>Hackatime is connected.</p>
               <button type="button" class="c-btn small ghost" @click="disconnectOpen = true">Disconnect</button>
+            </div>
+
+            <div v-if="user.github" class="row between">
+              <p>GitHub is connected as <a :href="`https://github.com/${user.github}`" rel="noopener">@{{ user.github }}</a>. Your games’ repositories are there.</p>
+              <button type="button" class="c-btn small ghost" @click="disconnectGithub">Disconnect</button>
             </div>
 
             <div v-if="others.length" class="row between">

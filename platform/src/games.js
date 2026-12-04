@@ -239,7 +239,7 @@ export async function getConfig(ctx) {
       requireEligible: config.ysws.requireEligible,
       hoursSince: config.ysws.hoursSince,
     },
-    accounts: { hackclub: Boolean(config.hackclub), hackatime: Boolean(config.hackatime), usernameRules: USERNAME_RULES },
+    accounts: { hackclub: Boolean(config.hackclub), hackatime: Boolean(config.hackatime), github: Boolean(config.githubApp), usernameRules: USERNAME_RULES },
     airtable: Boolean(config.airtable),
     gallery: await galleryState(),
   });
@@ -290,7 +290,8 @@ export async function updateGame(ctx, id) {
     await lockUser(user.id);
     const updated = await db.get(
       `UPDATE games SET title = $1, description = $2, engine_version = $3,
-         has_thumbnail = has_thumbnail OR $4, game_size = $5, version = version + 1, updated_at = $6
+         has_thumbnail = has_thumbnail OR $4, game_size = $5, version = version + 1, updated_at = $6,
+         github_attempts = 0, github_next_at = 0
        WHERE id = $7 AND owner_id = $8 RETURNING hackatime_projects`,
       fields.title, fields.description, fields.engineVersion, Boolean(thumbnail), gameBytes.length, Date.now(), id, user.id);
     if (!updated) throw new HttpError(404, "This game doesn't exist, or it was deleted.");

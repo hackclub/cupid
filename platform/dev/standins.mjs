@@ -463,13 +463,95 @@ export function fakeGitHub({ defaultCommits = 12 } = {}) {
       if (this.repos.has(key)) return this.repos.get(key);
       return this.strict ? null : { private: false, readme: true, commits: defaultCommits };
     },
+    // "Connect GitHub" and the Git Data API (src/githubrepos.js): one
+    // GitHub user, its token, and repositories with real blob hashes.
+    user: { id: 4242, login: 'ada-gh' },
+    token: 'gho_cupidtest',
+    git: new Map(), // repo id → {id, full, objects: Map(sha → object), head, commits: [{message, files}]}
+    revoked: [],
+    failNext: null,
+    nextRepoId: 1000,
+    files(repoName) {
+      const r = [...this.git.values()].find((x) => x.full.endsWith(`/${repoName}`) || x.full === repoName);
+      if (!r) return null;
+      const commit = r.objects.get(r.head);
+      return Object.fromEntries(r.objects.get(commit.tree).tree.map((t) => [t.path, r.objects.get(t.sha).content]));
+    },
+    async api(req, url, send) {
+      const body = req.method === 'GET' ? null : JSON.parse((await readBody(req)) || '{}');
+      if (url.pathname === '/login/oauth/access_token') {
+        return body.code === 'good-code' ? send(200, { access_token: this.token, scope: 'public_repo', token_type: 'bearer' }) : send(200, { error: 'bad_verification_code' });
+      }
+      if (/^\/applications\/[^/]+\/grant$/.test(url.pathname)) { this.revoked.push(body.access_token); return send(204); }
+      if (req.headers.authorization !== `Bearer ${this.token}`) return send(401, { message: 'Bad credentials' });
+      if (this.failNext) { const f = this.failNext; this.failNext = null; return send(f, { message: f === 403 ? 'API rate limit exceeded' : 'Server Error' }, f === 403 ? { 'Retry-After': '1' } : {}); }
+      const sha = (o) => createHash('sha1').update(JSON.stringify(o)).digest('hex');
+      const blobSha = (buf) => createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
+      const view = (r) => ({ id: r.id, full_name: r.full, html_url: `https://github.com/${r.full}`, default_branch: 'main', owner: { id: this.user.id, login: this.user.login } });
+      if (url.pathname === '/user') return send(200, this.user);
+      if (url.pathname === '/user/repos' && req.method === 'POST') {
+        const full = `${this.user.login}/${body.name}`;
+        if ([...this.git.values()].some((x) => x.full === full)) return send(422, { message: 'Repository creation failed.', errors: [{ resource: 'Repository', code: 'custom', field: 'name', message: 'name already exists on this account' }] });
+        const r = { id: this.nextRepoId++, full, objects: new Map(), head: null, commits: [], homepage: body.homepage, private: body.private };
+        const readme = Buffer.from(`# ${body.name}\n`);
+        r.objects.set(blobSha(readme), { content: readme.toString() });
+        const tree = { tree: [{ path: 'README.md', sha: blobSha(readme) }] };
+        r.objects.set(sha(tree), tree);
+        const c = { tree: sha(tree), parents: [], message: 'Initial commit' };
+        r.head = sha(c);
+        r.objects.set(r.head, c);
+        this.git.set(String(r.id), r);
+        this.repos.set(full.toLowerCase(), { private: false, readme: true, commits: 1 });
+        return send(201, view(r));
+      }
+      let m = /^\/repositories\/(\d+)$/.exec(url.pathname);
+      if (m) return this.git.has(m[1]) ? send(200, view(this.git.get(m[1]))) : send(404, { message: 'Not Found' });
+      m = /^\/repos\/([^/]+\/[^/]+)\/git\/(.+)$/.exec(url.pathname);
+      const r = m && [...this.git.values()].find((x) => x.full === decodeURIComponent(m[1]));
+      if (!r) return send(404, { message: 'Not Found' });
+      const [kind, ...rest] = m[2].split('/');
+      if (kind === 'ref' && req.method === 'GET') return send(200, { object: { sha: r.head } });
+      if (kind === 'refs' && req.method === 'PATCH') {
+        const c = r.objects.get(body.sha);
+        if (!c?.parents.includes(r.head)) return send(422, { message: 'Update is not a fast forward' });
+        r.head = body.sha;
+        r.commits.push({ message: c.message, files: this.files(r.full) });
+        this.repos.get(r.full.toLowerCase()).commits += 1;
+        return send(200, { object: { sha: r.head } });
+      }
+      if (kind === 'commits' && req.method === 'GET') return send(200, { sha: rest[0], tree: { sha: r.objects.get(rest[0]).tree } });
+      if (kind === 'trees' && req.method === 'GET') return send(200, { sha: rest[0], tree: r.objects.get(rest[0]).tree.map((t) => ({ ...t, type: 'blob', mode: '100644' })) });
+      if (kind === 'blobs') {
+        const buf = Buffer.from(body.content, body.encoding === 'base64' ? 'base64' : 'utf8');
+        r.objects.set(blobSha(buf), { content: buf.toString('latin1') });
+        r.uploads = (r.uploads || 0) + 1;
+        return send(201, { sha: blobSha(buf) });
+      }
+      if (kind === 'trees') {
+        const tree = { tree: body.tree.map((t) => {
+          if (t.content === undefined) return { path: t.path, sha: t.sha };
+          const buf = Buffer.from(t.content);
+          r.objects.set(blobSha(buf), { content: buf.toString('latin1') });
+          return { path: t.path, sha: blobSha(buf) };
+        }).sort((a, b) => a.path.localeCompare(b.path)) };
+        r.objects.set(sha(tree), tree);
+        return send(201, { sha: sha(tree) });
+      }
+      if (kind === 'commits') {
+        const c = { tree: body.tree, parents: body.parents, message: body.message };
+        r.objects.set(sha(c), c);
+        return send(201, { sha: sha(c) });
+      }
+      return send(404, { message: 'Not Found' });
+    },
     async start(port = 0) {
-      this.server = createServer((req, res) => {
+      this.server = createServer(async (req, res) => {
         const url = new URL(req.url, 'http://x');
         const send = sender(res);
         this.requests.push({ path: url.pathname, auth: req.headers.authorization || null, agent: req.headers['user-agent'] || null });
         if (!req.headers['user-agent']) return send(403, { message: 'Request forbidden by administrative rules. Please make sure your request has a User-Agent header.' });
         if (this.down) return send(503, { message: 'Service unavailable' });
+        if (/^\/(login\/oauth\/|applications\/|user$|user\/repos$|repositories\/|repos\/[^/]+\/[^/]+\/git\/)/.test(url.pathname)) return this.api(req, url, send);
         const m = /^\/repos\/([^/]+)\/([^/]+)(\/readme|\/commits)?$/.exec(url.pathname);
         if (!m) return send(404, { message: 'Not Found' });
         const full = `${decodeURIComponent(m[1])}/${decodeURIComponent(m[2])}`;

@@ -165,6 +165,14 @@ export function loadConfig(env = null) {
       apiUrl: (env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, ''),
       token: env.GITHUB_TOKEN || '',
     },
+    // "Connect GitHub" (src/githubrepos.js): a GitHub OAuth App whose
+    // callback URL is <PUBLIC_URL>/auth/github/callback. Each game then gets
+    // a repository on its owner's account.
+    githubApp: env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET ? {
+      clientId: env.GITHUB_CLIENT_ID,
+      clientSecret: env.GITHUB_CLIENT_SECRET,
+      url: (env.GITHUB_OAUTH_URL || 'https://github.com').replace(/\/+$/, ''),
+    } : null,
 
     // The program's Airtable (src/airtable.js): approved ships go to its
     // "YSWS Project Submission" table, which feeds the unified YSWS database.

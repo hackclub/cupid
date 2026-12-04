@@ -15,6 +15,7 @@ import { SELECT_GAME, publicGame } from './games.js';
 import { checkAddress } from './bans.js';
 import { save, serveFile, storeWith, sweepSoon } from './storage.js';
 import { projectsOf, forgetUser as forgetHackatime } from './hackatime.js';
+import { forgetUser as forgetGithub, repoView } from './githubrepos.js';
 import { forgetUser as forgetHackclub } from './hackclub.js';
 import { balanceOf, entriesOf } from './ledger.js';
 import { shipsOf } from './ships.js';
@@ -152,6 +153,7 @@ export async function deleteUser(userId, config, { unlessOrdersPending = false }
   sweepSoon();
   if (config && user) {
     await forgetHackatime(config, user);
+    await forgetGithub(config, user);
     await forgetHackclub(config, user);
   }
 }
@@ -190,6 +192,7 @@ export async function myGames(ctx) {
       status: r.status,
       hackatimeProjects: projectsOf(r),
       pendingShip: r.pending_ship,
+      repo: repoView(r),
     })),
   });
 }

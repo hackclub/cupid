@@ -106,7 +106,7 @@ async function confirmOrder() {
       <div class="section-title">
         <h1>Shop</h1>
         <div id="shop-me">
-          <div v-if="me" class="balance-num"><span class="coin" aria-hidden="true" /> <span>{{ formatCount(shownCoins) }}</span><span class="sr-only"> coins</span></div>
+          <div v-if="me" class="shop-balance"><span class="label">Your coins</span><span class="amount"><span class="coin" aria-hidden="true" />{{ formatCount(shownCoins) }}</span></div>
           <NuxtLink v-else-if="loaded" class="c-btn ink" :to="signInUrl">Sign in to shop</NuxtLink>
         </div>
       </div>
@@ -130,8 +130,8 @@ async function confirmOrder() {
           <a class="c-btn primary" :href="editorUrl">Open the editor</a>
         </div>
         <article v-for="c in cards" :key="c.item.id" class="item">
-          <div :class="['pic', c.item.color]">
-            <img v-if="c.item.image" :src="c.item.image" alt="" loading="lazy">
+          <div :class="['pic', c.item.image ? 'photo' : c.item.color]">
+            <div v-if="c.item.image" class="frame"><img :src="c.item.image" alt="" loading="lazy"></div>
             <span v-else class="glyph" aria-hidden="true">{{ initialOf(c.item.name).toUpperCase() }}</span>
           </div>
           <div class="item-body">

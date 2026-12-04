@@ -363,29 +363,53 @@ With `SLACK_BOT_TOKEN` set, Cupid's bot:
 - posts each new ship in `SLACK_REVIEW_CHANNEL` and each new order in
   `SLACK_ADMIN_CHANNEL` (both optional).
 
-To set it up, make an app at https://api.slack.com/apps, give its bot the
-scopes `chat:write` and `channels:manage` (`groups:write` too if a channel is
-private), install it to the Hack Club Slack, and set its Bot User OAuth Token
-(`xoxb-...`) as `SLACK_BOT_TOKEN`. Invite the bot to each channel. Leave
-**App Home › Messages Tab** on, so that people can read its DMs. Each
-channel setting is a channel id or a link to the channel.
+To set it up, make the app at https://api.slack.com/apps with **Create New
+App › From a manifest**, pasting `deploy/slack/cupid-bot.json` (scopes
+`chat:write`, `channels:manage` and `groups:write`). Install it to the Hack
+Club Slack and set its Bot User OAuth Token (`xoxb-...`) as
+`SLACK_BOT_TOKEN`. Invite the bot to each channel. Each channel setting is a
+channel id or a link to the channel.
+
+The help channel runs on a second bot, Nephthys Plus (Hack Club's support
+bot, like Player Two's): deploy the **Nephthys Plus** template on Orchard,
+with its Slack app made from `deploy/slack/cupid-help.json`. That manifest
+uses socket mode, so it needs no public address: after making the app, add
+an app-level token with `connections:write` (Basic Information › App-Level
+Tokens) and give it to the template as the Slack App Token, with the bot
+token, user token and signing secret. Set the template's Program to `cupid`.
 
 Messages wait in the `slack_queue` table and go out about one a second. When
 Slack is busy or rate-limits the bot, a message is tried again later (up to 8
 times); any other error (a wrong channel, a missing scope) fails it at once
 and is logged.
 
+### GitHub
+
+With `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` set (a GitHub OAuth App
+with the callback URL `<PUBLIC_URL>/auth/github/callback`), the account page
+offers **Connect GitHub** (the `public_repo` scope). From then on each of the
+person's games gets a public repository on their account, `cupid-<title>`,
+and every publish is a commit there, as them. Only changed files are
+uploaded; files removed in the editor are removed; a game without a README
+gets one that links to it on Cupid. The repository becomes the game's code
+link, which shipping needs. Renaming the repository on GitHub is fine; if
+it's deleted, the next publish makes a new one. GitHub errors show on the
+account page and are tried again (up to 8 times, and after each publish).
+Disconnecting revokes the token and leaves the repositories.
+
 ### The shop
 
-Admins add, change and hide items in **Admin › Shop**. To start with a set
-of common prizes, priced from what they cost:
+Admins add, change, pin and hide items in **Admin › Shop**. Pinned items come
+first, then the rest from cheapest to dearest. To start with a set of common
+prizes, priced from what they cost, with their pictures:
 
 ```bash
 node scripts/stock-shop.mjs --dry-run   # lists the items and their prices
 node scripts/stock-shop.mjs             # adds the ones that aren't there yet
 ```
 
-The script's first lines explain the prices. An item can be free, can need
+The pictures are in `scripts/shop-pictures` (640×480; the shop puts each
+one in a warm frame). The script's first lines explain the prices. An item can be free, can need
 an approved ship first (the free sticker pack does), and can be digital
 (sent by email, so the order needs no address).
 
@@ -439,6 +463,7 @@ platform/
   src/shop.js         the shop and orders
   src/airtable.js     the YSWS database sync
   src/slack.js        the Slack bot (invites, DMs, staff posts)
+  src/githubrepos.js  "Connect GitHub": a repository for each game
   src/admin.js        staff endpoints
   src/seal.js         encryption at rest (tokens, addresses)
   src/validate.js     text, names, links, images, avatars, the word filter
@@ -618,6 +643,7 @@ or admin's session, or `ADMIN_TOKEN`.
 | `POST /api/account/claim` | session or editor | Smitten's editor uses this to claim old games; here it always returns nothing |
 | `POST /api/account/hackclub/refresh` | session | Fetch the verification status from Hack Club again |
 | `GET /api/account/hackatime-projects`; `DELETE /hackatime` | session or editor | |
+| `DELETE /api/account/github`; `POST /api/games/<id>/github` | session or editor | Disconnect GitHub (revokes the token; the repositories stay); push a game to its repository again now |
 | `POST /api/heartbeats` (`{guest?, since?, heartbeat: {project, entity, category, language?, isWrite?, lineno?, cursorpos?, lines?}}`) | editor, session or guest token | Keeps one heartbeat; answers `{stored, status}` |
 | `POST /api/heartbeats/status` (`{guest?, since?, project?}`) | editor, session or guest token | `{seconds, waiting, signedIn, hackatime}`: today's time (only that project's, given one) and how sending to Hackatime stands |
 | `POST /api/heartbeats/claim` (`{guest}`) | session or editor | Moves a guest's heartbeats to the account: `{moved}` |

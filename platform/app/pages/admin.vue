@@ -115,6 +115,12 @@ async function setGallery(open: boolean) {
 
 // Shop
 const editing = ref<{ item: any } | null>(null);
+async function togglePin(it: any) {
+  const r = await send(`/api/admin/shop/items/${it.id}`, { pinned: !it.pinned }, 'PATCH').catch((x) => toast(x.message, 'bad'));
+  if (r) toast(r.item.pinned ? 'Pinned to the top of the shop.' : 'Unpinned.');
+  render();
+}
+
 async function removeItem(it: any) {
   const r = await send(`/api/admin/shop/items/${it.id}`, undefined, 'DELETE').catch((x) => toast(x.message, 'bad'));
   if (r) toast(r.deleted ? 'Removed.' : 'It has orders, so it was taken off sale instead.');
@@ -214,10 +220,11 @@ const TABS: [string, string][] = [['overview', 'Overview'], ['users', 'People'],
                   <td class="mono"><CoinAmount :n="it.price" /></td>
                   <td>{{ it.stock ?? '∞' }}</td>
                   <td>{{ String(it.ordered) }}</td>
-                  <td><span v-if="it.active" class="c-chip green">On sale</span><span v-else class="c-chip">Off sale</span></td>
+                  <td><span v-if="it.active" class="c-chip green">On sale</span><span v-else class="c-chip">Off sale</span> <span v-if="it.pinned" class="c-chip pink">Pinned</span></td>
                   <td>
                     <div class="row">
                       <button type="button" class="c-btn small" @click="editing = { item: it }"><Icon name="edit" :size="14" />Edit</button>
+                      <button type="button" class="c-btn small" @click="togglePin(it)">{{ it.pinned ? 'Unpin' : 'Pin' }}</button>
                       <button type="button" class="c-btn small danger" @click="removeItem(it)">Remove</button>
                     </div>
                   </td>

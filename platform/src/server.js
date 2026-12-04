@@ -16,6 +16,7 @@
 //   /editor-auth            the editor's sign-in popup
 //   /auth/hackclub[/callback]  Hack Club Auth
 //   /auth/hackatime[/callback] "Connect Hackatime"
+//   /auth/github[/callback] "Connect GitHub" (a repository for each game)
 //   /hackatime-connected    where the editor's Hackatime popup ends up
 //   /player/player.html     the player (copied by scripts/copy-player.sh)
 //   /api/...                the API (README.md lists every endpoint)
@@ -61,6 +62,7 @@ import {
 } from './admin.js';
 import { startSyncWorker, stopSyncWorker } from './airtable.js';
 import { startSlackWorker, stopSlackWorker } from './slack.js';
+import * as githubrepos from './githubrepos.js';
 import { LIMITS } from './validate.js';
 
 const ID = `(${ID_PATTERN})`;
@@ -83,6 +85,7 @@ const API = [
   ['POST', new RegExp(`^/api/games/${ID}/play$`), countPlay],
   ['POST', new RegExp(`^/api/games/${ID}/report$`), reportGame],
   ['POST', new RegExp(`^/api/games/${ID}/like$`), likeGame],
+  ['POST', new RegExp(`^/api/games/${ID}/github$`), githubrepos.retry],
   ['GET', new RegExp(`^/api/games/${ID}/comments$`), listComments],
   ['POST', new RegExp(`^/api/games/${ID}/comments$`), postComment],
   ['DELETE', new RegExp(`^/api/comments/${NUM}$`), deleteComment],
@@ -131,6 +134,7 @@ const API = [
   ['POST', /^\/api\/account\/hackclub\/refresh$/, hackclub.refreshStatus],
   ['GET', /^\/api\/account\/hackatime-projects$/, hackatime.listProjects],
   ['DELETE', /^\/api\/account\/hackatime$/, hackatime.disconnect],
+  ['DELETE', /^\/api\/account\/github$/, githubrepos.disconnect],
 
   ['GET', /^\/api\/review\/queue$/, reviewQueue],
   ['GET', new RegExp(`^/api/review/ships/${NUM}$`), reviewShip],
@@ -330,6 +334,8 @@ async function route(ctx) {
     if (path === '/auth/hackclub/callback') return withSecurityHeaders(await hackclub.callback(ctx), 'auth', config);
     if (path === '/auth/hackatime') return withSecurityHeaders(hackatime.start(ctx), 'auth', config);
     if (path === '/auth/hackatime/callback') return withSecurityHeaders(await hackatime.callback(ctx), 'auth', config);
+    if (path === '/auth/github') return withSecurityHeaders(githubrepos.start(ctx), 'auth', config);
+    if (path === '/auth/github/callback') return withSecurityHeaders(await githubrepos.callback(ctx), 'auth', config);
   } catch (e) {
     if (e instanceof HttpError) return withSecurityHeaders(text(e.message, e.status), 'file', config);
     throw e;
@@ -495,11 +501,13 @@ export async function startServices(config) {
   await initStorage(config);
   startSyncWorker(config);
   startSlackWorker(config);
+  githubrepos.startGithubWorker(config);
   startStorageWorker(config);
   heartbeats.startHeartbeatWorker(config);
   return async function stop() {
     stopSyncWorker();
     stopSlackWorker();
+    githubrepos.stopGithubWorker();
     stopStorageWorker();
     heartbeats.stopHeartbeatWorker();
     await closeDb();
@@ -528,6 +536,7 @@ export function logSettings(config) {
   if (config.playerOrigin) console.log(`The player runs on ${config.playerOrigin}.`);
   console.log(config.hackclub ? `Hack Club sign-in: on (${config.hackclub.url})` : 'Hack Club sign-in: OFF (set HACKCLUB_CLIENT_ID and HACKCLUB_CLIENT_SECRET), so nobody can sign in.');
   console.log(config.hackatime ? `Hackatime: on (${config.hackatime.url})${config.hackatimeSend ? '' : ', but sending heartbeats is off (HACKATIME_SEND)'}` : 'Hackatime: off (HACKATIME_CLIENT_ID is not set), so hours can\'t be counted for ships.');
+  console.log(config.githubApp ? 'GitHub: on (each game gets a repository on its owner\'s account)' : 'GitHub: off (GITHUB_CLIENT_ID is not set), so games don\'t get repositories.');
   console.log(config.airtable ? `YSWS sync: on (Airtable table "${config.airtable.table}", ${config.airtable.fields} fields)` : 'YSWS sync: off (AIRTABLE_TOKEN is not set), so approved ships wait in the queue.');
   if (!config.adminToken) console.log('ADMIN_TOKEN is not set, so scripts/admin.mjs won\'t work (admins can still use /admin).');
 }

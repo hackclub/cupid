@@ -16,13 +16,13 @@ const form = reactive<Record<string, any>>({
   regions: item?.regions || '',
   imageUrl: item?.image && !item.image.startsWith(location.origin) ? item.image : '',
   color: item?.color || 'pink',
-  sort: item?.sort ?? 0,
+  pinned: item ? item.pinned : false,
   active: item ? item.active : true,
   digital: item ? item.digital : false,
   needsShip: item ? item.needsShip : false,
 });
 const errors = reactive<Record<string, string>>({
-  name: '', description: '', price: '', stock: '', maxPerUser: '', sku: '', regions: '', imageUrl: '', sort: '', form: '',
+  name: '', description: '', price: '', stock: '', maxPerUser: '', sku: '', regions: '', imageUrl: '', form: '',
 });
 const picture = ref<HTMLInputElement | null>(null);
 const formError = ref<HTMLElement | null>(null);
@@ -47,7 +47,7 @@ async function save() {
     const payload = {
       name: form.name, description: form.description, price: Number(form.price),
       stock: form.stock === '' ? null : Number(form.stock), maxPerUser: form.maxPerUser === '' ? null : Number(form.maxPerUser),
-      regions: form.regions, imageUrl: form.imageUrl || null, color: form.color, sort: Number(form.sort) || 0, active: form.active, digital: form.digital, needsShip: form.needsShip,
+      regions: form.regions, imageUrl: form.imageUrl || null, color: form.color, pinned: form.pinned, active: form.active, digital: form.digital, needsShip: form.needsShip,
       sku: form.sku,
     };
     const r = item ? await send(`/api/admin/shop/items/${item.id}`, payload, 'PATCH') : await send('/api/admin/shop/items', payload);
@@ -79,8 +79,8 @@ async function save() {
     <div class="field"><label>Upload a picture</label><input ref="picture" type="file" name="picture" aria-label="Upload a picture" accept="image/png,image/jpeg,image/gif,image/webp"></div>
     <div class="row">
       <div class="field"><label>Color</label><select v-model="form.color" class="c-input" name="color" aria-label="Color"><option v-for="c in colors" :key="c" :value="c">{{ c }}</option></select></div>
-      <div class="field"><label>Sort order</label><input v-model="form.sort" class="c-input wide" name="sort" aria-label="Sort order" type="number"><span class="error" data-error-for="sort">{{ errors.sort }}</span></div>
       <label class="check"><input v-model="form.active" type="checkbox" name="active">On sale</label>
+      <label class="check"><input v-model="form.pinned" type="checkbox" name="pinned">Pinned to the top</label>
       <label class="check"><input v-model="form.digital" type="checkbox" name="digital">Digital (sent by email, no address)</label>
       <label class="check"><input v-model="form.needsShip" type="checkbox" name="needsShip">Needs an approved ship first</label>
     </div>

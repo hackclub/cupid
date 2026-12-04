@@ -38,7 +38,7 @@ function itemView(row, origin) {
     regions: row.regions,
     color: row.color,
     active: Boolean(row.active),
-    sort: row.sort,
+    pinned: Boolean(row.pinned),
     needsShip: Boolean(row.needs_ship),
     digital: Boolean(row.digital),
   };
@@ -62,7 +62,7 @@ export function orderView(row) {
 /** GET /api/shop: the items on sale, and (signed in) your coins and what you ordered of each. */
 export async function listShop(ctx) {
   const user = currentUser(ctx);
-  const items = (await db.all('SELECT * FROM shop_items WHERE active ORDER BY sort ASC, price ASC, id ASC')).map((r) => itemView(r, ctx.origin));
+  const items = (await db.all('SELECT * FROM shop_items WHERE active ORDER BY pinned DESC, price ASC, name ASC, id ASC')).map((r) => itemView(r, ctx.origin));
   const out = { items };
   if (user) {
     const mine = Object.fromEntries((await db.all("SELECT item_id, COUNT(*) AS n FROM orders WHERE user_id = $1 AND status <> 'rejected' GROUP BY item_id", user.id))
@@ -181,7 +181,7 @@ function cleanItem(body, partial) {
   if (!partial || has('imageUrl')) out.image_url = cleanImageUrl(body.imageUrl);
   if (!partial || has('color')) out.color = COLORS.includes(body.color) ? body.color : 'pink';
   if (!partial || has('active')) out.active = body.active !== false;
-  if (!partial || has('sort')) out.sort = Number.isInteger(Number(body.sort)) ? Number(body.sort) : 0;
+  if (!partial || has('pinned')) out.pinned = body.pinned === true;
   if (!partial || has('needsShip')) out.needs_ship = body.needsShip === true;
   if (!partial || has('digital')) out.digital = body.digital === true;
   return out;
@@ -191,7 +191,7 @@ function cleanItem(body, partial) {
 export async function adminShop(ctx) {
   requireRole(ctx, 'admin');
   const counts = Object.fromEntries((await db.all("SELECT item_id, COUNT(*) AS n FROM orders WHERE status <> 'rejected' GROUP BY item_id")).map((r) => [r.item_id, r.n]));
-  const items = (await db.all('SELECT * FROM shop_items ORDER BY active DESC, sort ASC, id ASC')).map((r) => ({ ...itemView(r, ctx.origin), ordered: counts[r.id] || 0 }));
+  const items = (await db.all('SELECT * FROM shop_items ORDER BY active DESC, pinned DESC, price ASC, name ASC, id ASC')).map((r) => ({ ...itemView(r, ctx.origin), ordered: counts[r.id] || 0 }));
   return json({ items, colors: COLORS, pricing: pricingOf(ctx.config) });
 }
 
@@ -209,9 +209,9 @@ export async function adminCreateItem(ctx) {
   const { actor } = requireRole(ctx, 'admin');
   const f = cleanItem(await readJson(ctx.request), false);
   const now = Date.now();
-  const row = await db.get(`INSERT INTO shop_items (name, description, image_url, price, stock, max_per_user, regions, color, active, sort, sku, needs_ship, digital, created_at, updated_at)
+  const row = await db.get(`INSERT INTO shop_items (name, description, image_url, price, stock, max_per_user, regions, color, active, pinned, sku, needs_ship, digital, created_at, updated_at)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14) RETURNING *`,
-  f.name, f.description, f.image_url, f.price, f.stock, f.max_per_user, f.regions, f.color, f.active, f.sort, f.sku, f.needs_ship, f.digital, now);
+  f.name, f.description, f.image_url, f.price, f.stock, f.max_per_user, f.regions, f.color, f.active, f.pinned, f.sku, f.needs_ship, f.digital, now);
   await logAction(actor, 'shop-create', `item:${row.id}`, `${f.name} (${f.price})`);
   return json({ item: itemView(row, ctx.origin) }, 201);
 }
@@ -227,6 +227,22 @@ export async function adminUpdateItem(ctx, id) {
   return json({ item: itemView(row, ctx.origin) });
 }
 
+/**
+ * Stores bytes (PNG, JPEG, GIF or WebP) as an item's picture, replacing the
+ * old one (whose R2 object is deleted after). Also used by
+ * scripts/stock-shop.mjs. Returns the item's row.
+ */
+export async function setItemPicture(itemId, bytes, actor) {
+  const { type, ext } = inspectImage(bytes);
+  return storeWith([['shop', itemId, bytes, type, ext]], async ([file]) => {
+    const updated = await db.get('UPDATE shop_items SET image_ext = $1, updated_at = $2 WHERE id = $3 RETURNING *', ext, Date.now(), itemId);
+    if (!updated) throw new HttpError(404, 'That item doesn’t exist.');
+    await save(file);
+    await logAction(actor, 'shop-image', `item:${itemId}`);
+    return updated;
+  });
+}
+
 /** PUT /api/admin/shop/items/<id>/image: the picture as the body (PNG, JPEG, GIF or WebP, 2 MB). */
 export async function adminItemImage(ctx, id) {
   const { actor } = requireRole(ctx, 'admin');
@@ -236,15 +252,7 @@ export async function adminItemImage(ctx, id) {
     throw new HttpError(413, 'The picture can be at most 2 MB.');
   }));
   if (bytes.length > 2 * 1024 * 1024) throw new HttpError(413, 'The picture can be at most 2 MB.');
-  const { type, ext } = inspectImage(bytes);
-  // The new picture replaces the old one (whose R2 object is deleted after).
-  const item = await storeWith([['shop', row.id, bytes, type, ext]], async ([file]) => {
-    const updated = await db.get('UPDATE shop_items SET image_ext = $1, updated_at = $2 WHERE id = $3 RETURNING *', ext, Date.now(), row.id);
-    if (!updated) throw new HttpError(404, 'That item doesn’t exist.');
-    await save(file);
-    await logAction(actor, 'shop-image', `item:${row.id}`);
-    return updated;
-  });
+  const item = await setItemPicture(row.id, bytes, actor);
   return json({ item: itemView(item, ctx.origin) });
 }
 

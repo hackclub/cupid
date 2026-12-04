@@ -179,7 +179,7 @@ export async function shipGame(ctx, id) {
 
   // The code: a public repository with a README (checked on GitHub; other hosts by the reviewer).
   if (!game.github_url) {
-    throw new HttpError(409, 'Add the link to the game’s public code repository (for example on GitHub) in the game’s settings first. It needs a README and the history of your commits.', { code: 'no-repo' });
+    throw new HttpError(409, 'Your game needs a public code repository first. Connect GitHub on your account page and Cupid makes one for each game, or add a link to your own in the game’s settings (with a README and the history of your commits).', { code: 'no-repo' });
   }
   const repo = await checkRepo(config, game.github_url);
   if (repo.checked && !repo.exists) {

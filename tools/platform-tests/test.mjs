@@ -32,6 +32,7 @@ import { justificationFor, startSyncWorker, stopSyncWorker, syncDue } from '../.
 import { cappedSeconds } from '../../platform/src/hours.js';
 import { sendOnce } from '../../platform/src/heartbeats.js';
 import { runSlackOnce } from '../../platform/src/slack.js';
+import { runGithubOnce } from '../../platform/src/githubrepos.js';
 import { fakeR2 } from './r2-standin.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -115,6 +116,86 @@ const gh = fakeGitHub();
 const sl = fakeSlack({ token: 'xoxb-test' });
 
 /** Cupid's Slack bot, against the stand-in (the tests before this made the messages). */
+async function githubTests() {
+  section('GitHub repositories');
+  const p = await person();
+  const pushed = (name, check) => eventually(async () => {
+    await runGithubOnce(siteConfig);
+    const files = gh.files(name);
+    return files && check(files) ? files : null;
+  }, `a push to ${name}`);
+
+  await test('connecting GitHub asks for public_repo and keeps the account', async () => {
+    const ip = freshIp();
+    const start = await call('GET', '/auth/github?next=/account', { session: p.session, ip });
+    assert.equal(start.status, 302);
+    const to = new URL(start.headers.get('location'));
+    assert.equal(to.searchParams.get('scope'), 'public_repo');
+    assert.equal(to.searchParams.get('redirect_uri'), `${BASE}/auth/github/callback`);
+    const bad = await call('GET', `/auth/github/callback?code=good-code&state=wrong`, { session: p.session, cookies: start.cookies, ip, site: false });
+    assert.match(bad.headers.get('location'), /error=/);
+    const cb = await call('GET', `/auth/github/callback?code=good-code&state=${to.searchParams.get('state')}`, { session: p.session, cookies: start.cookies, ip, site: false });
+    assert.equal(cb.status, 302);
+    assert.match(cb.headers.get('location'), /connected=github/);
+    assert.equal((await call('GET', '/api/account', { session: p.session })).data.user.github, 'ada-gh');
+  });
+
+  let game;
+  await test('a published game gets its own repository, with a README and its files', async () => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3, 250, 251]);
+    const r = await publish(p, { title: 'Star Hopper' }, love({ 'sprites/hero.png': png }));
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    game = r.data.id;
+    const files = await pushed('cupid-star-hopper', (f) => f['main.lua']);
+    assert.deepEqual(Object.keys(files).sort(), ['README.md', 'conf.lua', 'main.lua', 'sprites/hero.png']);
+    assert.match(files['README.md'], /# Star Hopper/);
+    assert.match(files['README.md'], new RegExp(`${BASE}/play/${game}`));
+    assert.equal(files['sprites/hero.png'], png.toString('latin1'));
+    const g = (await call('GET', `/api/games/${game}`)).data.game;
+    assert.equal(g.githubUrl, 'https://github.com/ada-gh/cupid-star-hopper');
+    const mine = (await call('GET', '/api/account/games', { session: p.session })).data.games.find((x) => x.id === game);
+    assert.deepEqual(mine.repo, { url: 'https://github.com/ada-gh/cupid-star-hopper', upToDate: true, error: null });
+  });
+
+  await test('each publish is a commit with only the changed files uploaded; removed files go; no change, no commit', async () => {
+    const repo = [...gh.git.values()].find((x) => x.full.endsWith('/cupid-star-hopper'));
+    const uploads = repo.uploads;
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3, 250, 251]);
+    const game2 = zip({ 'main.lua': 'print("v2")\n', 'sprites/hero.png': png });
+    let r = await call('PUT', `/api/games/${game}`, { token: p.token, body: form({ title: 'Star Hopper', description: 'Jump around.' }, game2, null) });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const files = await pushed('cupid-star-hopper', (f) => f['main.lua'] === 'print("v2")\n');
+    assert.ok(!('conf.lua' in files));
+    assert.equal(repo.uploads, uploads, 'the unchanged picture was uploaded again');
+    assert.equal(repo.commits.length, 2);
+    assert.match(repo.commits[1].message, /version 2/);
+    r = await call('PUT', `/api/games/${game}`, { token: p.token, body: form({ title: 'Star Hopper', description: 'Jump around.' }, game2, null) });
+    assert.equal(r.status, 200);
+    await eventually(async () => { await runGithubOnce(siteConfig); return (await db.get('SELECT github_pushed_version FROM games WHERE id = $1', game)).github_pushed_version === 3; }, 'version 3');
+    assert.equal(repo.commits.length, 2);
+  });
+
+  await test('a taken name gets a suffix; GitHub errors are kept and tried again', async () => {
+    gh.failNext = 500;
+    const r = await publish(p, { title: 'Star Hopper' });
+    assert.equal(r.status, 201);
+    await eventually(async () => { await runGithubOnce(siteConfig); return (await db.get('SELECT github_error FROM games WHERE id = $1', r.data.id)).github_error; }, 'an error');
+    const mine = (await call('GET', '/api/account/games', { session: p.session })).data.games.find((x) => x.id === r.data.id);
+    assert.equal(mine.repo.error, 'Server Error');
+    assert.equal((await call('POST', `/api/games/${r.data.id}/github`, { session: p.session })).status, 200);
+    const name = `cupid-star-hopper-${r.data.id.slice(0, 6).toLowerCase()}`;
+    await pushed(name, (f) => f['main.lua']);
+  });
+
+  await test('disconnecting revokes the token and keeps the repositories', async () => {
+    const r = await call('DELETE', '/api/account/github', { session: p.session });
+    assert.equal(r.status, 200);
+    assert.deepEqual(gh.revoked, [gh.token]);
+    assert.equal((await call('GET', '/api/account', { session: p.session })).data.user.github, null);
+    assert.ok(gh.files('cupid-star-hopper'));
+  });
+}
+
 async function slackTests() {
   section('Slack');
   await test('the bot welcomes people into the channel, tells reviewers and admins, and DMs decisions', async () => {
@@ -190,7 +271,7 @@ async function startSite(extra = {}) {
     HACKATIME_CLIENT_ID: HT.clientId, HACKATIME_CLIENT_SECRET: HT.clientSecret, HACKATIME_URL: ht.url,
     HACKATIME_SEND: 'off',
     AIRTABLE_TOKEN: AT.token, AIRTABLE_BASE_ID: AT.baseId, AIRTABLE_URL: at.url, AIRTABLE_RETRY_BASE_MS: '100',
-    GITHUB_API_URL: gh.url,
+    GITHUB_API_URL: gh.url, GITHUB_CLIENT_ID: 'gh-client', GITHUB_CLIENT_SECRET: 'gh-secret', GITHUB_OAUTH_URL: gh.url,
     SLACK_BOT_TOKEN: 'xoxb-test', SLACK_API_URL: sl.url, SLACK_SPACING_MS: '0',
     SLACK_CHANNEL: 'C0CUPID01', SLACK_REVIEW_CHANNEL: 'https://hackclub.slack.com/archives/C0REVIEW1', SLACK_ADMIN_CHANNEL: 'C0ADMIN01',
     PUBLISH_LIMIT_PER_HOUR: '6', SHIP_MIN_HOURS: '1', COINS_PER_HOUR: '10', MAX_MULTIPLIER: '1.5',
@@ -332,6 +413,7 @@ async function main() {
     await ruleTests();
     await socialTests();
     await slackTests();
+    await githubTests();
     await migrationTests();
     await fileChecks('PostgreSQL');
     await stopSite();
@@ -1083,6 +1165,12 @@ async function tests() {
     assert.equal((await call('POST', `/api/admin/orders/${r.data.order.id}/reject`, { token: ADMIN, body: { note: 'Testing' } })).status, 200);
     assert.equal((await call('POST', `/api/admin/orders/${digitalOrder.id}/reject`, { token: ADMIN, body: { note: 'Testing' } })).status, 200);
     assert.equal((await call('GET', '/api/account/ledger', { session: p.session })).data.coins, 10);
+    // Pinned items first, then the rest by price.
+    assert.equal((await call('PATCH', `/api/admin/shop/items/${card.id}`, { token: ADMIN, body: { pinned: true } })).data.item.pinned, true);
+    const listed = (await call('GET', '/api/shop')).data.items;
+    assert.equal(listed[0].name, 'Gift card');
+    const rest = listed.slice(1).map((x) => x.price);
+    assert.deepEqual(rest, [...rest].sort((a, b) => a - b));
     for (const it of [free, card]) await call('PATCH', `/api/admin/shop/items/${it.id}`, { token: ADMIN, body: { active: false } });
   });
   await test('admins see the address; rejecting refunds and restocks; fulfilling clears the address', async () => {
