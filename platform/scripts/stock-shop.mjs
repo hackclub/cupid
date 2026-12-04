@@ -83,8 +83,6 @@ const ITEMS = [
   ['Flipper Zero', 'Pocket multi-tool for radio, NFC and infrared.', 199, 'parcel', { color: 'orange' }],
   ['Playdate', 'Crank handheld you can write Lua games for.', 229, 'parcel', { color: 'yellow' }],
   ['Bambu Lab A1 mini', 'A 3D printer.', 249, 'big', { color: 'green' }],
-  ['11-inch iPad', '', 349, 'big', { color: 'blue', picture: 'ipad', formerly: 'iPad' }],
-  ['Framework Laptop 12', 'Repairable, upgradeable 12-inch laptop.', 549, 'big', { color: 'violet' }],
 ];
 
 const slugOf = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

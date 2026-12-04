@@ -7,6 +7,15 @@ import { duration, guides } from '~/guides/list';
 const DESCRIPTION = 'Walkthroughs for making LÖVE games in the browser editor. No coding experience required.';
 useSeoMeta({ title: 'Guides', description: DESCRIPTION, ogTitle: 'Guides', ogDescription: DESCRIPTION });
 const editorUrl = useEditorUrl();
+// Guides on other sites. They use plain LÖVE, not cupid.lua.
+const ELSEWHERE = [
+  ['How to LÖVE', 'https://sheepolution.com/learn/book/contents', 'A free book that teaches Lua and LÖVE from the start.'],
+  ['Simple Game Tutorials', 'https://berbasoft.com/simplegametutorials/love/', 'Each one makes a small game, like Asteroids or Blackjack.'],
+  ['CS50’s Introduction to Game Development', 'https://cs50.harvard.edu/games/', 'Harvard’s free course. Its lectures on Pong, Flappy Bird, Breakout and Mario use LÖVE.'],
+  ['LÖVE wiki tutorials', 'https://love2d.org/wiki/Category:Tutorials', 'Short tutorials on single topics.'],
+  ['awesome-love2d', 'https://github.com/love2d-community/awesome-love2d', 'A list of LÖVE libraries, tools and more tutorials.'],
+] as const;
+
 // The level and how long a guide takes.
 const meta = (level: string, minutes: number) => [level, duration(minutes)].filter(Boolean).join(' · ');
 </script>
@@ -35,6 +44,13 @@ const meta = (level: string, minutes: number) => [level, duration(minutes)].filt
         </div>
       </li>
     </ol>
+    <section class="box open mt-24" aria-labelledby="elsewhere-title">
+      <h2 id="elsewhere-title">More LÖVE guides</h2>
+      <p class="muted">These are on other sites and use plain LÖVE, without cupid.lua. Most of their code runs in the editor as it is.</p>
+      <ul class="guide-links">
+        <li v-for="[name, url, note] in ELSEWHERE" :key="url"><a :href="url" rel="noopener">{{ name }}</a> <span class="muted">{{ note }}</span></li>
+      </ul>
+    </section>
     <p class="mt-24 muted">Reference: <NuxtLink to="/docs/cupid">cupid.lua</NuxtLink> and the <a href="https://love2d.org/wiki/Main_Page" rel="noopener">LÖVE wiki</a>.</p>
   </div>
 </template>

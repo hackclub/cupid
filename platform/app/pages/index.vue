@@ -59,7 +59,7 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
         <ol class="how-list">
           <li><b>Build your game</b>Write Lua code in the browser editor while Hackatime tracks your coding hours. Don't know how to code? No worries! <NuxtLink to="/guides/first-game">We have guides that help you out.</NuxtLink></li>
           <li><b>Publish and ship</b>Publish and ship your game to our platform, and get awarded coins based on the time and effort you put into it!</li>
-          <li><b>Spend coins</b>Spend your hard-earned coins in <NuxtLink to="/shop">our shop</NuxtLink>, where we offer everything from Steam gift cards to keyboards and laptops!</li>
+          <li><b>Spend coins</b>Spend your hard-earned coins in <NuxtLink to="/shop">our shop</NuxtLink>, where we offer everything from Steam gift cards to keyboards and 3D printers!</li>
         </ol>
       </section>
       <section class="box goldhead" aria-labelledby="prizes-title">
@@ -84,7 +84,7 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
         <details><summary>What time counts?</summary><div class="answer"><p>Only time spent writing code. The browser editor tracks your code files through Hackatime as you type (even before you sign in), and you can link desktop Hackatime projects to a game too. Idle time and playtesting don't count, and neither does time spent drawing sprites or making audio. Time tracked as AI coding counts for at most one third.</p></div></details>
         <details><summary>Where does my code go?</summary><div class="answer"><p>In a public repository on GitHub, GitLab, Codeberg, or Bitbucket with a README explaining the game and how to play it, plus regular commits as you build.<template v-if="config?.accounts.github"> Connect GitHub on your <NuxtLink to="/account">account page</NuxtLink> if you want Cupid to create and update one for each game automatically.</template> Your playable game runs here in the browser.</p></div></details>
         <details><summary>What can't I ship?</summary><div class="answer"><p>Schoolwork, work Hack Club paid you for, block-based projects like Scratch, and games already shipped to another program. If you started a game at a hackathon Hack Club didn't run, only the coding hours after it ended count.</p></div></details>
-        <details><summary>How do coins and the shop work?</summary><div class="answer"><p>Approved ships earn coins for your coding hours, with optional quality bonuses from reviewers. Likes and plays don't earn coins. Spend them in the <NuxtLink to="/shop">shop</NuxtLink> on digital prizes like Steam games and grants, or physical hardware from Raspberry Pis up to a Framework Laptop. Physical orders ship to the address on your Hack Club account.</p></div></details>
+        <details><summary>How do coins and the shop work?</summary><div class="answer"><p>Approved ships earn coins for your coding hours, with optional quality bonuses from reviewers. Likes and plays don't earn coins. Spend them in the <NuxtLink to="/shop">shop</NuxtLink> on digital prizes like Steam games and grants, or physical hardware from Raspberry Pis up to a 3D printer. Physical orders ship to the address on your Hack Club account.</p></div></details>
         <details><summary>How long does Cupid run?</summary><div class="answer"><p>Two months. You can ship the same game more than once while it runs; each ship needs at least {{ minHoursText }} of new coding time since your last approved ship.</p></div></details>
       </div>
     </section>

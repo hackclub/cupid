@@ -439,6 +439,10 @@ img.avatar { display: inline-block; }
 .side-cta { display: grid; gap: 8px; }
 .side-cta .c-btn { width: 100%; }
 
+/* Guides on other sites, as a plain list under the guides. */
+.guide-links { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; }
+.guide-links a { font-weight: bold; }
+
 /* ---------------------------------------------------------------- FAQ */
 
 .faq { display: grid; gap: 0; }
