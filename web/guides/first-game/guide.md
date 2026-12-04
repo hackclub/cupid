@@ -8,7 +8,7 @@ Every step ends with a runnable game. The editor saves your project in this brow
 
 ## Before you start
 
-You don't need any coding experience. Open the [editor](/editor/) in another tab and type the code yourself instead of copying it. At the end of each step, you can open the checkpoint to compare your `main.lua` against the full file.
+You don't need any coding experience. Open the [editor](/editor/) in another tab if it isn't open already, and type the code yourself instead of copying it. At the end of each step, you can open the checkpoint to compare your `main.lua` against the full file.
 
 - Press [[F5]] (or click **Run**) to save and run the game on the right. Click the game screen before pressing keys in it.
 - The **console** below the game prints errors and anything you pass to `print`. Error lines name the file and line number, such as `main.lua:12`.
@@ -16,7 +16,10 @@ You don't need any coding experience. Open the [editor](/editor/) in another tab
 
 ## Step 1: Draw a square
 
-Open the editor, click your project name in the top bar, choose **Blank** under **New project**, name it Coin Chase, and click **Create**.
+If you opened this guide from the editor, your blank Coin Chase project is already open. Otherwise, open the editor:
+
+- On the **Make a game** screen, choose **Blank game**, name it Coin Chase, and click **Start**.
+- If the editor opens an existing project instead, click its name in the top bar, choose **Blank** under **New project**, name it Coin Chase, and click **Create**.
 
 A blank project has two files. `conf.lua` configures the window before the game starts. Replace its contents with:
 

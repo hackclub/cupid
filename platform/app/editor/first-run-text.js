@@ -4,29 +4,36 @@
 
 export default {
   title: 'Make a game',
-  intro: 'Pick how to start. Your games are saved in this browser.',
-  nameLabel: 'Name',
+  intro: 'Write LÖVE games in Lua with built-in sprite, sound, and music tools. Projects are saved in this browser.',
   choicesLabel: 'Start with',
+  nameLabel: 'Project name',
   // The choices, in the order shown. `name` is the name field's default
   // for that choice.
   choices: {
     guide: {
+      tag: 'New to LÖVE',
       title: 'Follow the first guide',
-      text: 'A blank game, with the guide that builds Coin Chase open in a new tab.',
+      text: 'Starts a blank project and opens the Coin Chase walkthrough in a new tab.',
       name: 'Coin Chase',
     },
     blank: {
+      tag: 'From scratch',
       title: 'Blank game',
-      text: 'An empty game to make whatever you like.',
+      text: 'Minimal main.lua and conf.lua with a moving circle, ready to run and edit.',
       name: 'My Game',
     },
     example: {
+      tag: 'Finished game',
       title: 'Coin Chase',
-      text: 'The finished game from the guide, to play and change.',
+      text: 'The complete game from the guide, with sprites, sound, and music to play or change.',
       name: 'Coin Chase',
     },
   },
+  openArchive: 'Open .love or .zip…',
   start: 'Start',
+  guidesLink: 'Guides',
+  docsLink: 'cupid.lua reference',
+  dropHint: 'Drop a .love or .zip file anywhere to open it',
   // In the console, after the guide opens (or if the browser blocked the new tab).
   guideOpened: (url) => `The first guide is open in another tab: ${url}`,
   guideBlocked: (url) => `Open the first guide here: ${url}`,

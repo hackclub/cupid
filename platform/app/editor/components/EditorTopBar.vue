@@ -1,8 +1,8 @@
 <script setup>
-// The top bar: on the left, the file panel's toggle, the logo and the
-// project (it opens the Projects dialog); on the right, the run controls
-// (above the game), sharing, exporting and publishing, the account and its
-// coins, help and settings.
+// The top bar: on the left, the file panel's toggle, the logo, the project
+// picker (it opens the Projects dialog), and local project actions (share,
+// export); on the right, the run controls (above the game panel),
+// publishing and the account with its coins, then help and settings.
 import { computed } from 'vue';
 import {
   state, isActiveRun, run, stop, togglePause, toggleSidebar, openProjectsDialog, share, showExportMenu, publish, showHelpMenu, showSettings,
@@ -25,6 +25,10 @@ const canPause = computed(() => state.runState === 'running' || paused.value);
       <span id="project-name" class="project-name">{{ state.project ? state.project.name : 'Loading…' }}</span>
       <span class="chev"><EditorIcon name="chevronDown" :size="14" /></span>
     </button>
+    <div class="toolbar project-actions" role="toolbar" aria-label="Share and export">
+      <button id="btn-share" class="btn ghost" type="button" title="Copy a link that contains this project" @click="share"><EditorIcon name="link" /><span class="label">Share</span></button>
+      <button id="btn-export" class="btn ghost" type="button" aria-haspopup="menu" title="Export or download the project" @click="showExportMenu($event.currentTarget)"><EditorIcon name="download" /><span class="label">Export</span></button>
+    </div>
 
     <div class="spacer" />
 
@@ -35,20 +39,18 @@ const canPause = computed(() => state.runState === 'running' || paused.value);
       <button id="btn-pause" class="icon-btn" type="button" :title="paused ? 'Resume (F8)' : 'Pause (F8)'" :aria-label="paused ? 'Resume' : 'Pause'" :aria-pressed="String(paused)" :disabled="!canPause" @click="togglePause"><EditorIcon :name="paused ? 'play' : 'pause'" /></button>
     </div>
     <span class="topbar-sep" aria-hidden="true" />
-
-    <div class="toolbar" role="toolbar" aria-label="Project actions">
-      <button id="btn-share" class="btn ghost" type="button" title="Copy a link that contains this project" @click="share"><EditorIcon name="link" /><span class="label">Share</span></button>
-      <button id="btn-export" class="btn ghost" type="button" aria-haspopup="menu" title="Export or download the project" @click="showExportMenu($event.currentTarget)"><EditorIcon name="download" /><span class="label">Export</span></button>
-      <span class="topbar-sep" aria-hidden="true" />
+    <div class="toolbar site-actions" role="toolbar" aria-label="Publish and account">
       <button
         id="btn-publish"
         class="btn cta"
         type="button"
-        :title="state.published ? `Update ${state.published.url.replace(/^https?:\/\//, '')}` : 'Publish this game to the Cupid site, to share it and ship it'"
+        :title="state.published ? `Update ${state.published.url.replace(/^https?:\/\//, '')}` : 'Publish this game to Cupid to share and ship it'"
         @click="publish"
       ><EditorIcon name="rocket" :size="14" /><span class="label">{{ state.published ? 'Update' : 'Publish' }}</span></button>
       <EditorAccount />
-      <span class="topbar-sep" aria-hidden="true" />
+    </div>
+    <span class="topbar-sep" aria-hidden="true" />
+    <div class="toolbar utility-actions" role="toolbar" aria-label="Help and settings">
       <button id="btn-help" class="icon-btn" type="button" aria-haspopup="menu" title="Help" aria-label="Help" @click="showHelpMenu($event.currentTarget)"><EditorIcon name="help" /></button>
       <button id="btn-settings" class="icon-btn" type="button" title="Settings (Ctrl+,)" aria-label="Settings" @click="showSettings()"><EditorIcon name="settings" /></button>
     </div>

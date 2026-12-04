@@ -333,7 +333,7 @@ kbd {
 }
 .topbar .spacer { flex: 1; }
 .topbar-sep { width: 2px; height: 20px; background: var(--surface-3); margin: 0 6px; flex: none; }
-.toolbar { display: flex; align-items: center; gap: 2px; }
+.toolbar { display: flex; align-items: center; gap: 4px; flex: none; }
 .run-controls { gap: 2px; }
 
 .brand {
@@ -394,7 +394,7 @@ kbd {
   --btn-bg: var(--green);
   --btn-fg: var(--ink);
   height: 32px;
-  margin-right: 4px;
+  margin-right: 2px;
   padding: 0 14px 0 11px;
   font: 800 12px/1 var(--font-mono);
   letter-spacing: 0.08em;
@@ -1011,21 +1011,50 @@ kbd {
 
 /* The first-run screen (components/EditorFirstRun.vue): with no projects,
    it covers the editor. The top bar with only the logo, like the loading
-   screen, and a window like a dialog's with big template cards. */
+   screen, and a centered window with starting choices, project name and
+   quiet links below. */
 .first-run {
   position: fixed; inset: 0; z-index: 100;
   display: grid; grid-template-rows: var(--topbar-h) minmax(0, 1fr);
   background: var(--bg); color: var(--fg);
 }
-.first-run-main { overflow: auto; display: flex; align-items: flex-start; justify-content: center; padding: 48px 16px; }
-.first-run-window.dialog { width: min(640px, 100%); max-height: none; overflow: visible; }
-.first-run-window .dialog-body { display: flex; flex-direction: column; gap: 18px; overflow: visible; }
+.first-run-main { overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 32px 16px; }
+.first-run-wrap { width: min(680px, 100%); margin: auto 0; display: flex; flex-direction: column; gap: 14px; }
+.first-run-window.dialog { width: 100%; max-height: none; overflow: visible; }
+.first-run-window .dialog-body { display: flex; flex-direction: column; gap: 16px; overflow: visible; }
 .first-run-window .section-title { margin: 0; }
-.first-run-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.first-run-choices .template-card { min-height: 112px; padding: 12px 14px; gap: 6px; }
+.first-run-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.first-run-choices .template-card {
+  min-height: 132px; padding: 12px 14px; gap: 6px;
+  background: var(--surface-2); border: var(--line) solid var(--strip-line, var(--hc-border));
+}
+.first-run-choices .template-card:not([aria-pressed="true"]):hover { background: var(--surface-3); }
+.first-run-choices .template-card[aria-pressed="true"] { border-color: var(--rim, var(--hc-border)); }
+.first-run-choice-head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; color: inherit; }
+.first-run-choice-icon {
+  display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: var(--r-0); flex: none;
+  background: var(--surface-3); color: var(--fg);
+}
+.first-run-choices .template-card .first-run-choice-icon .icon { color: inherit; font-size: inherit; line-height: 1; }
+.first-run-choice[data-choice="guide"] .first-run-choice-icon { background: var(--tint-pink); color: var(--tint-pink-fg); }
+.first-run-choice[data-choice="blank"] .first-run-choice-icon { background: var(--tint-blue); color: var(--tint-blue-fg); }
+.first-run-choice[data-choice="example"] .first-run-choice-icon { background: var(--tint-green); color: var(--tint-green-fg); }
+.first-run-choice-tag { font-size: 11px; font-weight: 700; color: var(--fg-muted); }
+.first-run-choices .template-card[aria-pressed="true"] :is(.first-run-choice-head, .first-run-choice-icon, .icon) { opacity: 1; }
+.first-run-choices .template-card[aria-pressed="true"] .first-run-choice-icon { background: rgba(255, 255, 255, 0.22); color: inherit; }
+.first-run-choices .template-card[aria-pressed="true"] .first-run-choice-tag { color: inherit; opacity: 0.9; }
+.first-run-choices .template-card[aria-pressed="true"] .first-run-choice-text { opacity: 0.92; }
+:root[data-contrast="high"] .first-run-choices .template-card .first-run-choice-icon { background: transparent; color: inherit; border: var(--line) solid currentColor; }
 .first-run-choices .template-card strong { font-size: 14px; }
-.first-run-choices .template-card span { font-size: 12.5px; }
-.first-run-window .dialog-footer .btn { height: 36px; padding: 0 22px; font-size: 14px; }
+.first-run-choices .template-card .first-run-choice-text { font-size: 12px; line-height: 1.45; }
+.first-run-name-field { padding-top: 14px; border-top: 1px dashed var(--strip-line, var(--border-strong)); }
+.first-run-window .dialog-footer { align-items: center; flex-wrap: wrap; }
+.first-run-window #first-run-start { height: 36px; padding: 0 22px; font-size: 14px; }
+.first-run-links {
+  margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px;
+  font-size: 12px; color: var(--fg-muted); text-align: center;
+}
+.first-run-links a { font-weight: 600; }
 
 /* Shortcuts list (settings dialog) */
 .shortcuts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -1180,7 +1209,13 @@ kbd {
    and Export (both also in the command palette), the coins and Help go.
    (#app: the skin's own display would win over a plain class.) */
 @media (max-width: 700px) {
-  #btn-help, #btn-share, #btn-export, #app .topbar .coins { display: none; }
+  #btn-help, .project-actions, #btn-share, #btn-export, #app .topbar .coins { display: none; }
+}
+
+@media (max-width: 640px) {
+  .first-run-main { padding: 16px 10px; }
+  .first-run-choices { grid-template-columns: minmax(0, 1fr); }
+  .first-run-choices .template-card { min-height: 0; }
 }
 
 @media (max-width: 520px) {
@@ -1193,9 +1228,6 @@ kbd {
   #account-area .btn .label { display: none; }
   #app .topbar .account-btn { padding: 0 3px; }
   #console-filter { width: 80px; }
-  .first-run-main { padding: 16px 10px; }
-  .first-run-choices { grid-template-columns: minmax(0, 1fr); }
-  .first-run-choices .template-card { min-height: 0; }
 }
 
 .status-item:empty { display: none; }
