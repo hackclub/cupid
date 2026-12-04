@@ -21,7 +21,7 @@ const page = guidePage(props.slug);
         </ol>
       </nav>
       <div class="guide-main">
-        <article class="guide" aria-labelledby="guide-title" v-html="page.html" />
+        <article class="box guide" aria-labelledby="guide-title" v-html="page.html" />
         <section v-if="page.next" id="guide-next" class="box guide-next" aria-labelledby="guide-next-title">
           <h2 id="guide-next-title">Next guide</h2>
           <p class="guide-next-link"><a :href="`/guides/${page.next.slug}`">{{ page.next.title }}</a></p>

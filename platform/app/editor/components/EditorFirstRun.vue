@@ -1,9 +1,9 @@
 <script setup>
 // The first-run screen: what the editor shows, over the whole page, when
 // this browser has no projects (a first visit, or after deleting them
-// all). Offers the same templates as the Projects dialog (Blank plus the
-// examples from examples/index.json), a prominent link to the guides, a
-// project name field, and opening an existing .love / .zip archive.
+// all). Offers Blank plus the examples from examples/index.json in a
+// separate Examples category, a prominent link to the guides, a project
+// name field, and opening an existing .love / .zip archive.
 // store.js's startFirstGame creates the project the same way the Projects
 // dialog does. Its words are in first-run-text.js.
 import { onMounted, ref, shallowRef } from 'vue';
@@ -13,7 +13,7 @@ import { openArchiveAsProject, siteUrl, startFirstGame } from '../store.js';
 import EditorBrand from './EditorBrand.vue';
 import EditorIcon from './EditorIcon.vue';
 
-const templates = shallowRef([BLANK]);
+const examples = shallowRef([]);
 const chosen = shallowRef(BLANK);
 const name = ref(TEXT.defaultName);
 const busy = ref(false);
@@ -23,8 +23,7 @@ const link = (path) => `${siteUrl()}${path}`;
 const defaultNameFor = (t) => (t === BLANK ? TEXT.defaultName : t.name);
 
 onMounted(async () => {
-  const examples = await loadExampleIndex();
-  if (examples.length) templates.value = [BLANK, ...examples];
+  examples.value = await loadExampleIndex();
 });
 
 /** The name follows the template until someone types their own. */
@@ -86,10 +85,26 @@ async function onArchive(e) {
               </a>
             </div>
             <div class="field">
-              <span id="first-run-templates" class="section-title">{{ TEXT.templatesLabel }}</span>
-              <div class="template-grid first-run-templates" role="group" aria-labelledby="first-run-templates">
+              <span id="first-run-blank" class="section-title">{{ TEXT.blankLabel }}</span>
+              <div class="first-run-blank" role="group" aria-labelledby="first-run-blank">
                 <button
-                  v-for="t in templates"
+                  type="button"
+                  class="template-card template-blank"
+                  :data-choice="BLANK.id"
+                  :aria-pressed="String(BLANK === chosen)"
+                  @click="choose(BLANK)"
+                  @dblclick="start"
+                >
+                  <strong>{{ BLANK.name }}</strong>
+                  <span>{{ BLANK.description }}</span>
+                </button>
+              </div>
+            </div>
+            <div v-if="examples.length" class="field">
+              <span id="first-run-examples" class="section-title">{{ TEXT.examplesLabel }}</span>
+              <div class="template-grid first-run-examples" role="group" aria-labelledby="first-run-examples">
+                <button
+                  v-for="t in examples"
                   :key="t.id || t.name"
                   type="button"
                   class="template-card"

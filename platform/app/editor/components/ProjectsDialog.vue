@@ -21,6 +21,7 @@ const props = defineProps({
 
 const list = shallowRef(props.projects);
 const blank = props.templates[0];
+const examples = props.templates.slice(1);
 const chosen = shallowRef(blank);
 const name = ref('My Game');
 
@@ -82,11 +83,17 @@ function create() {
   </div>
   <div>
     <h3 class="section-title">New project</h3>
-    <div class="template-grid" role="group" aria-label="Templates">
-      <button v-for="t in templates" :key="t.id || t.name" type="button" class="template-card" :aria-pressed="String(t === chosen)" @click="choose(t)" @dblclick="create">
-        <strong>{{ t.name }}</strong><span>{{ t.description }}</span>
-      </button>
-    </div>
+    <button type="button" class="template-card template-blank" :aria-pressed="String(blank === chosen)" @click="choose(blank)" @dblclick="create">
+      <strong>{{ blank.name }}</strong><span>{{ blank.description }}</span>
+    </button>
+    <template v-if="examples.length">
+      <h4 class="section-title template-group-title">Examples</h4>
+      <div class="template-grid" role="group" aria-label="Examples">
+        <button v-for="t in examples" :key="t.id || t.name" type="button" class="template-card" :aria-pressed="String(t === chosen)" @click="choose(t)" @dblclick="create">
+          <strong>{{ t.name }}</strong><span>{{ t.description }}</span>
+        </button>
+      </div>
+    </template>
     <div class="new-project-row">
       <input v-model="name" class="input" type="text" placeholder="Project name" aria-label="New project name" spellcheck="false" @keydown.enter.prevent="create">
       <button type="button" class="btn primary" @click="create"><EditorIcon name="plus" />Create</button>

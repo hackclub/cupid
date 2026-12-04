@@ -999,6 +999,8 @@ kbd {
   border: var(--line) solid var(--hc-border); border-radius: 0; background: var(--bg);
   cursor: pointer; transition: background-color var(--t-fast), box-shadow var(--t-fast);
 }
+.template-blank { width: 100%; min-height: 0; }
+.template-group-title { margin-top: 14px; }
 .template-card:hover { background: var(--surface-3); }
 .template-card[aria-pressed="true"] { background: var(--accent-2); color: var(--accent-2-fg); }
 .template-card[aria-pressed="true"] span { color: inherit; opacity: .85; }
@@ -1041,13 +1043,13 @@ kbd {
 .first-run-guide-text span { font-size: 12px; opacity: 0.9; }
 .first-run-guide-btn { height: 32px; padding: 0 12px; font-size: 12.5px; text-decoration: none; flex: none; }
 .first-run-guide-btn:hover { text-decoration: none; }
-.first-run-templates { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.first-run-templates .template-card {
-  min-height: 76px;
+.first-run-examples { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.first-run-window .template-card {
   background: var(--surface-2); border: var(--line) solid var(--strip-line, var(--hc-border));
 }
-.first-run-templates .template-card:not([aria-pressed="true"]):hover { background: var(--surface-3); }
-.first-run-templates .template-card[aria-pressed="true"] { border-color: var(--rim, var(--hc-border)); }
+.first-run-examples .template-card { min-height: 76px; }
+.first-run-window .template-card:not([aria-pressed="true"]):hover { background: var(--surface-3); }
+.first-run-window .template-card[aria-pressed="true"] { border-color: var(--rim, var(--hc-border)); }
 .first-run-name-field { padding-top: 14px; border-top: 1px dashed var(--strip-line, var(--border-strong)); }
 .first-run-window .dialog-footer { align-items: center; flex-wrap: wrap; }
 .first-run-window #first-run-start { height: 36px; padding: 0 22px; font-size: 14px; }
@@ -1217,7 +1219,7 @@ kbd {
 }
 
 @media (max-width: 720px) {
-  .first-run-templates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .first-run-examples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 640px) {
@@ -1225,8 +1227,8 @@ kbd {
 }
 
 @media (max-width: 520px) {
-  .first-run-templates { grid-template-columns: minmax(0, 1fr); }
-  .first-run-templates .template-card { min-height: 0; }
+  .first-run-examples { grid-template-columns: minmax(0, 1fr); }
+  .first-run-examples .template-card { min-height: 0; }
   .topbar { gap: 2px; padding: 0 4px 0 0; }
   .brand { padding: 0 10px; }
   .project-btn { min-width: 56px; padding: 0 4px 0 6px; }
