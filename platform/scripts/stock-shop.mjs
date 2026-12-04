@@ -110,7 +110,7 @@ const rows = ITEMS.map(([name, description, usd, ship, o]) => {
   const dollars = ship && ship !== 'letter' ? grant(usd, ship) : null;
   return {
     name, usd, ship, grant: dollars,
-    description: dollars ? `${description} You get a $${dollars} grant to buy it, which covers shipping and tax.` : description,
+    description,
     price: dollars ? Math.ceil((dollars * BONUS_PADDING * coinsPerDollar) / 5) * 5 : price(usd, ship),
     digital: !ship || Boolean(dollars), needsShip: Boolean(o.needsShip), firstFree: Boolean(o.firstFree), pinned: Boolean(o.pinned),
   maxPerUser: o.maxPerUser ?? null, color: o.color, formerly: o.formerly || null,
