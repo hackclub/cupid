@@ -20,7 +20,7 @@ A few quick things about the editor:
 
 ## Step 1: Draw a square
 
-If you clicked **Follow the first guide** inside the editor, your blank **Coin Chase** project is already open. If not, open the [editor](/editor/), choose **Blank game** on the **Make a game** screen, name it Coin Chase, and click **Start**. Already have another project open? Click its name in the top bar, choose **Blank** under **New project**, name it Coin Chase, and click **Create**.
+Open the [editor](/editor/). On the **Make a game** screen, pick **Blank**, name it Coin Chase, and click **Start**. Already have another project open? Click its name in the top bar, choose **Blank** under **New project**, name it Coin Chase, and click **Create**.
 
 You'll start with two files in the left panel, `main.lua` and `conf.lua`. `conf.lua` is LÖVE configuration that runs before the game window opens, letting you set things like the title and window size. Open `conf.lua` and make sure it looks like this:
 

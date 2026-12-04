@@ -417,14 +417,6 @@ async function main() {
       assert.equal(lua.status, 200);
       assert.match(lua.text, /function love/);
     });
-    await test("the first-run screen's Coin Chase lists every file of the starter, and they're served", async () => {
-      const { COIN_CHASE } = await import('../../platform/app/editor/templates.js');
-      const dir = fileURLToPath(new URL(`../../web/examples/${COIN_CHASE.id}/`, import.meta.url));
-      const onDisk = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
-        .map((e) => join(e.parentPath, e.name).slice(dir.length).split('\\').join('/'));
-      assert.deepEqual([...COIN_CHASE.files].sort(), onDisk.sort());
-      for (const path of COIN_CHASE.files) assert.equal((await call('GET', `/editor/examples/${COIN_CHASE.id}/${path}`)).status, 200, path);
-    });
     await test('the player only runs games from this site', async () => {
       assert.equal((await call('GET', '/player/player.html?game=https://evil.example/x.love')).status, 400);
     });

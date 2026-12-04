@@ -21,7 +21,7 @@ import { createLoveCompletions } from './completions.js';
 import { findLocation } from './console.js';
 import { openPopup, showInPopup } from './runner.js';
 import { readDataTransfer } from './file-tree.js';
-import { BLANK, COIN_CHASE, loadExampleIndex, loadTemplateFiles } from './templates.js';
+import { BLANK, loadExampleIndex, loadTemplateFiles } from './templates.js';
 import FIRST_RUN from './first-run-text.js';
 import { buildLove, buildWebExport, unzipToProjectFiles, slugify } from './exporter.js';
 import { withCupid, isShippedCupid, CUPID_PATH } from './cupid-lib.js';
@@ -179,27 +179,16 @@ function showFirstRun() {
 }
 
 /**
- * The first-run screen's Start: a new project, made the way the Projects
- * dialog makes one. choice: 'guide' (a blank project, with the first guide
- * in a new tab: the guide starts from a blank project), 'blank' or
- * 'example' (Coin Chase, the game the guide builds).
+ * The first-run screen's Start: creates a new project from the chosen
+ * template (BLANK or an example from examples/index.json), the same way
+ * the Projects dialog makes one.
  */
-export async function startFirstGame(choice, name) {
-  const guideUrl = `${siteUrl() || location.origin}/guides/first-game`;
-  // The guide opens now, while the click still counts, so the browser
-  // doesn't block the new tab.
-  let guideTab = null;
-  if (choice === 'guide') {
-    guideTab = window.open(guideUrl, '_blank');
-    if (guideTab) guideTab.opener = null;
-  }
+export async function startFirstGame(template, name) {
   try {
-    await createFromTemplate(choice === 'example' ? COIN_CHASE : BLANK, name);
+    await createFromTemplate(template || BLANK, name);
   } catch (e) {
     toast(FIRST_RUN.failed(e.message), { type: 'error' });
-    return;
   }
-  if (choice === 'guide') parts.consolePanel.info(guideTab ? FIRST_RUN.guideOpened(guideUrl) : FIRST_RUN.guideBlocked(guideUrl));
 }
 
 /**
