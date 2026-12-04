@@ -1170,6 +1170,10 @@ async function tests() {
     const pack = (await call('POST', '/api/admin/shop/items', { token: ADMIN, body: { name: 'More stickers', price: 5, firstFree: true } })).data.item;
     assert.equal(pack.firstFree, true);
     assert.deepEqual((await call('GET', '/api/shop', { session: p.session })).data.me.free, []);
+    // Without an approved ship, the first one can't be had at all, not even for coins.
+    await call('POST', `/api/admin/users/${p.username}/coins`, { token: ADMIN, body: { delta: 5, note: 'Testing' } });
+    assert.equal((await call('POST', `/api/shop/items/${pack.id}/order`, { session: p.session })).data.code, 'needs-ship');
+    await call('POST', `/api/admin/users/${p.username}/coins`, { token: ADMIN, body: { delta: -5, note: 'Testing' } });
     assert.deepEqual((await call('GET', '/api/shop', { session: ada.session })).data.me.free, [pack.id]);
     const coins = (await call('GET', '/api/account/ledger', { session: ada.session })).data.coins;
     const one = await call('POST', `/api/shop/items/${pack.id}/order`, { session: ada.session });
@@ -1182,6 +1186,13 @@ async function tests() {
     for (const o of [one, two]) await call('POST', `/api/admin/orders/${o.data.order.id}/reject`, { token: ADMIN, body: { note: 'Testing' } });
     assert.equal((await call('GET', '/api/account/ledger', { session: ada.session })).data.coins, coins);
     await call('PATCH', `/api/admin/shop/items/${pack.id}`, { token: ADMIN, body: { active: false } });
+    // People pin the items they want; signed out, they can't.
+    assert.equal((await call('PUT', `/api/shop/items/${card.id}/pin`)).status, 401);
+    assert.equal((await call('PUT', `/api/shop/items/${card.id}/pin`, { session: p.session })).data.pinned, true);
+    assert.equal((await call('PUT', `/api/shop/items/${card.id}/pin`, { session: p.session })).status, 200);
+    assert.deepEqual((await call('GET', '/api/shop', { session: p.session })).data.me.pins, [card.id]);
+    assert.equal((await call('DELETE', `/api/shop/items/${card.id}/pin`, { session: p.session })).data.pinned, false);
+    assert.deepEqual((await call('GET', '/api/shop', { session: p.session })).data.me.pins, []);
     // Pinned items first, then the rest by price.
     assert.equal((await call('PATCH', `/api/admin/shop/items/${card.id}`, { token: ADMIN, body: { pinned: true } })).data.item.pinned, true);
     const listed = (await call('GET', '/api/shop')).data.items;

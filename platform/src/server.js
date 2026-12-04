@@ -45,7 +45,7 @@ import { listComments, postComment, deleteComment, reportComment } from './comme
 import { listGameDevlogs, listDevlogs, postDevlog, deleteDevlog, getDevlogImage } from './devlogs.js';
 import { shipGame, listGameShips, getShipFile, reviewQueue, reviewShip, claimShip, releaseShip, approveShip, rejectShip } from './ships.js';
 import {
-  listShop, getItemImage, orderItem, adminShop, adminCreateItem, adminUpdateItem, adminItemImage, adminDeleteItem,
+  listShop, getItemImage, orderItem, pinItem, adminShop, adminCreateItem, adminUpdateItem, adminItemImage, adminDeleteItem,
   adminOrders, adminOrdersCsv, adminOrder, adminFulfilOrder, adminRejectOrder,
 } from './shop.js';
 import {
@@ -109,6 +109,8 @@ const API = [
   ['GET', /^\/api\/shop$/, listShop],
   ['GET', new RegExp(`^/api/shop/items/${NUM}/image\\.(?:png|jpg|gif|webp)$`), getItemImage],
   ['POST', new RegExp(`^/api/shop/items/${NUM}/order$`), orderItem],
+  ['PUT', new RegExp(`^/api/shop/items/${NUM}/pin$`), pinItem],
+  ['DELETE', new RegExp(`^/api/shop/items/${NUM}/pin$`), pinItem],
 
   ['GET', /^\/api\/auth\/signup$/, hackclub.signupState],
   ['POST', /^\/api\/auth\/signup$/, hackclub.signUp],

@@ -75,6 +75,7 @@ export async function listShop(ctx) {
       shipped,
       // The items that cost nothing for this person right now.
       free: shipped ? items.filter((it) => it.firstFree && !mine[it.id]).map((it) => it.id) : [],
+      pins: (await db.all('SELECT item_id FROM shop_pins WHERE user_id = $1 ORDER BY created_at', user.id)).map((r) => r.item_id),
     };
   }
   return json(out);
@@ -82,12 +83,32 @@ export async function listShop(ctx) {
 
 /**
  * What an item costs this person now: nothing for the first one of a
- * first_free item once they have an approved ship, else its price.
+ * first_free item once they have an approved ship, else its price. (The
+ * first one can't be had before a ship is approved: orderItem refuses it.)
  */
 async function priceFor(userId, item, shipped) {
   if (!item.first_free || !shipped) return item.price;
   const n = (await db.get("SELECT COUNT(*) AS n FROM orders WHERE user_id = $1 AND item_id = $2 AND status <> 'rejected'", userId, item.id)).n;
   return n ? item.price : 0;
+}
+
+async function orderedBefore(userId, itemId) {
+  return Boolean(await db.get("SELECT 1 FROM orders WHERE user_id = $1 AND item_id = $2 AND status <> 'rejected' LIMIT 1", userId, itemId));
+}
+
+/** PUT or DELETE /api/shop/items/<id>/pin: pin an item you want, or unpin it. */
+export async function pinItem(ctx, id) {
+  const user = requireUser(ctx);
+  await readOptionalJson(ctx.request);
+  const pinned = ctx.request.method === 'PUT';
+  if (pinned) {
+    if (!await db.get('SELECT 1 FROM shop_items WHERE id = $1 AND active', Number(id))) throw new HttpError(404, "That item isn't in the shop anymore.");
+    await rateLimit(`pin:u:${user.id}`, 300, 'pinned');
+    await db.run('INSERT INTO shop_pins (user_id, item_id, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', user.id, Number(id), Date.now());
+  } else {
+    await db.run('DELETE FROM shop_pins WHERE user_id = $1 AND item_id = $2', user.id, Number(id));
+  }
+  return json({ pinned });
 }
 
 /** Whether someone has had a ship approved (some items need one). */
@@ -118,7 +139,9 @@ export async function orderItem(ctx, id) {
   const cost = await priceFor(user.id, item, shipped);
   if (coins < cost) throw new HttpError(409, `That costs ${cost} coins, but you only have ${coins}.`, { code: 'not-enough-coins', balance: coins });
   if (item.stock !== null && item.stock <= 0) throw new HttpError(409, 'That one is sold out.', { code: 'sold-out' });
-  if (item.needs_ship && !shipped) {
+  // A first_free item's first one waits for an approved ship, so nobody pays
+  // for what would have been free.
+  if (!shipped && (item.needs_ship || (item.first_free && !await orderedBefore(user.id, item.id)))) {
     throw new HttpError(409, 'You can get this once a reviewer approves one of your ships.', { code: 'needs-ship' });
   }
   // Hackatime's word on the account, asked now when it's connected.

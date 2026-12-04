@@ -400,7 +400,9 @@ Disconnecting revokes the token and leaves the repositories.
 ### The shop
 
 Admins add, change, pin and hide items in **Admin › Shop**. Pinned items come
-first, marked "Featured", then the rest from cheapest to dearest. To start with a set of common
+first, then the rest from cheapest to dearest. Each person can also pin the
+items they want: those come first for them, with a bar that shows how far
+their coins go. Clicking an item opens its details. To start with a set of common
 prizes, priced from what they cost, with their pictures:
 
 ```bash
@@ -417,8 +419,9 @@ stage in the item's colour. The script's first lines explain the prices.
 
 An item can be free, can need an approved ship first, and can be digital
 (sent by email, so the order needs no address). An item can also be "first
-one free": the sticker pack costs its price, except that the first one is
-free for anyone with an approved ship.
+one free": the sticker pack says "Free for first ship" (to everyone, signed in
+or not) until you've had your free one, which waits for a reviewer to approve
+one of your ships. After that it costs its price.
 
 ### The player's own host
 
