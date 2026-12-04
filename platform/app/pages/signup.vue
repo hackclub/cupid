@@ -63,12 +63,12 @@ async function showError(err: any) {
     <div class="auth-card c-in">
       <div class="auth-top yellow" />
       <h1>Pick a username</h1>
-      <p class="lead">This is how people see you here. Use a nickname, not your real name.</p>
+      <p class="lead">Shown on your profile and games. Use a handle, not your real name.</p>
       <form id="signup" class="mt-16" novalidate @submit.prevent="submit">
         <div class="field">
           <label for="username">Username</label>
           <input id="username" ref="usernameEl" class="c-input wide" name="username" autocomplete="username" required maxlength="20" spellcheck="false" autocapitalize="none" :value="username" @input="onInput">
-          <span id="username-rules" class="hint">{{ config?.accounts.usernameRules || '3 to 20 characters long, using lower-case letters, numbers, - and _. It must start with a letter or number.' }}</span>
+          <span id="username-rules" class="hint">{{ config?.accounts.usernameRules || '3–20 characters: lowercase letters, numbers, - or _. Start with a letter or number.' }}</span>
           <span class="error" data-error-for="username">{{ errors.username }}</span>
         </div>
         <p ref="formErrorEl" class="error" data-error-for="form">{{ errors.form }}</p>

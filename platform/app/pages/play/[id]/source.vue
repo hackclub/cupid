@@ -21,13 +21,6 @@ useSeoMeta({
   ogDescription: DESCRIPTION,
 });
 
-const lead = computed(() => {
-  const d = source.value;
-  if (failed.value) return failed.value;
-  if (!d) return 'These are the files of this game. Anyone can read them and learn from them.';
-  return `This is version ${d.version}${d.owner ? ` by ${d.owner.displayName}` : ''}, with ${d.files.length} file${d.files.length === 1 ? '' : 's'}. It was made with Cupid and runs on LÖVE 12.`;
-});
-
 async function show(file: any) {
   current.value = file.path;
   view.value = { state: 'loading' };
@@ -75,8 +68,9 @@ onMounted(async () => {
         </template>
         <h1 v-else>Source</h1>
       </div>
+      <p v-if="source" id="source-lead" class="fine">{{ source.owner ? `by ${source.owner.displayName} · ` : '' }}v{{ source.version }} · {{ source.files.length }} file{{ source.files.length === 1 ? '' : 's' }}</p>
     </div>
-    <p id="source-lead" class="lead">{{ lead }}</p>
+    <div v-if="failed" class="notice bad">{{ failed }}</div>
     <div class="source-layout mt-24">
       <div id="files" class="file-list" aria-label="Files">
         <template v-if="source">

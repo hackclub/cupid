@@ -14,7 +14,7 @@ const page = docPage(props.slug);
         <h2 id="guide-toc-title">On this page</h2>
         <ol>
           <!-- A function's entry is just its name: cupid.save, not cupid.save(name, value). -->
-          <li v-for="s in page.toc" :key="s.id" :class="{ sub: s.level === 3 }"><a :href="`#${s.id}`"><span>{{ s.level === 3 ? s.text.replace(/\(.*\)$/, '') : s.text }}</span></a></li>
+          <li v-for="s in page.toc" :key="s.id" :class="{ sub: s.level === 3 }"><a :href="`#${s.id}`"><span>{{ s.level === 3 ? s.text.replace(/\([^)]*\)/g, '') : s.text }}</span></a></li>
         </ol>
       </nav>
       <div class="guide-main">

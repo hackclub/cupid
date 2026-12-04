@@ -91,11 +91,13 @@ const profile = (c: any) => `/u/${encodeURIComponent(c.author.username)}`;
 <template>
   <section class="box mt-16" aria-labelledby="comments-title">
     <h2 id="comments-title">Comments</h2>
-    <p v-if="!me" class="fine mb-8"><NuxtLink :to="signInUrl">Sign in</NuxtLink> to write a comment.</p>
+    <template v-if="!me">
+      <p v-if="!showEmpty" class="fine mb-8"><NuxtLink :to="signInUrl">Sign in</NuxtLink> to write a comment.</p>
+    </template>
     <p v-else-if="me.hackatimeBanned" class="fine mb-8">Hackatime has banned your account, so you can’t comment here.</p>
-    <p v-else-if="game.status === 'hidden'" class="fine mb-8">This game is hidden right now, so nobody can comment on it.</p>
+    <p v-else-if="game.status === 'hidden'" class="fine mb-8">This game is hidden; comments are off.</p>
     <form v-else ref="formEl" class="comment-form" novalidate @submit.prevent="post">
-      <textarea v-model="text" class="c-input area" name="body" :maxlength="COMMENT_MAX" placeholder="What do you think of this game?" aria-label="Your comment" />
+      <textarea v-model="text" class="c-input area" name="body" :maxlength="COMMENT_MAX" placeholder="Write a comment" aria-label="Your comment" />
       <span class="error" data-error-for="body">{{ errors.body }}</span>
       <div class="row">
         <CharCounter :value="text" :max="COMMENT_MAX" />
@@ -118,7 +120,7 @@ const profile = (c: any) => `/u/${encodeURIComponent(c.author.username)}`;
           </div>
         </div>
       </article>
-      <p v-if="showEmpty" class="muted" data-empty>No comments yet.</p>
+      <p v-if="showEmpty" class="muted" data-empty>No comments yet.<template v-if="!me"> <NuxtLink :to="signInUrl">Sign in</NuxtLink> to write one.</template></p>
       <div v-for="(message, i) in loadErrors" :key="`error-${i}`" class="notice bad">{{ message }}</div>
     </div>
     <div class="row center mt-16">

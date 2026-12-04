@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Someone's profile: their name, numbers and games.
-const DESCRIPTION = 'Make a game in your browser, ship it, and get real things for the hours that you put in. Cupid is a Hack Club program for teenagers.';
+const DESCRIPTION = 'Games made on Cupid.';
 const route = useRoute();
 const username = String(route.params.name || '');
 
@@ -28,9 +28,6 @@ onMounted(async () => {
   }
 });
 
-const stats = computed(() => (profile.value
-  ? [[String(profile.value.games), 'games'], [String(profile.value.ships), 'ships approved'], [hoursText(profile.value.hours), 'shipped']]
-  : []));
 </script>
 
 <template>
@@ -45,15 +42,14 @@ const stats = computed(() => (profile.value
           <Avatar :user="profile" big />
           <div>
             <h1>{{ profile.displayName }}</h1>
-            <p class="muted mt-8">@{{ profile.username }} · joined {{ timeAgo(profile.createdAt) }}<span v-if="profile.likes" class="like-count"> · {{ likes(profile.likes) }}</span> <span v-if="profile.role" class="c-chip violet">{{ profile.role }}</span></p>
+            <p class="muted mt-8">
+              @{{ profile.username }} · joined {{ timeAgo(profile.createdAt) }}<template v-if="profile.games"> · {{ profile.games }} game{{ profile.games === 1 ? '' : 's' }}</template><template v-if="profile.ships"> · {{ profile.ships }} ship{{ profile.ships === 1 ? '' : 's' }} ({{ hoursText(profile.hours) }})</template><span v-if="profile.likes" class="like-count"> · {{ likes(profile.likes) }}</span> <span v-if="profile.role" class="c-chip violet">{{ profile.role }}</span>
+            </p>
           </div>
         </template>
       </div>
-      <div id="profile-stats" class="stat-row narrow">
-        <div v-for="[value, label] in stats" :key="label" class="stat"><b>{{ value }}</b><span>{{ label }}</span></div>
-      </div>
     </div>
-    <section class="box mt-16" aria-labelledby="games-title">
+    <section v-if="!missing" class="box mt-16" aria-labelledby="games-title">
       <h2 id="games-title">Games</h2>
       <div id="games" class="grid stagger">
         <SkeletonCards v-if="games === null" :count="4" />

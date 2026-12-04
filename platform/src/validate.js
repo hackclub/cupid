@@ -126,12 +126,12 @@ const RESERVED = new Set([
   'user', 'users', 'games', 'game', 'new', 'null', 'undefined', 'anonymous', 'everyone', 'nobody',
 ]);
 
-export const USERNAME_RULES = '3 to 20 characters long, using lower-case letters, numbers, - and _. It must start with a letter or number.';
+export const USERNAME_RULES = '3–20 characters: lowercase letters, numbers, - or _. Start with a letter or number.';
 
 export function cleanUsername(value) {
   if (typeof value !== 'string' || !value.trim()) throw invalid('username', 'Pick a username.');
   const name = value.trim().toLowerCase();
-  if (!/^[a-z0-9][a-z0-9_-]{2,19}$/.test(name)) throw invalid('username', `A username must be ${USERNAME_RULES}`);
+  if (!/^[a-z0-9][a-z0-9_-]{2,19}$/.test(name)) throw invalid('username', `Use ${USERNAME_RULES}`);
   if (RESERVED.has(name)) throw invalid('username', 'That username is taken. Try another one.');
   if (findBlockedWord(name.replace(/[_-]/g, ' ')) || findBlockedWord(name)) {
     throw invalid('username', "That username has a word that isn't allowed here. Try another one.");

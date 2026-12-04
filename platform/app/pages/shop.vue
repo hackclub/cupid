@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The shop: items, your coins, and ordering (which takes the coins right
 // away; an admin then sends it, or refunds it).
-const DESCRIPTION = 'Make a game in your browser, ship it, and get real things for the hours that you put in. Cupid is a Hack Club program for teenagers.';
+const DESCRIPTION = 'Spend coins earned from your shipped Cupid games on stickers, Steam games, hardware and grants.';
 useSeoMeta({ title: 'Shop', description: DESCRIPTION, ogTitle: 'Shop', ogDescription: DESCRIPTION });
 
 const { account } = useAccount();
@@ -35,6 +35,10 @@ async function load() {
 }
 onMounted(load);
 
+// Which items to show: all, digital, physical, or the ones you can get now.
+const filter = ref<'all' | 'digital' | 'physical' | 'afford'>('all');
+const FILTERS = computed(() => [['all', 'All'], ['digital', 'Digital'], ['physical', 'Physical'], ...(me.value ? [['afford', 'Can afford']] : [])] as const);
+
 /**
  * Each item with its button and notes for the person looking. The items you
  * pinned come first, in the order you pinned them.
@@ -51,27 +55,35 @@ const cards = computed(() => {
     const price = m?.free?.includes(item.id) ? 0 : item.price;
     const needsShip = Boolean((item.needsShip || firstFree) && m && !m.shipped);
     const short = Boolean(m && !needsShip && m.coins < price);
+    // The card shows only what matters while browsing; the details add how
+    // it's sent and the limit.
     const meta: string[] = [];
     if (item.needsShip) meta.push(item.price ? 'After your first approved ship' : 'Free once a reviewer approves your first ship');
-    if (item.digital) meta.push('Digital, sent by email');
     if (item.stock !== null) meta.push(`${item.stock} left`);
-    if (item.maxPerUser !== null) meta.push(`${item.maxPerUser} per person`);
     if (item.regions) meta.push(item.regions);
+    const detailMeta = [...meta];
+    if (item.digital) detailMeta.push('Digital, sent by email');
+    if (item.maxPerUser !== null) detailMeta.push(`${item.maxPerUser} per person`);
     const pinned = pins.includes(item.id);
     return {
       item,
       price,
       firstFree,
       pinned,
-      label: soldOut ? 'Sold out' : limit ? 'Limit reached' : needsShip ? 'Ship a game first' : 'Get it',
+      label: soldOut ? 'Sold out' : limit ? 'Limit reached' : needsShip ? 'Ship a game first' : short ? `Need ${price - m.coins} more` : 'Get it',
       disabled: m ? Boolean(soldOut || limit || needsShip || !m.eligible || short || m.hackatimeBanned) : false,
       meta: meta.join(' · '),
+      detailMeta: detailMeta.join(' · '),
       need: short ? price - m.coins : 0,
       // How far your coins go toward a pinned item, from 0 to 1.
       progress: pinned && m && price > 0 ? Math.min(1, m.coins / price) : null,
     };
   });
-  return [...list.filter((c) => c.pinned).sort((x, y) => pins.indexOf(x.item.id) - pins.indexOf(y.item.id)), ...list.filter((c) => !c.pinned)];
+  const shown = list.filter((c) => filter.value === 'all'
+    || (filter.value === 'digital' && c.item.digital)
+    || (filter.value === 'physical' && !c.item.digital)
+    || (filter.value === 'afford' && m && !c.disabled));
+  return [...shown.filter((c) => c.pinned).sort((x, y) => pins.indexOf(x.item.id) - pins.indexOf(y.item.id)), ...shown.filter((c) => !c.pinned)];
 });
 
 // Pinning the items you want: they move to the front, with how far your coins go.
@@ -142,7 +154,7 @@ async function confirmOrder() {
   orderBusy.value = false;
   orderOpen.value = false;
   burst(orderButton, 20);
-  toast('Ordered! See it on your account page.', 'good');
+  toast('Ordered. Track it on your account page.', 'good');
   if (account.value.user) account.value.user.coins = me.value.coins;
   load();
 }
@@ -155,10 +167,10 @@ async function confirmOrder() {
         <h1>Shop</h1>
         <div id="shop-me">
           <div v-if="me" class="shop-balance"><span class="label">Your coins</span><span class="amount"><span class="coin" aria-hidden="true" />{{ formatCount(shownCoins) }}</span></div>
-          <NuxtLink v-else-if="loaded" class="c-btn ink" :to="signInUrl">Sign in to shop</NuxtLink>
         </div>
       </div>
     </div>
+    <p v-if="loaded && (!me || !me.shipped)" class="shop-rule">Earn coins from approved ships. Your first approved ship unlocks a free Hack Club sticker pack.</p>
     <div id="shop-notice">
       <template v-if="me">
         <div v-if="me.hackatimeBanned" class="notice bad mb-24">Hackatime has banned your account, so you can’t order from the shop here.</div>
@@ -169,6 +181,9 @@ async function confirmOrder() {
         </div>
       </template>
     </div>
+    <div v-if="items.length" class="tabs mb-16" role="group" aria-label="Show">
+      <button v-for="[key, text] in FILTERS" :key="key" type="button" :aria-pressed="filter === key" @click="filter = key">{{ text }}</button>
+    </div>
     <div id="items" class="shop-grid stagger">
       <div v-if="state === 'error'" class="notice bad">{{ errorText }}</div>
       <template v-else-if="state === 'items'">
@@ -177,18 +192,19 @@ async function confirmOrder() {
           <p class="muted">Keep making games in the meantime. Your coins won’t expire.</p>
           <a class="c-btn primary" :href="editorUrl">Open the editor</a>
         </div>
+        <p v-if="items.length && !cards.length" class="muted">{{ filter === 'afford' ? 'Nothing you can get yet.' : 'Nothing here.' }}</p>
         <article v-for="c in cards" :key="c.item.id" :class="['item', { mine: c.pinned }]" @click="open(c)">
           <div :class="['pic', c.item.image ? 'showcase' : 'plain', c.item.color]">
             <img v-if="c.item.image" :src="c.item.image" alt="" loading="lazy">
             <span v-else class="glyph" aria-hidden="true">{{ initialOf(c.item.name).toUpperCase() }}</span>
-            <button type="button" :class="['pin', { on: c.pinned }]" :aria-pressed="c.pinned" :title="c.pinned ? 'Unpin' : 'Pin it: pinned items come first'" @click.stop="togglePin(c.item)">
+            <button v-if="me" type="button" :class="['pin', { on: c.pinned }]" :aria-pressed="c.pinned" :title="c.pinned ? 'Unpin' : 'Pin to top'" @click.stop="togglePin(c.item)">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 1.5 14.5 5.5 12.6 6.2 10 8.8 10.4 12.3 9.3 13.4 6.6 10.7 3 14.3 1.7 13 5.3 9.4 2.6 6.7 3.7 5.6 7.2 6 9.8 3.4z" /></svg>
               <span class="sr-only">{{ c.pinned ? 'Unpin' : 'Pin' }} {{ c.item.name }}</span>
             </button>
           </div>
           <div class="item-body">
             <h3><button type="button" class="item-name" @click.stop="open(c)">{{ c.item.name }}</button></h3>
-            <p class="desc">{{ c.item.description }}</p>
+            <p v-if="c.item.description" class="desc">{{ c.item.description }}</p>
             <p v-if="c.meta" class="fine">{{ c.meta }}</p>
           </div>
           <div v-if="c.progress !== null" class="item-progress" :title="`${Math.round(c.progress * 100)}% of the way there`"><span :style="{ width: `${c.progress * 100}%` }" /></div>
@@ -205,14 +221,14 @@ async function confirmOrder() {
         <img v-if="detail.item.image" :src="detail.item.image" alt="">
         <span v-else class="glyph" aria-hidden="true">{{ initialOf(detail.item.name).toUpperCase() }}</span>
       </div>
-      <p class="detail-desc">{{ detail.item.description }}</p>
-      <p v-if="detail.meta" class="fine">{{ detail.meta }}</p>
-      <p v-if="detail.firstFree" class="fine">Your first pack is free once a reviewer approves one of your ships. After that, a pack costs {{ detail.item.price }} coins.</p>
+      <p v-if="detail.item.description" class="detail-desc">{{ detail.item.description }}</p>
+      <p v-if="detail.detailMeta" class="fine">{{ detail.detailMeta }}</p>
+      <p v-if="detail.firstFree" class="fine">Free once your first ship is approved. Additional ones cost {{ detail.item.price }} coins.</p>
       <p class="detail-price"><b v-if="detail.firstFree" class="free-first">Free for first ship</b><CoinAmount v-else-if="detail.price" :n="detail.price" /><b v-else>Free</b></p>
       <p v-if="detail.need" class="fine">You need {{ detail.need }} more coins.</p>
       <template #foot>
         <button type="button" class="c-btn ghost" @click="detailOpen = false">Close</button>
-        <button type="button" class="c-btn ghost" @click="togglePin(detail.item)">{{ detail.pinned ? 'Unpin' : 'Pin' }}</button>
+        <button v-if="me" type="button" class="c-btn ghost" @click="togglePin(detail.item)">{{ detail.pinned ? 'Unpin' : 'Pin' }}</button>
         <button type="button" class="c-btn primary" :disabled="detail.disabled" @click="get(detail.item, detail.price, $event)">{{ detail.label }}</button>
       </template>
     </AppDialog>
@@ -221,8 +237,8 @@ async function confirmOrder() {
       <template v-if="me">
         <p v-if="orderItem.price">It costs {{ orderItem.price }} coins. You have {{ me.coins }}.</p>
         <p v-else>It’s free.</p>
-        <p v-if="orderItem.digital" class="muted">An admin sends it to the email on your Hack Club account, usually within a couple of weeks. If they can’t, you get your coins back.</p>
-        <p v-else class="muted">We send it to the address on your Hack Club account (auth.hackclub.com), so check that the address is right first. An admin usually sends it within a couple of weeks. If they can’t send it, you get your coins back.</p>
+        <p v-if="orderItem.digital" class="muted">Sent to the email on your Hack Club account within a couple of weeks. If we can’t fulfil it, your coins are refunded.</p>
+        <p v-else class="muted">Shipped to the address on your Hack Club account (<a href="https://auth.hackclub.com/" target="_blank" rel="noopener">auth.hackclub.com</a>). Check that it’s right first. Usually sent within a couple of weeks; if we can’t ship it, your coins are refunded.</p>
       </template>
       <p ref="orderErrorEl" class="error" data-error-for="form">{{ orderError }}</p>
       <template #foot>

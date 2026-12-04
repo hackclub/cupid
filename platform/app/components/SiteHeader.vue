@@ -6,9 +6,9 @@ const { account } = useAccount();
 const editorUrl = useEditorUrl();
 const signInUrl = useSignInUrl();
 const user = computed(() => account.value.user);
-// One tab is always lit: the section that the page belongs to, or Home for
-// pages outside the tabs (your account, signing in). Games covers a game's
-// pages, profiles and devlogs, but its tab only shows once you sign in.
+// The tab of the section the page belongs to is lit. Pages outside the tabs
+// (your account, signing in) light none. Games covers a game's pages,
+// profiles and devlogs, but its tab only shows once you sign in.
 const route = useRoute();
 const SECTIONS: [RegExp, string][] = [
   [/^\/(games|play|u|devlogs)(\/|$)/, 'games'],
@@ -19,9 +19,10 @@ const SECTIONS: [RegExp, string][] = [
   [/^\/admin(\/|$)/, 'admin'],
 ];
 const tab = computed(() => {
+  if (route.path === '/') return 'home';
   const found = SECTIONS.find(([re]) => re.test(route.path))?.[1];
-  if (found === 'games' && account.value.loaded && !user.value) return 'home';
-  return found || 'home';
+  if (found === 'games' && account.value.loaded && !user.value) return null;
+  return found || null;
 });
 const current = (name: string) => (tab.value === name ? 'page' : undefined);
 
@@ -67,9 +68,9 @@ watch(() => user.value?.coins, (n) => {
       <NuxtLink to="/" :aria-current="current('home')">Home</NuxtLink>
       <NuxtLink v-if="user" to="/games" :aria-current="current('games')">Games</NuxtLink>
       <a :href="editorUrl">Editor</a>
-      <NuxtLink to="/guides" :aria-current="current('guides')">Guides</NuxtLink>
-      <NuxtLink to="/docs" :aria-current="current('docs')">Docs</NuxtLink>
       <NuxtLink to="/shop" :aria-current="current('shop')">Shop</NuxtLink>
+      <NuxtLink to="/guides" :aria-current="current('guides')">Guides</NuxtLink>
+      <NuxtLink to="/docs/cupid" :aria-current="current('docs')">Docs</NuxtLink>
       <NuxtLink v-if="hasRole(user, 'reviewer')" to="/review" :aria-current="current('review')">Review</NuxtLink>
       <NuxtLink v-if="hasRole(user, 'admin')" to="/admin" :aria-current="current('admin')">Admin</NuxtLink>
     </nav>

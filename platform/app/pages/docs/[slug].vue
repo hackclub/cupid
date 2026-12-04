@@ -15,11 +15,11 @@ const editorUrl = useEditorUrl();
 <template>
   <div v-if="info" class="wrap page">
     <div class="band">
-      <p class="guide-crumbs"><NuxtLink to="/docs">Docs</NuxtLink> <span aria-hidden="true">›</span></p>
+      <p class="guide-crumbs"><NuxtLink to="/docs">← Docs</NuxtLink></p>
       <div class="section-title guide-head">
         <div>
           <h1 id="guide-title">{{ info.title }}</h1>
-          <p class="guide-meta">Reference</p>
+          <p class="guide-meta">For LÖVE itself, see the <a href="https://love2d.org/wiki/Main_Page" rel="noopener">LÖVE wiki</a>.</p>
         </div>
         <a class="c-btn green" :href="editorUrl" target="_blank" rel="noopener">Open the editor<span class="sr-only"> (in a new tab)</span></a>
       </div>

@@ -16,12 +16,13 @@ const user = computed(() => account.value.user);
 
 const VERIFICATION: Record<string, [string, string, string]> = {
   verified: ['Verified', 'green', 'You can ship games and order from the shop.'],
-  pending: ['Being checked', 'yellow', 'Hack Club is checking your identity. This usually takes a day or two. Come back later and check again.'],
-  unverified: ['Not verified yet', 'orange', 'Verify your identity with Hack Club to ship games and order from the shop. It takes a few minutes, and you only need to do it once for all Hack Club programs.'],
-  ineligible: ['Not eligible', 'bad', 'Your Hack Club account isn’t eligible for YSWS programs (they’re for teenagers, 13 to 18). You can still make and publish games.'],
+  pending: ['Being checked', 'yellow', 'Hack Club is checking your identity (usually 1–2 days).'],
+  unverified: ['Not verified yet', 'orange', 'Verify your identity with Hack Club to ship games and order prizes. You only do this once for all Hack Club programs.'],
+  ineligible: ['Not eligible', 'bad', 'Your Hack Club account isn’t eligible for YSWS programs (ages 13–18 only). You can still make and publish games.'],
 };
 const REASONS: Record<string, string> = { ship: 'Ship', bonus: 'Bonus', order: 'Order', refund: 'Refund', adjust: 'Correction' };
 const SHIP_LABEL: Record<string, string> = { pending: 'Waiting for review', approved: 'Shipped', rejected: 'Needs changes' };
+const orderChip = (status: string): [string, string] => ORDER_STATUS[status] || [status, ''];
 
 // What the link that brought you here says (after signing up, connecting
 // Hackatime, or an error on the way), once.
@@ -30,7 +31,7 @@ const one = (v: unknown) => String([v].flat()[0] || '');
 const flash = one(query.error) ? { kind: 'bad', title: '', text: one(query.error) }
   : one(query.connected) === 'hackatime' ? { kind: 'ok', title: 'Hackatime is connected. ', text: 'Your hours will count from now on.' }
   : one(query.connected) === 'github' ? { kind: 'ok', title: 'GitHub is connected. ', text: 'Each of your games gets its own repository there in a minute, and it’s updated every time you publish.' }
-    : one(query.welcome) ? { kind: 'ok', title: 'You’re in. ', text: 'Next, connect Hackatime below. Then open the editor and make something.' }
+    : one(query.welcome) ? { kind: 'ok', title: 'Account created. ', text: 'Finish setup below, or open the editor.' }
       : null;
 
 // The page's data, once it's loaded.
@@ -110,13 +111,15 @@ const gameRows = computed(() => {
   for (const s of ships.value) if (!latest.has(s.gameId)) latest.set(s.gameId, s);
   return games.value.map((g) => {
     const ship = latest.get(g.id);
-    const meta = [g.hackatime ? `${hoursText(g.hackatime.seconds / 3600)} tracked` : 'No hours tracked yet'];
+    const meta: string[] = [];
+    if (g.hackatime) meta.push(`${hoursText(g.hackatime.seconds / 3600)} tracked`);
+    else if (user.value?.hackatime) meta.push('0 min tracked');
     if (g.approvedHours) meta.push(`${hoursText(g.approvedHours)} approved`);
     const chips: [string, string][] = [];
     if (g.repo?.url && g.repo.upToDate) chips.push(['On GitHub', 'blue']);
     if (g.status !== 'public') chips.push(['Hidden', 'bad']);
     if (ship) chips.push([SHIP_LABEL[ship.status] || ship.status, ship.status === 'approved' ? 'green' : ship.status === 'pending' ? 'yellow' : 'bad']);
-    const repoError = g.repo?.error ? `Couldn’t update its GitHub repository (${g.repo.error}). It’s tried again soon, and after each publish.` : '';
+    const repoError = g.repo?.error ? `GitHub sync failed (${g.repo.error}). Retrying automatically.` : '';
     return { game: g, meta: meta.join(' · '), feedback: ship?.status === 'rejected' && ship.feedback ? ship.feedback : '', chips, repoError };
   });
 });
@@ -278,7 +281,10 @@ async function deleteAccount() {
     <div class="band">
       <div id="account-head" class="row between">
         <template v-if="loaded && user">
-          <h1>Hi, {{ user.displayName }}</h1>
+          <div>
+            <h1>{{ user.displayName }}</h1>
+            <p class="muted mt-8">@{{ user.username }} · <NuxtLink :to="`/u/${user.username}`">See your profile</NuxtLink></p>
+          </div>
           <button type="button" class="c-btn small ghost" @click="signOut">Sign out</button>
         </template>
         <h1 v-else>Your account</h1>
@@ -309,7 +315,7 @@ async function deleteAccount() {
         </section>
 
         <div v-if="user.hackatimeBanned" class="notice bad c-in">Hackatime has banned your account, so you can’t ship games or order from the shop here. If you think that’s a mistake, ask in #hackatime-help on the Hack Club Slack.</div>
-        <section v-else-if="user.verification !== 'verified' || needsHackatime" class="acct-setup c-in">
+        <section v-else-if="user.verification !== 'verified' || needsHackatime || (githubOn && !user.github)" class="acct-setup c-in">
           <h2>Finish setting up</h2>
           <ul>
             <li v-if="user.verification !== 'verified'">
@@ -320,17 +326,20 @@ async function deleteAccount() {
               </div>
             </li>
             <li v-if="needsHackatime">
-              <p>Connect Hackatime, so that the time that you spend on your games counts toward your ships. You only do this once.</p>
+              <p>Connect Hackatime to track your coding hours for ships.</p>
               <div class="row mt-8"><a class="c-btn small primary" href="/auth/hackatime?next=/account">Connect Hackatime</a></div>
+            </li>
+            <li v-if="githubOn && !user.github">
+              <p>Connect GitHub to create a repository automatically for each published game (or link your own repo per game).</p>
+              <div class="row mt-8"><a class="c-btn small primary" href="/auth/github?next=/account">Connect GitHub</a></div>
             </li>
           </ul>
         </section>
 
         <section class="acct-section c-in">
-          <h2>Your games</h2>
-          <div v-if="githubOn && !user.github" class="notice mb-24">
-            <p>Connect GitHub, and each of your games gets its own repository there, updated every time you publish. Shipping a game needs one.</p>
-            <div class="row mt-8"><a class="c-btn small primary" href="/auth/github?next=/account">Connect GitHub</a></div>
+          <div class="box-head">
+            <h2>Your games</h2>
+            <a v-if="games.length" :href="editorUrl">Open editor</a>
           </div>
           <p v-if="!games.length" class="muted">You haven’t published a game yet. Make one in the editor, then press Publish. <a :href="editorUrl">Open the editor</a></p>
           <div v-else class="list">
@@ -352,9 +361,9 @@ async function deleteAccount() {
             <div v-for="(o, i) in orders" :key="i" class="list-row">
               <div>
                 <div class="title">{{ o.itemName }}</div>
-                <div class="meta">{{ timeAgo(o.createdAt) }} · {{ o.price }} coins{{ o.note ? ` · ${o.note}` : '' }}</div>
+                <div class="meta">{{ timeAgo(o.createdAt) }} · {{ o.price ? `${o.price} coins` : 'Free' }}{{ o.note ? ` · ${o.note}` : '' }}</div>
               </div>
-              <StatusChip :status="o.status" />
+              <span :class="['c-chip', orderChip(o.status)[1]]" :data-status="o.status">{{ orderChip(o.status)[0] }}</span>
             </div>
           </div>
         </section>
@@ -365,10 +374,9 @@ async function deleteAccount() {
             <div class="avatar-edit">
               <Avatar :user="user" big />
               <div>
-                <p>Your avatar shows next to your name on your profile, your games and your comments.</p>
-                <div class="row mt-8">
-                  <button type="button" :class="['c-btn', 'small', { busy: picking }]" :disabled="picking" @click="fileEl?.click()"><span v-if="picking" class="spinner" aria-hidden="true" />{{ user.avatar ? 'Change the picture' : 'Upload a picture' }}</button>
-                  <button v-if="user.avatar" type="button" :class="['c-btn', 'small', 'ghost', { busy: removing }]" :disabled="removing" @click="removeAvatar"><span v-if="removing" class="spinner" aria-hidden="true" />Remove it</button>
+                <div class="row">
+                  <button type="button" :class="['c-btn', 'small', { busy: picking }]" :disabled="picking" @click="fileEl?.click()"><span v-if="picking" class="spinner" aria-hidden="true" />{{ user.avatar ? 'Change avatar' : 'Upload avatar' }}</button>
+                  <button v-if="user.avatar" type="button" :class="['c-btn', 'small', 'ghost', { busy: removing }]" :disabled="removing" @click="removeAvatar"><span v-if="removing" class="spinner" aria-hidden="true" />Remove</button>
                   <input ref="fileEl" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden aria-label="Pick a picture for your avatar" @change="onFile">
                 </div>
               </div>
@@ -382,15 +390,15 @@ async function deleteAccount() {
               </div>
               <button type="submit" :class="['c-btn', { busy: savingName }]" :disabled="savingName"><span v-if="savingName" class="spinner" aria-hidden="true" />Save</button>
             </form>
-            <p class="fine">Your username is @{{ user.username }}. <NuxtLink :to="`/u/${user.username}`">See your profile</NuxtLink></p>
+            <p>Email and shipping address: manage them on <a href="https://auth.hackclub.com/" rel="noopener">auth.hackclub.com</a></p>
 
             <div v-if="user.hackatime" class="row between">
-              <p>Hackatime is connected.</p>
+              <p>Hackatime: connected</p>
               <button type="button" class="c-btn small ghost" @click="disconnectOpen = true">Disconnect</button>
             </div>
 
             <div v-if="user.github" class="row between">
-              <p>GitHub is connected as <a :href="`https://github.com/${user.github}`" rel="noopener">@{{ user.github }}</a>. Your games’ repositories are there.</p>
+              <p>GitHub: <a :href="`https://github.com/${user.github}`" rel="noopener">@{{ user.github }}</a></p>
               <button type="button" class="c-btn small ghost" @click="disconnectGithub">Disconnect</button>
             </div>
 

@@ -54,12 +54,12 @@ async function save() {
     <form ref="formEl" novalidate @submit.prevent="save">
       <div class="field mt-16">
         <span class="label">Hackatime projects</span>
-        <span class="hint">Time tracked in these projects counts for this game. When you publish from the editor, it adds its own project here.</span>
+        <span class="hint">Hours from these projects count for this game (the editor links its own automatically).</span>
         <div class="row">
           <template v-if="projects.length">
             <span v-for="p in projects" :key="p" class="c-chip blue">{{ p }}<button type="button" class="c-btn small ghost" :aria-label="`Unlink ${p}`" @click="unlink(p)"><Icon name="x" :size="12" /></button></span>
           </template>
-          <span v-else class="fine">No projects are linked yet.</span>
+          <span v-else class="fine">None linked.</span>
         </div>
         <div class="row">
           <div class="grow"><input v-model="picker" class="c-input wide" list="ht-projects" placeholder="Project name" aria-label="Hackatime project to link"></div>
@@ -71,9 +71,9 @@ async function save() {
         <span class="error" data-error-for="hackatimeProjects">{{ errors.hackatimeProjects }}</span>
       </div>
       <div class="field">
-        <label>Code repository <span class="subtle">(you need one to ship)</span></label>
+        <label>Code repository <span class="subtle">(required to ship)</span></label>
         <input v-model="repo" class="c-input wide" name="githubUrl" type="url" placeholder="https://github.com/you/your-game">
-        <span class="hint">A public repository on GitHub, GitLab, Codeberg or Bitbucket. It needs a README that says what the game is and how to run it. Commit as you go, so that the history shows how the game grew.</span>
+        <span class="hint">Public GitHub, GitLab, Codeberg or Bitbucket repo with a README (what the game is and how to play it) and commit history.</span>
         <span class="error" data-error-for="githubUrl">{{ errors.githubUrl }}</span>
       </div>
       <p class="error" data-error-for="form">{{ errors.form }}</p>

@@ -17,7 +17,7 @@ const editorUrl = useEditorUrl();
 <template>
   <div v-if="info" class="wrap page">
     <div class="band">
-      <p class="guide-crumbs"><NuxtLink to="/guides">Guides</NuxtLink> <span aria-hidden="true">›</span></p>
+      <p class="guide-crumbs"><NuxtLink to="/guides">← Guides</NuxtLink></p>
       <div class="section-title guide-head">
         <div>
           <h1 id="guide-title">{{ info.title }}</h1>

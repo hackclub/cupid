@@ -14,7 +14,7 @@
 // description and picture that link previews show. The game itself loads in
 // the browser: what the page shows depends on who's looking.
 
-const DESCRIPTION = 'Make a game in your browser, ship it, and get real things for the hours that you put in. Cupid is a Hack Club program for teenagers.';
+const DESCRIPTION = 'A game made with Cupid. Play it in your browser.';
 
 const route = useRoute();
 const id = String(route.params.id);
@@ -155,12 +155,13 @@ async function refreshOwner() {
 }
 
 // ---------------------------------------------------------------------------
-// Devlogs and ships: the timeline, newest first
+// Devlogs and ships: the timeline, newest first. Ships are for the owner;
+// visitors see the devlogs and a Shipped chip in the header.
 
 const timeline = reactive<{ loaded: boolean; error: string; devlogs: any[]; ships: any[] }>({ loaded: false, error: '', devlogs: [], ships: [] });
 const entries = computed(() => [
   ...timeline.devlogs.map((d) => ({ key: `devlog-${d.id}`, t: d.createdAt, devlog: d, ship: null as any })),
-  ...timeline.ships.map((s) => ({ key: `ship-${s.id}`, t: s.reviewedAt || s.createdAt, devlog: null as any, ship: s })),
+  ...(game.value?.yours ? timeline.ships : []).map((s) => ({ key: `ship-${s.id}`, t: s.reviewedAt || s.createdAt, devlog: null as any, ship: s })),
 ].sort((a, b) => b.t - a.t));
 
 async function loadTimeline() {
@@ -219,9 +220,9 @@ const reportOpen = ref(false);
         <div id="game-head" class="game-head">
           <div v-if="!game" class="card skeleton narrow"><div class="line wide" /><div class="line" /></div>
           <template v-else>
-            <div v-if="game.status === 'hidden'" class="row mb-8"><span class="c-chip bad">Hidden</span></div>
+            <div v-if="game.status === 'hidden' || game.approvedHours > 0" class="row mb-8"><span v-if="game.status === 'hidden'" class="c-chip bad">Hidden</span><span v-if="game.approvedHours > 0" class="c-chip green">Shipped</span></div>
             <h1>{{ game.title }}</h1>
-            <p class="by"><Avatar v-if="game.owner" :user="game.owner" />by <NuxtLink v-if="game.owner" :to="`/u/${game.owner.username}`">{{ game.owner.displayName }}</NuxtLink><template v-else>someone</template> · {{ plays(game.plays) }} · updated {{ timeAgo(game.updatedAt) }}</p>
+            <p class="by"><Avatar v-if="game.owner" :user="game.owner" />by <NuxtLink v-if="game.owner" :to="`/u/${game.owner.username}`">{{ game.owner.displayName }}</NuxtLink><template v-else>someone</template><template v-if="game.plays > 0"> · {{ plays(game.plays) }}</template> · updated {{ timeAgo(game.updatedAt) }}</p>
           </template>
         </div>
       </div>
@@ -244,22 +245,21 @@ const reportOpen = ref(false);
                 <a class="c-btn small" :href="remixUrl"><Icon name="remix" :size="14" />Remix</a>
                 <NuxtLink class="c-btn small" :to="`/play/${game.id}/source`"><Icon name="code" :size="14" />Source</NuxtLink>
               </div>
-              <button type="button" class="c-btn small ghost" @click="reportOpen = true">Report</button>
+              <button v-if="!game.yours" type="button" class="c-btn small ghost" @click="reportOpen = true">Report</button>
             </template>
           </div>
-          <div id="about" class="panel" :hidden="!game">
+          <div id="about" class="panel" :hidden="!game || (!game.description && !game.remixOf && !game.githubUrl && !game.remixes)">
             <template v-if="game">
               <p v-if="game.description" class="prose">{{ game.description }}</p>
-              <p v-else class="muted">No description yet.</p>
               <p v-if="game.remixOf || game.githubUrl || game.remixes" class="row fine mt-16">
                 <span v-if="game.remixOf">Remix of <NuxtLink :to="`/play/${game.remixOf.id}`">{{ game.remixOf.title }}</NuxtLink></span>
-                <a v-if="game.githubUrl" :href="game.githubUrl" rel="noopener">Repository</a>
+                <a v-if="game.githubUrl" :href="game.githubUrl" rel="noopener">Code repository</a>
                 <span v-if="game.remixes">{{ game.remixes }} remix{{ game.remixes === 1 ? '' : 'es' }}</span>
               </p>
             </template>
           </div>
           <section class="box mt-16" aria-labelledby="log-title" :hidden="timeline.loaded && !timeline.error && !entries.length && !game?.yours">
-            <h2 id="log-title">Devlogs</h2>
+            <h2 id="log-title">{{ game?.yours && timeline.ships.length ? 'Devlogs & ships' : 'Devlogs' }}</h2>
             <div id="composer"><PlayComposer v-if="game?.yours" :game-id="game.id" @posted="onPosted" /></div>
             <div id="timeline" class="timeline">
               <div v-if="timeline.error" class="notice bad">{{ timeline.error }}</div>
@@ -268,7 +268,7 @@ const reportOpen = ref(false);
                   <article v-if="e.devlog" class="entry c-in">
                     <div class="entry-head">
                       <span>{{ timeAgo(e.devlog.createdAt) }}</span>
-                      <span v-if="e.devlog.hours != null" class="c-chip blue">{{ hoursText(e.devlog.hours) }} tracked</span>
+                      <span v-if="game?.yours && e.devlog.hours != null" class="c-chip blue">{{ hoursText(e.devlog.hours) }} tracked</span>
                       <button v-if="game?.yours" type="button" class="c-btn small ghost" @click="askDeleteDevlog(e.devlog)">Delete</button>
                     </div>
                     <div class="entry-body">

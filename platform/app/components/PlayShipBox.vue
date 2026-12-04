@@ -27,11 +27,11 @@ const missing = computed(() => {
   const list: { key: string; text?: string }[] = [];
   if (u.verification !== 'verified') list.push(u.verification === 'pending' ? { key: 'verify', text: 'Hack Club is checking your identity' } : { key: 'verify-link' });
   if (!u.hackatime) list.push({ key: 'hackatime-link' });
-  if (!(g.hackatimeProjects || []).length) list.push({ key: 'projects', text: 'Link a Hackatime project in the settings below' });
-  if (!g.thumbnail) list.push({ key: 'thumbnail', text: 'Publish it with a thumbnail' });
-  if (!g.description) list.push({ key: 'description', text: 'Publish it with a description' });
-  if (!g.githubUrl) list.push({ key: 'repo', text: 'Add the link to its public code repository in the settings below' });
-  if (!(newH.value >= min.value)) list.push({ key: 'hours', text: `It has at least ${min.value} h of new time` });
+  if (!(g.hackatimeProjects || []).length) list.push({ key: 'projects', text: 'Link a Hackatime project below' });
+  if (!g.thumbnail) list.push({ key: 'thumbnail', text: 'Add a thumbnail (re-publish from the editor)' });
+  if (!g.description) list.push({ key: 'description', text: 'Add a description (re-publish from the editor)' });
+  if (!g.githubUrl) list.push({ key: 'repo', text: 'Add a public code repository below' });
+  if (!(newH.value >= min.value)) list.push({ key: 'hours', text: `Track at least ${min.value} h of new coding time` });
   return list;
 });
 
@@ -89,7 +89,7 @@ async function ship() {
   }
   shipOpen.value = false;
   burst(shipButton.value, 18);
-  toast('Shipped! A reviewer will play it soon.', 'good');
+  toast('Shipped. A reviewer will play it soon.', 'good');
   await load();
   emit('shipped');
 }
@@ -102,17 +102,16 @@ async function ship() {
       <p class="fine">{{ loadError || 'Loading…' }}</p>
     </template>
     <template v-else>
-      <h2>{{ pending ? 'Shipped!' : 'Ship it' }}</h2>
+      <h2>{{ pending ? 'Waiting for review' : 'Ship it' }}</h2>
       <template v-if="pending">
-        <p><StatusChip status="pending" /></p>
         <p class="mt-8">You shipped {{ hoursText(pending.hours) }} of new time {{ timeAgo(pending.createdAt) }}. A reviewer will play it soon.</p>
       </template>
       <div v-else-if="user?.hackatimeBanned" class="notice bad mt-8">Hackatime has banned your account, so you can’t ship games or order from the shop here.</div>
       <template v-else>
         <div v-if="last?.status === 'rejected'" class="notice bad mt-8"><b>Your last ship needs changes: </b>{{ last.feedback || '' }}</div>
-        <p v-else-if="last?.status === 'approved'" class="fine">Your last ship was approved for {{ hoursText(last.approvedHours) }}, and you got {{ last.coins }} coins. Keep making the game better and ship it again.</p>
+        <p v-else-if="last?.status === 'approved'" class="fine">Last ship approved: {{ hoursText(last.approvedHours) }}, {{ last.coins }} coins.</p>
         <div :class="['meter', { full: newH >= min }]" role="progressbar" aria-valuemin="0" :aria-valuemax="String(min)" :aria-valuenow="String(Math.round(newH * 10) / 10)"><i :style="{ width: meterWidth }" /></div>
-        <p class="fine">{{ hoursText(newH) }} of new time. A ship needs {{ min }} h of coding time. Time in the art, sound and music tools doesn’t count.</p>
+        <p class="fine">{{ hoursText(newH) }} / {{ min }} h coding time since last ship (art, sound and music tools don’t count).</p>
         <template v-if="missing.length">
           <p class="mt-8">Before you can ship:</p>
           <ul class="checklist">
@@ -130,18 +129,18 @@ async function ship() {
     <AppDialog ref="dlg" v-model:open="shipOpen" title="Ship this version?" @submit="ship">
       <p class="muted">A reviewer plays this exact version, reads your devlogs and checks your hours. You can keep working while you wait.</p>
       <div class="field">
-        <label>Note for the reviewer</label>
+        <label>Note for the reviewer <span class="subtle">(optional)</span></label>
         <textarea v-model="form.note" class="c-input area wide" name="note" maxlength="2000" placeholder="What did you make? What should the reviewer try?" />
         <CharCounter :value="form.note" :max="2000" />
         <span class="error" data-error-for="note">{{ errors.note }}</span>
       </div>
       <details :key="surveyKey" class="survey">
         <summary>Tell us about Cupid (optional)</summary>
-        <div class="field"><label>How did you hear about Cupid?<span class="subtle"> (optional)</span></label><input v-model="form.heard" class="c-input wide" name="heard" maxlength="500"></div>
-        <div class="field"><label>What are we doing well?<span class="subtle"> (optional)</span></label><input v-model="form.doingWell" class="c-input wide" name="doingWell" maxlength="500"></div>
-        <div class="field"><label>How can we improve?<span class="subtle"> (optional)</span></label><input v-model="form.improve" class="c-input wide" name="improve" maxlength="500"></div>
+        <div class="field"><label>How did you hear about Cupid?</label><input v-model="form.heard" class="c-input wide" name="heard" maxlength="500"></div>
+        <div class="field"><label>What are we doing well?</label><input v-model="form.doingWell" class="c-input wide" name="doingWell" maxlength="500"></div>
+        <div class="field"><label>How can we improve?</label><input v-model="form.improve" class="c-input wide" name="improve" maxlength="500"></div>
         <div class="field">
-          <label>How likely are you to recommend Cupid to a friend?<span class="subtle"> (optional)</span></label>
+          <label>How likely are you to recommend Cupid to a friend?</label>
           <select v-model="form.nps" class="c-input" name="nps">
             <option value="">Pick a number</option>
             <option v-for="o in NPS" :key="o.value" :value="o.value">{{ o.label }}</option>

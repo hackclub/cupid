@@ -59,3 +59,10 @@ export const STATUS_CHIP: Record<string, [string, string]> = {
   rejected: ['Needs changes', 'bad'],
   fulfilled: ['Sent', 'green'],
 };
+
+/** A shop order's status as you see it on your account (a rejected order is refunded). */
+export const ORDER_STATUS: Record<string, [string, string]> = {
+  pending: ['Pending', 'yellow'],
+  fulfilled: ['Sent', 'green'],
+  rejected: ['Refunded', 'bad'],
+};

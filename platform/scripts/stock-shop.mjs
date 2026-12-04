@@ -7,6 +7,7 @@
 //   node scripts/stock-shop.mjs            (adds the items)
 //   node scripts/stock-shop.mjs --dry-run  (lists them with their prices)
 //   node scripts/stock-shop.mjs --pictures (also replaces every item's picture)
+//   node scripts/stock-shop.mjs --copy     (also sets every item's name and description to these)
 //
 // Pricing. Cupid gives at most $5 of prizes for each approved hour, and an
 // hour is COINS_PER_HOUR coins (10), so a coin is worth at most 50 cents:
@@ -42,44 +43,45 @@ export function price(usd, ship) {
 
 // [name, description, cost in USD, shipping size or null for digital, options]
 // The picture is scripts/shop-pictures/<the name as a slug>.png (or .jpg)
-// unless options.picture names another.
+// unless options.picture names another. options.formerly is an item's old
+// name: the shop's item by that name is renamed rather than added again.
 const ITEMS = [
-  ['Sticker pack', 'A pack of Hack Club stickers.', 3, 'letter', { firstFree: true, pinned: true, color: 'pink' }],
+  ['Hack Club sticker pack', '', 3, 'letter', { firstFree: true, pinned: true, color: 'pink', picture: 'sticker-pack', formerly: 'Sticker pack' }],
 
-  ['Domain for a year', 'A grant for a domain name of your choice for a year, for your game’s website.', 11, null, { maxPerUser: 1, color: 'blue' }],
-  ['$10 on Steam', 'A $10 Steam gift card.', 10, null, { color: 'blue', picture: 'steam' }],
-  ['$25 on Steam', 'A $25 Steam gift card.', 25, null, { color: 'blue', picture: 'steam' }],
-  ['$50 on Steam', 'A $50 Steam gift card.', 50, null, { color: 'blue', picture: 'steam' }],
-  ['Balatro', 'The poker roguelike that was made with LÖVE, on Steam.', 15, null, { maxPerUser: 1, color: 'violet' }],
-  ['PICO-8', 'A licence for PICO-8, the fantasy console for making tiny games.', 15, null, { maxPerUser: 1, color: 'violet' }],
-  ['Aseprite', 'A licence for Aseprite, the pixel art and animation tool.', 20, null, { maxPerUser: 1, color: 'violet' }],
-  ['Celeste', 'The platformer about climbing a mountain, on Steam.', 20, null, { maxPerUser: 1, color: 'violet' }],
-  ['Minecraft', 'Minecraft: Java & Bedrock Edition for PC.', 30, null, { maxPerUser: 1, color: 'green' }],
-  ['Game asset grant', 'A $20 grant for sprites, sounds, music or fonts for your game, from itch.io or anywhere else.', 20, null, { color: 'orange' }],
-  ['Hardware grant', 'A $50 grant for hardware of your choice.', 50, null, { color: 'orange' }],
-  ['Steam publishing grant', 'A grant for the $100 Steam Direct fee, to put your game on Steam.', 100, null, { maxPerUser: 1, color: 'orange' }],
+  ['Domain name (1 year)', '$11 grant toward any domain for one year.', 11, null, { maxPerUser: 1, color: 'blue', picture: 'domain-for-a-year', formerly: 'Domain for a year' }],
+  ['$10 Steam gift card', '', 10, null, { color: 'blue', picture: 'steam', formerly: '$10 on Steam' }],
+  ['$25 Steam gift card', '', 25, null, { color: 'blue', picture: 'steam', formerly: '$25 on Steam' }],
+  ['$50 Steam gift card', '', 50, null, { color: 'blue', picture: 'steam', formerly: '$50 on Steam' }],
+  ['Balatro', 'Poker roguelike made with LÖVE (Steam).', 15, null, { maxPerUser: 1, color: 'violet' }],
+  ['PICO-8', 'Fantasy console license for making tiny games.', 15, null, { maxPerUser: 1, color: 'violet' }],
+  ['Aseprite', 'Pixel art and animation tool (license).', 20, null, { maxPerUser: 1, color: 'violet' }],
+  ['Celeste', 'Platformer about climbing a mountain (Steam).', 20, null, { maxPerUser: 1, color: 'violet' }],
+  ['Minecraft', 'Java & Bedrock Edition for PC.', 30, null, { maxPerUser: 1, color: 'green' }],
+  ['$20 game asset grant', 'For sprites, audio or fonts from itch.io or anywhere else.', 20, null, { color: 'orange', picture: 'game-asset-grant', formerly: 'Game asset grant' }],
+  ['$50 hardware grant', 'Toward hardware or parts of your choice.', 50, null, { color: 'orange', picture: 'hardware-grant', formerly: 'Hardware grant' }],
+  ['Steam publishing grant', 'Covers the $100 Steam Direct fee.', 100, null, { maxPerUser: 1, color: 'orange' }],
 
   ['Raspberry Pi Pico 2', 'A small microcontroller board.', 5, 'parcel', { color: 'green' }],
   ['Raspberry Pi Zero 2 W', 'A tiny Linux computer with Wi-Fi.', 15, 'parcel', { color: 'green' }],
-  ['ESP32 starter kit', 'An ESP32 board with sensors, buttons, LEDs and wires.', 25, 'parcel', { color: 'green' }],
-  ['Pinecil', 'A small, smart soldering iron that runs on USB-C.', 26, 'parcel', { color: 'yellow' }],
-  ['Drawing tablet', 'A small pen tablet (UGEE or Huion) for drawing sprites.', 40, 'parcel', { color: 'yellow' }],
+  ['ESP32 starter kit', 'Board with sensors, buttons, LEDs and wires.', 25, 'parcel', { color: 'green' }],
+  ['Pinecil', 'Compact USB-C soldering iron.', 26, 'parcel', { color: 'yellow' }],
+  ['Drawing tablet', 'Small pen tablet (UGEE or Huion).', 40, 'parcel', { color: 'yellow' }],
   ['Logitech G305', 'A wireless gaming mouse.', 40, 'parcel', { color: 'blue' }],
-  ['8BitDo controller', 'An 8BitDo SN30 Pro controller, for playing and testing games.', 45, 'parcel', { color: 'violet' }],
+  ['8BitDo SN30 Pro', 'Wireless gamepad.', 45, 'parcel', { color: 'violet', picture: '8bitdo-controller', formerly: '8BitDo controller' }],
 
-  ['Raspberry Pi 5', 'A Raspberry Pi 5 with 4 GB of memory.', 60, 'parcel', { color: 'green' }],
+  ['Raspberry Pi 5 (4 GB)', 'Single-board Linux computer.', 60, 'parcel', { color: 'green', picture: 'raspberry-pi-5', formerly: 'Raspberry Pi 5' }],
   ['CMF Buds 2 Plus', 'Wireless earbuds with noise cancelling.', 60, 'parcel', { color: 'pink' }],
-  ['Anbernic RG35XX', 'A handheld that plays retro games, and LÖVE games too.', 65, 'parcel', { color: 'violet' }],
+  ['Anbernic RG35XX', 'Retro handheld that also runs LÖVE games.', 65, 'parcel', { color: 'violet' }],
   ['Aula F75', 'A 75% mechanical keyboard.', 70, 'parcel', { color: 'blue' }],
-  ['Logitech MX Master 3S', 'A comfortable wireless mouse.', 100, 'parcel', { color: 'blue' }],
+  ['Logitech MX Master 3S', 'Ergonomic wireless mouse.', 100, 'parcel', { color: 'blue' }],
   ['Sony WH-CH720N', 'Wireless headphones with noise cancelling.', 100, 'parcel', { color: 'pink' }],
-  ['Akai MPK Mini', 'A small MIDI keyboard with pads and knobs, for making game music.', 110, 'parcel', { color: 'yellow' }],
+  ['Akai MPK Mini', 'Compact MIDI keyboard with pads and knobs.', 110, 'parcel', { color: 'yellow' }],
 
-  ['Flipper Zero', 'A pocket multi-tool for radio, NFC, infrared and more.', 199, 'parcel', { color: 'orange' }],
-  ['Playdate', 'The little handheld with a crank, which you can make games for too.', 229, 'parcel', { color: 'yellow' }],
+  ['Flipper Zero', 'Pocket multi-tool for radio, NFC and infrared.', 199, 'parcel', { color: 'orange' }],
+  ['Playdate', 'Crank handheld you can write Lua games for.', 229, 'parcel', { color: 'yellow' }],
   ['Bambu Lab A1 mini', 'A 3D printer.', 249, 'big', { color: 'green' }],
-  ['iPad', 'An 11-inch iPad.', 349, 'big', { color: 'blue' }],
-  ['Framework Laptop 12', 'A Framework Laptop 12, which you can repair and upgrade yourself.', 549, 'big', { color: 'violet' }],
+  ['11-inch iPad', '', 349, 'big', { color: 'blue', picture: 'ipad', formerly: 'iPad' }],
+  ['Framework Laptop 12', 'Repairable, upgradeable 12-inch laptop.', 549, 'big', { color: 'violet' }],
 ];
 
 const slugOf = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -93,7 +95,7 @@ const pictureOf = (base) => {
 const rows = ITEMS.map(([name, description, usd, ship, o]) => ({
   name, description, price: price(usd, ship), usd, ship,
   digital: !ship, needsShip: Boolean(o.needsShip), firstFree: Boolean(o.firstFree), pinned: Boolean(o.pinned),
-  maxPerUser: o.maxPerUser ?? null, color: o.color,
+  maxPerUser: o.maxPerUser ?? null, color: o.color, formerly: o.formerly || null,
   picture: pictureOf(o.picture || slugOf(name)),
 }));
 for (const r of rows) readFileSync(r.picture); // every picture is there before anything changes
@@ -107,13 +109,26 @@ if (process.argv.includes('--dry-run')) {
 }
 
 const replacePictures = process.argv.includes('--pictures');
+const replaceCopy = process.argv.includes('--copy');
 await openDb(config.databaseUrl);
 await initStorage(config);
 let added = 0;
 let pictured = 0;
+let copied = 0;
 const now = Date.now();
 for (const r of rows) {
-  let item = await db.get('SELECT id, image_ext, image_url FROM shop_items WHERE name = $1', r.name);
+  let item = await db.get('SELECT id, image_ext, image_url, description FROM shop_items WHERE name = $1', r.name);
+  if (!item && r.formerly && replaceCopy) {
+    item = await db.get('SELECT id, image_ext, image_url, description FROM shop_items WHERE name = $1', r.formerly);
+    if (item) {
+      await db.run('UPDATE shop_items SET name = $1, updated_at = $2 WHERE id = $3', r.name, now, item.id);
+      copied++;
+    }
+  }
+  if (item && replaceCopy && item.description !== r.description) {
+    await db.run('UPDATE shop_items SET description = $1, updated_at = $2 WHERE id = $3', r.description, now, item.id);
+    copied++;
+  }
   if (!item) {
     item = await db.get(`INSERT INTO shop_items (name, description, price, max_per_user, color, needs_ship, digital, first_free, pinned, active, created_at, updated_at)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, $10, $10) RETURNING id, image_ext, image_url`,
@@ -125,5 +140,5 @@ for (const r of rows) {
     pictured++;
   }
 }
-console.log(`Added ${added} items (${rows.length - added} were already in the shop), and pictures for ${pictured}.`);
+console.log(`Added ${added} items (${rows.length - added} were already in the shop), pictures for ${pictured}, and ${copied} name or description changes.`);
 await closeDb();

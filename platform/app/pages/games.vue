@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The gallery: newest, most played, most liked or shipped games, and
-// search. People who aren't signed in see "Coming Soon!" instead. It stays
-// closed until an admin opens it; until then it says so.
+// search. People who aren't signed in are asked to sign in (or told it isn't
+// open yet). It stays closed until an admin opens it; until then it says so.
 useHead({
   title: 'Games',
   meta: [
@@ -15,6 +15,7 @@ const route = useRoute();
 const router = useRouter();
 const { account, ready } = useAccount();
 const editorUrl = useEditorUrl();
+const { data: config } = useSiteConfig();
 
 const first = (v: unknown) => String((Array.isArray(v) ? v[0] : v) ?? '');
 const SORTS = ['popular', 'liked', 'shipped'];
@@ -113,7 +114,7 @@ onMounted(async () => {
 </script>
 
 <script lang="ts">
-const DESCRIPTION = 'Make a game in your browser, ship it, and get real things for the hours that you put in. Cupid is a Hack Club program for teenagers.';
+const DESCRIPTION = 'Browse and play LÖVE games made by teenagers in Cupid.';
 const TABS = [
   { sort: 'new', label: 'New' },
   { sort: 'popular', label: 'Most played' },
@@ -128,12 +129,19 @@ const TABS = [
       <div class="section-title"><h1>Games</h1><a class="c-btn green" :href="editorUrl">Make a game</a></div>
     </div>
     <section id="coming-soon" class="empty coming-soon" :hidden="!(account.loaded && !account.user)">
-      <h2>Coming Soon!</h2>
-      <p class="muted">The games gallery isn't open yet. In the meantime, you can start making your own game.</p>
-      <div class="row center mt-16"><NuxtLink class="c-btn" to="/signin">Sign in with Hack Club</NuxtLink></div>
+      <template v-if="config?.gallery.open">
+        <h2>Sign in to play</h2>
+        <p class="muted">Sign in with Hack Club to browse games made in Cupid.</p>
+        <div class="row center mt-16"><NuxtLink class="c-btn primary" to="/signin">Sign in with Hack Club</NuxtLink></div>
+      </template>
+      <template v-else>
+        <h2>The gallery isn’t open yet</h2>
+        <p class="muted">Make a game in the editor now, or sign in with Hack Club.</p>
+        <div class="row center mt-16"><NuxtLink class="c-btn" to="/signin">Sign in with Hack Club</NuxtLink></div>
+      </template>
     </section>
     <div id="gallery" :hidden="!account.user">
-      <div class="toolbar">
+      <div v-if="!gallery || gallery.open || games.length" class="toolbar">
         <form id="search" class="search" role="search" @submit.prevent="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <input v-model="text" class="c-input" type="search" name="q" placeholder="Search games" aria-label="Search games" @input="typed">
@@ -150,12 +158,10 @@ const TABS = [
           <div v-if="empty && gallery && !gallery.open" class="empty">
             <h3>{{ galleryText() }}</h3>
             <p class="muted">Until it opens, you can share the link to your game.</p>
-            <a class="c-btn primary" :href="editorUrl">Open the editor</a>
           </div>
           <div v-else-if="empty" class="empty">
             <h3>{{ emptyQ ? `No games match “${emptyQ}”.` : 'No games here yet.' }}</h3>
-            <p class="muted">{{ emptyQ ? 'Try other words.' : 'Make the first one!' }}</p>
-            <a v-if="!emptyQ" class="c-btn primary" :href="editorUrl">Open the editor</a>
+            <p class="muted">{{ emptyQ ? 'Try different words.' : 'Publish a game from the editor to appear here.' }}</p>
           </div>
         </template>
       </div>

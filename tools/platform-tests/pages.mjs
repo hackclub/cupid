@@ -272,10 +272,11 @@ async function main() {
       const at = GUIDES.map((g) => r.text.indexOf(`href="/guides/${g.slug}"`));
       assert.ok(at.every((i) => i > 0), `a guide is missing.${built}`);
       assert.deepEqual([...at].sort((a, b) => a - b), at, 'the guides are in index.json\'s order');
-      const cards = [...r.text.matchAll(/<li class="guide-card( first)?">[^]*?<\/li>/g)];
+      const cards = [...r.text.matchAll(/<li class="guide-card( first| plain)?">[^]*?<\/li>/g)];
       assert.equal(cards.length, GUIDES.length);
-      assert.ok(cards[0][1] && /Start here/i.test(cards[0][0]), 'the first guide says "Start here"');
-      assert.ok(cards.slice(1).every((c) => !c[1] && !/Start here/i.test(c[0])), 'only the first guide says "Start here"');
+      // One guide is a plain card; with more, the first one stands out and they're numbered.
+      if (GUIDES.length === 1) assert.equal(cards[0][1], ' plain');
+      else assert.ok(cards[0][1] === ' first' && cards.slice(1).every((c) => !c[1]), 'the first guide stands out');
     });
     await test("a guide's page: its title, its sections, its numbered steps and highlighted code, and only the guide's markup", async () => {
       if (!GUIDES.length) return;
@@ -342,7 +343,7 @@ async function main() {
       const list = await call('GET', '/docs', { headers: { Accept: 'text/html' } });
       assert.equal(list.status, 200);
       assert.ok(list.text.includes('href="/docs/cupid"'), 'the list links to the cupid.lua reference');
-      assert.match(list.text.match(/<a [^>]*href="\/docs"[^>]*>Docs<\/a>/)?.[0] || '', /aria-current="page"/, 'the Docs tab is lit');
+      assert.match(list.text.match(/<a [^>]*href="\/docs\/cupid"[^>]*>Docs<\/a>/)?.[0] || '', /aria-current="page"/, 'the Docs tab is lit');
       const r = await call('GET', '/docs/cupid', { headers: { Accept: 'text/html' } });
       assert.equal(r.status, 200);
       assert.match(r.text, /<h1 id="guide-title">cupid\.lua<\/h1>/);

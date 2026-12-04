@@ -2,8 +2,8 @@
   {
     "slug": "first-game",
     "title": "Make your first game",
-    "summary": "Start from a blank project and make Coin Chase: walk around a room, collect coins and keep away from bouncing slimes. Sprites, walls and collisions, sound, music and a saved best score. You don't need to know how to code.",
-    "level": "Start here",
+    "summary": "Make Coin Chase from a blank project: movement, walls, sprites, sound, music and a saved high score.",
+    "level": "Beginner",
     "minutes": 90,
     "example": "starter"
   }

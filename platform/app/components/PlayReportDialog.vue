@@ -26,7 +26,7 @@ async function submit() {
   try {
     await send(props.path, { reason: reason.value, note: note.value });
     emit('update:open', false);
-    toast('Thanks. A moderator will look at it.', 'good');
+    toast('Report sent.', 'good');
   } catch (err) {
     showFormError(dlg.value?.$el, errors, err);
   } finally {
@@ -37,7 +37,6 @@ async function submit() {
 
 <template>
   <AppDialog ref="dlg" :open="open" :title="title" @update:open="emit('update:open', $event)" @submit="submit">
-    <p class="muted">Moderators look at every report. Thanks for keeping Cupid nice.</p>
     <div class="field">
       <select v-model="reason" class="c-input wide" name="reason" required>
         <option value="">Pick a reason</option>

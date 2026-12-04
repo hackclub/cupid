@@ -64,8 +64,7 @@ onBeforeUnmount(clearPreview);
 <template>
   <form ref="formEl" class="panel mb-24" novalidate @submit.prevent="post">
     <div class="field">
-      <label for="devlog-body">New devlog</label>
-      <textarea id="devlog-body" v-model="text" class="c-input area wide" name="body" maxlength="2000" placeholder="What did you work on? What changed?" required />
+      <textarea id="devlog-body" v-model="text" class="c-input area wide" name="body" maxlength="2000" placeholder="What did you build or change?" aria-label="New devlog" required />
       <CharCounter :value="text" :max="2000" />
       <span class="error" data-error-for="body">{{ errors.body }}</span>
     </div>

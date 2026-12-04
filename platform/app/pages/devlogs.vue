@@ -42,13 +42,13 @@ onMounted(load);
 </script>
 
 <script lang="ts">
-const DESCRIPTION = 'Make a game in your browser, ship it, and get real things for the hours that you put in. Cupid is a Hack Club program for teenagers.';
+const DESCRIPTION = 'Recent devlogs from teenagers making LÖVE games in Cupid.';
 </script>
 
 <template>
   <div class="wrap page">
     <div class="band">
-      <div class="section-title"><h1>Devlogs</h1><span class="c-label">What people are making, with the newest first</span></div>
+      <div class="section-title"><h1>Devlogs</h1></div>
     </div>
     <div id="feed" class="feed stagger">
       <template v-for="e in entries" :key="e.key">
@@ -58,15 +58,15 @@ const DESCRIPTION = 'Make a game in your browser, ship it, and get real things f
             <Avatar v-else :user="e.d.author" />
             <div>
               <NuxtLink :to="`/play/${e.d.gameId}`"><b>{{ e.d.game?.title || 'A game' }}</b></NuxtLink>
-              <div class="fine"><NuxtLink v-if="e.d.author" :to="`/u/${e.d.author.username}`">{{ e.d.author.displayName }}</NuxtLink>{{ ` · ${timeAgo(e.d.createdAt)} ` }}<span v-if="e.d.hours != null" class="c-chip blue">{{ hoursText(e.d.hours) }}</span></div>
+              <div class="fine"><NuxtLink v-if="e.d.author" :to="`/u/${e.d.author.username}`">{{ e.d.author.displayName }}</NuxtLink>{{ ` · ${timeAgo(e.d.createdAt)}` }}</div>
             </div>
           </div>
           <p class="dl-text">{{ e.d.body }}</p>
           <img v-if="e.d.image" class="dl-shot" :src="e.d.image" alt="Screenshot" loading="lazy" @click="lightbox(e.d.image)">
         </article>
         <div v-else-if="e.kind === 'closed'" class="empty">
-          <h3>{{ galleryText() }}</h3>
-          <p class="muted">When it opens, everyone’s devlogs show here. You can still post devlogs on your game’s page.</p>
+          <h3>Devlogs aren’t public yet.</h3>
+          <p class="muted">You can still post devlogs on your own game’s page.</p>
         </div>
         <div v-else-if="e.kind === 'empty'" class="empty">
           <h3>No devlogs yet.</h3>
