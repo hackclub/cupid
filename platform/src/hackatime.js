@@ -179,14 +179,6 @@ export async function forgetUser(config, user) {
   if (token) await revokeAt(config, token);
 }
 
-/** The projects query: these names (all when none), since HOURS_SINCE, archived ones too. */
-function projectsPath(config, names) {
-  const p = new URLSearchParams({ include_archived: 'true' });
-  if (names?.length) p.set('projects', names.join(','));
-  if (config.ysws.hoursSince) p.set('start', `${config.ysws.hoursSince}T00:00:00Z`);
-  return `/api/v1/authenticated/projects?${p}`;
-}
-
 /** Hackatime's time format: ISO 8601 in UTC. */
 const iso = (t) => new Date(t).toISOString();
 const seconds = (v) => Math.max(0, Math.round(Number(v) || 0));
@@ -440,34 +432,6 @@ export async function apiKey(config, user) {
     throw unreachable();
   }
   return key;
-}
-
-/** GET /api/account/hackatime-projects (session or editor): the person's Hackatime projects, to link to games. */
-export async function listProjects(ctx) {
-  const { config } = ctx;
-  if (!config.hackatime) throw turnedOff();
-  const user = requireUser(ctx, { editor: true });
-  const token = await storedToken(config, user);
-  if (!token) throw notConnected();
-  await rateLimit(`hackatime-projects:u:${user.id}`, 120, 'listed your Hackatime projects');
-  let r;
-  try {
-    r = await getApi(config, projectsPath(config, null), token);
-  } catch {
-    throw unreachable();
-  }
-  if (refusedStatus(r.status)) await refused(config, user, token, r);
-  if (r.status !== 200 || !Array.isArray(r.data?.projects)) throw unreachable();
-  const linked = new Map();
-  for (const g of await db.all('SELECT id, title, hackatime_projects FROM games WHERE owner_id = $1', user.id)) {
-    for (const name of projectsOf(g)) linked.set(name, { id: g.id, title: g.title });
-  }
-  const projects = r.data.projects
-    .filter((p) => typeof p?.name === 'string' && p.name)
-    .map((p) => ({ name: p.name.slice(0, 200), seconds: Math.max(0, Math.round(Number(p.total_seconds) || 0)), lastHeartbeat: p.most_recent_heartbeat || null, game: linked.get(p.name) || null }))
-    .sort((a, b) => b.seconds - a.seconds)
-    .slice(0, 300);
-  return json({ projects });
 }
 
 /**

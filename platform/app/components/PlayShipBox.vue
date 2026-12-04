@@ -27,7 +27,7 @@ const missing = computed(() => {
   const list: { key: string; text?: string }[] = [];
   if (u.verification !== 'verified') list.push(u.verification === 'pending' ? { key: 'verify', text: 'Hack Club is checking your identity' } : { key: 'verify-link' });
   if (!u.hackatime) list.push({ key: 'hackatime-link' });
-  if (!(g.hackatimeProjects || []).length) list.push({ key: 'projects', text: 'Link a Hackatime project below' });
+  if (!(g.hackatimeProjects || []).length) list.push({ key: 'projects', text: 'Publish it from the editor, which links its Hackatime project' });
   if (!g.thumbnail) list.push({ key: 'thumbnail', text: 'Add a thumbnail (re-publish from the editor)' });
   if (!g.description) list.push({ key: 'description', text: 'Add a description (re-publish from the editor)' });
   if (!g.githubUrl) list.push({ key: 'repo', text: 'Add a public code repository below' });

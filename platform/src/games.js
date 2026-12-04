@@ -306,44 +306,24 @@ export async function updateGame(ctx, id) {
 }
 
 /**
- * PATCH /api/games/<id> (owner, on the site or from the editor):
- * {hackatimeProjects: [names], githubUrl}. Project names linked to another
- * of the owner's games are refused, so time can't count twice.
+ * PATCH /api/games/<id> (owner, on the site or from the editor): {githubUrl}.
+ * A game's Hackatime project comes only from the editor when it's published;
+ * there's no linking other projects.
  */
 export async function patchGame(ctx, id) {
   const { user } = await ownedRow(ctx, id);
   const body = await readJson(ctx.request);
   const sets = [];
   const binds = [];
-  let names = null;
   if ('hackatimeProjects' in body) {
-    if (!Array.isArray(body.hackatimeProjects) || body.hackatimeProjects.length > MAX_PROJECTS) {
-      throw new HttpError(422, `You can link at most ${MAX_PROJECTS} Hackatime projects.`, { field: 'hackatimeProjects' });
-    }
-    names = [...new Set(body.hackatimeProjects.map((n) => cleanProjectName(n, 'hackatimeProjects')).filter(Boolean))];
-    // New hours always count from the total at the last approved ship
-    // (games.shipped_seconds), whatever is linked; reviewers see the time
-    // per project.
-    binds.push(JSON.stringify(names));
-    sets.push(`hackatime_projects = $${binds.length}`, 'hackatime_seconds = NULL', 'hackatime_new_seconds = NULL', 'hackatime_breakdown = NULL', 'hackatime_checked_at = NULL');
+    throw new HttpError(422, 'A game’s Hackatime project is set by the editor when you publish.', { field: 'hackatimeProjects' });
   }
   if ('githubUrl' in body) {
     binds.push(cleanRepoUrl(body.githubUrl));
     sets.push(`github_url = $${binds.length}`);
   }
-  if (!sets.length) throw new HttpError(422, 'Send hackatimeProjects or githubUrl.');
-  await db.tx(async () => {
-    await lockUser(user.id);
-    if (names) {
-      const others = await db.all('SELECT title, hackatime_projects FROM games WHERE owner_id = $1 AND id <> $2', user.id, id);
-      for (const name of names) {
-        const other = others.find((g) => projectsOf(g).includes(name));
-        if (other) throw new HttpError(409, `"${name}" already counts for “${other.title}”. A project's time can only count for one game.`, { field: 'hackatimeProjects' });
-      }
-    }
-    await db.run(`UPDATE games SET ${sets.join(', ')} WHERE id = $${binds.length + 1}`, ...binds, id);
-  });
-  if (names) refreshGameHours(ctx.config, id, { force: true });
+  if (!sets.length) throw new HttpError(422, 'Send githubUrl.');
+  await db.run(`UPDATE games SET ${sets.join(', ')} WHERE id = $${binds.length + 1}`, ...binds, id);
   const updated = await getRow(id);
   return json({ game: { ...publicGame(updated, ctx.origin), hackatimeProjects: projectsOf(updated) } });
 }

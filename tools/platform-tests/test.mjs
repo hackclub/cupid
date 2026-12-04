@@ -640,16 +640,17 @@ async function tests() {
     const nope = await call('PUT', `/api/games/${game.id}`, { token: bea.token, body: form({ title: 'Mine now' }) });
     assert.equal(nope.status, 403);
   });
-  await test('settings: linking projects and a repository; a project counts for one game only', async () => {
-    let r = await call('PATCH', `/api/games/${game.id}`, { session: ada.session, body: { hackatimeProjects: ['jumpy', 'jumpy-desktop'], githubUrl: 'https://github.com/ada/jumpy' } });
+  await test('settings: a repository; Hackatime projects come only from the editor, never from settings', async () => {
+    let r = await call('PATCH', `/api/games/${game.id}`, { session: ada.session, body: { githubUrl: 'https://github.com/ada/jumpy' } });
     assert.equal(r.status, 200, JSON.stringify(r.data));
-    assert.deepEqual(r.data.game.hackatimeProjects, ['jumpy', 'jumpy-desktop']);
+    assert.deepEqual(r.data.game.hackatimeProjects, ['jumpy']);
     assert.equal(r.data.game.githubUrl, 'https://github.com/ada/jumpy');
-    const other = await publish(ada, { title: 'Other' });
-    r = await call('PATCH', `/api/games/${other.data.id}`, { session: ada.session, body: { hackatimeProjects: ['jumpy'] } });
-    assert.equal(r.status, 409);
+    r = await call('PATCH', `/api/games/${game.id}`, { session: ada.session, body: { hackatimeProjects: ['jumpy', 'jumpy-desktop'] } });
+    assert.equal(r.status, 422);
+    assert.equal((await call('GET', '/api/account/hackatime-projects', { token: ada.token })).status, 404);
     assert.equal((await call('PATCH', `/api/games/${game.id}`, { session: ada.session, body: { githubUrl: 'http://insecure.example' } })).status, 422);
-    assert.equal((await call('DELETE', `/api/games/${other.data.id}`, { token: ada.token })).status, 200);
+    // Games linked to a second project before linking was removed keep it; the hours tests below use one.
+    await db.run('UPDATE games SET hackatime_projects = $1 WHERE id = $2', JSON.stringify(['jumpy', 'jumpy-desktop']), game.id);
   });
   await test('the gallery lists, searches and filters by person; profiles count games', async () => {
     let r = await call('GET', '/api/games');
@@ -721,12 +722,8 @@ async function tests() {
     assert.equal(row.hackatime_id, ada.hackatimeId);
     assert.match(row.hackatime_token, /^v1\./);
   });
-  await test('the account lists projects; the editor never gets the API key', async () => {
+  await test('the editor never gets the API key', async () => {
     assert.equal((await call('GET', '/api/account/hackatime-key', { token: ada.token })).status, 404);
-    const p = await call('GET', '/api/account/hackatime-projects', { token: ada.token });
-    assert.equal(p.status, 200);
-    assert.ok(p.data.projects.some((x) => x.name === 'jumpy' && x.game?.id === game.id));
-    assert.equal(ht.lastProjectsQuery.include_archived, 'true');
   });
 
   section('Coding time (kept by the site, then sent to Hackatime)');
@@ -1660,7 +1657,8 @@ async function ruleTests() {
   await test('a ship’s hours are Hackatime’s total for the game’s projects, never their sum', async () => {
     const m = await maker('overlap');
     const desktop = `${m.project}-desktop`;
-    assert.equal((await call('PATCH', `/api/games/${m.id}`, { session: m.p.session, body: { hackatimeProjects: [m.project, desktop] } })).status, 200);
+    // A second project, as a game linked before linking was removed can have.
+    await db.run('UPDATE games SET hackatime_projects = $1 WHERE id = $2', JSON.stringify([m.project, desktop]), m.id);
     // An hour tracked in both projects at the same moment counts once in the total.
     m.ht.add(m.project, HOUR, { shared: 'both' });
     m.ht.add(desktop, HOUR, { shared: 'both' });

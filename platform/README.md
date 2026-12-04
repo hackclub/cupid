@@ -622,7 +622,7 @@ or admin's session, or `ADMIN_TOKEN`.
 | `POST /api/games` | session or editor | Publish: multipart `meta` (`{title, description, engineVersion, remixOf, hackatimeProject}`), `game` (the .love), `thumbnail` (PNG) |
 | `GET /api/games/<id>` | anyone | A game with `likes`, `comments` (how many), `liked` when you're signed in, and `owner.avatar`; plus `hackatimeProjects`, `trackedSeconds` and `shippedSeconds` for its owner |
 | `PUT /api/games/<id>` | owner | Publish an update (same form; if there's no thumbnail, the old one is kept) |
-| `PATCH /api/games/<id>` | owner | `{hackatimeProjects: [names], githubUrl}` |
+| `PATCH /api/games/<id>` | owner | `{githubUrl}`. A game's Hackatime project comes only from the editor when it's published |
 | `DELETE /api/games/<id>` | owner | Delete the game (not allowed once it has approved ships) |
 | `GET /api/games/<id>/<name>.love` | anyone | The game (with CORS for the player) |
 | `GET /api/games/<id>/thumbnail.png` | anyone | Its thumbnail |
@@ -654,7 +654,7 @@ or admin's session, or `ADMIN_TOKEN`.
 | `GET /api/account/orders`, `/sessions`; `DELETE /sessions/<id>`; `POST /sessions/revoke-others` | session | |
 | `POST /api/account/claim` | session or editor | Smitten's editor uses this to claim old games; here it always returns nothing |
 | `POST /api/account/hackclub/refresh` | session | Fetch the verification status from Hack Club again |
-| `GET /api/account/hackatime-projects`; `DELETE /hackatime` | session or editor | |
+| `DELETE /api/account/hackatime` | session or editor | |
 | `DELETE /api/account/github`; `POST /api/games/<id>/github` | session or editor | Disconnect GitHub (revokes the token; the repositories stay); push a game to its repository again now |
 | `POST /api/heartbeats` (`{guest?, since?, heartbeat: {project, entity, category, language?, isWrite?, lineno?, cursorpos?, lines?}}`) | editor, session or guest token | Keeps one heartbeat; answers `{stored, status}` |
 | `POST /api/heartbeats/status` (`{guest?, since?, project?}`) | editor, session or guest token | `{seconds, waiting, signedIn, hackatime}`: today's time (only that project's, given one) and how sending to Hackatime stands |

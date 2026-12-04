@@ -134,7 +134,6 @@ const API = [
   ['GET', /^\/api\/account\/orders$/, myOrders],
   ['GET', /^\/api\/account\/ysws$/, myYsws],
   ['POST', /^\/api\/account\/hackclub\/refresh$/, hackclub.refreshStatus],
-  ['GET', /^\/api\/account\/hackatime-projects$/, hackatime.listProjects],
   ['DELETE', /^\/api\/account\/hackatime$/, hackatime.disconnect],
   ['DELETE', /^\/api\/account\/github$/, githubrepos.disconnect],
 
