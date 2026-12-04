@@ -211,6 +211,7 @@ async function confirmOrder() {
       <p class="detail-price"><b v-if="detail.firstFree" class="free-first">Free for first ship</b><CoinAmount v-else-if="detail.price" :n="detail.price" /><b v-else>Free</b></p>
       <p v-if="detail.need" class="fine">You need {{ detail.need }} more coins.</p>
       <template #foot>
+        <button type="button" class="c-btn ghost" @click="detailOpen = false">Close</button>
         <button type="button" class="c-btn ghost" @click="togglePin(detail.item)">{{ detail.pinned ? 'Unpin' : 'Pin' }}</button>
         <button type="button" class="c-btn primary" :disabled="detail.disabled" @click="get(detail.item, detail.price, $event)">{{ detail.label }}</button>
       </template>

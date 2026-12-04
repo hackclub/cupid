@@ -737,7 +737,7 @@ table.data tr:hover td { background: var(--hover-row); }
 .item-foot:has(.free-first) { flex-wrap: nowrap; }
 .item-foot:has(.free-first) .c-btn { flex-shrink: 0; }
 .item-dialog .free-first { font-size: 18px; }
-.item-dialog .pic.big { position: relative; aspect-ratio: 4 / 3; display: grid; place-items: center; overflow: hidden; border-radius: 3px; margin-bottom: 12px; }
+.item-dialog .pic.big { position: relative; aspect-ratio: 4 / 3; max-height: 45vh; justify-self: center; width: 100%; display: grid; place-items: center; overflow: hidden; border-radius: 3px; margin-bottom: 12px; }
 .item-dialog .pic.big.showcase img { top: 20px; left: 24px; width: calc(100% - 48px); height: calc(100% - 44px); }
 .item-dialog .detail-desc { white-space: pre-wrap; margin-bottom: 6px; }
 .item-dialog .detail-price { margin-top: 10px; font: bold 18px/1 var(--font-display); color: #5a3a00; }
@@ -973,7 +973,14 @@ dialog.c-dialog {
 dialog.c-dialog[open] { animation: dialogin var(--t-med) steps(3, end); }
 dialog.c-dialog::backdrop { background: var(--backdrop); }
 @keyframes dialogin { from { opacity: 0; } to { opacity: 1; } }
-.dialog-body { padding: 14px 16px; display: grid; gap: 12px; }
+.dialog-body { position: relative; padding: 14px 16px; display: grid; gap: 12px; overflow: visible; }
+.dialog-body > h2:first-child { position: sticky; top: 0; z-index: 2; padding-right: 44px !important; }
+.dialog-x {
+  position: absolute; top: 50%; right: 8px; margin-top: -12px; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; cursor: pointer;
+  font: bold 18px/1 var(--font-ui); color: #fff; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 3px;
+}
+.dialog-x:hover { background: rgba(255, 255, 255, 0.25); }
+.dialog-x:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 .dialog-body > h2:first-child {
   margin: -14px -16px 2px; padding: 9px 16px; color: #fff; font-size: 15px; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.3);
   background: linear-gradient(#5c40a0, var(--head-1)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
