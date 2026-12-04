@@ -7,7 +7,7 @@
 //   node scripts/stock-shop.mjs            (adds the items)
 //   node scripts/stock-shop.mjs --dry-run  (lists them with their prices)
 //   node scripts/stock-shop.mjs --pictures (also replaces every item's picture)
-//   node scripts/stock-shop.mjs --copy     (also sets every item's name and description to these)
+//   node scripts/stock-shop.mjs --copy     (also sets every item's name, description and digital flag to these)
 //   node scripts/stock-shop.mjs --prices   (also sets every item's price to these)
 //
 // Pricing. Cupid gives at most $5 of prizes for each approved hour, and an
@@ -20,6 +20,12 @@
 //     things aren't padded as much; then shipping by size: $3 for a letter (stickers), $12 for a parcel, $25
 //     for a big parcel.
 // The result is rounded up to a multiple of 5.
+//
+// Hardware isn't shipped: it's a grant for that item, sent like the other
+// digital prizes, and the person buys it wherever ships to them. The grant
+// is the item's cost with the padding and shipping above, rounded up to $5,
+// so it covers shipping and tax; its price is that grant, with the bonus
+// padding. Only the sticker pack is mailed.
 //
 // The sticker pack is one item: the first one is free after your first
 // approved ship, and later ones cost its price.
@@ -43,6 +49,12 @@ export function price(usd, ship) {
   const padding = PHYSICAL_PADDING.find(([under]) => usd < under)[1];
   const dollars = ship ? usd * (1 + padding) + SHIPPING[ship] : usd;
   return Math.ceil((dollars * BONUS_PADDING * coinsPerDollar) / 5) * 5;
+}
+
+/** The grant, in dollars, for hardware that costs `usd` and would ship as `ship`. */
+export function grant(usd, ship) {
+  const padding = PHYSICAL_PADDING.find(([under]) => usd < under)[1];
+  return Math.ceil((usd * (1 + padding) + SHIPPING[ship]) / 5) * 5;
 }
 
 // [name, description, cost in USD, shipping size or null for digital, options]
@@ -93,18 +105,24 @@ const pictureOf = (base) => {
   }
   throw new Error(`No picture for ${base} in scripts/shop-pictures`);
 };
-const rows = ITEMS.map(([name, description, usd, ship, o]) => ({
-  name, description, price: price(usd, ship), usd, ship,
-  digital: !ship, needsShip: Boolean(o.needsShip), firstFree: Boolean(o.firstFree), pinned: Boolean(o.pinned),
+// Everything with a shipping size but the sticker pack (a letter) is a grant.
+const rows = ITEMS.map(([name, description, usd, ship, o]) => {
+  const dollars = ship && ship !== 'letter' ? grant(usd, ship) : null;
+  return {
+    name, usd, ship, grant: dollars,
+    description: dollars ? `${description} You get a $${dollars} grant to buy it, which covers shipping and tax.` : description,
+    price: dollars ? Math.ceil((dollars * BONUS_PADDING * coinsPerDollar) / 5) * 5 : price(usd, ship),
+    digital: !ship || Boolean(dollars), needsShip: Boolean(o.needsShip), firstFree: Boolean(o.firstFree), pinned: Boolean(o.pinned),
   maxPerUser: o.maxPerUser ?? null, color: o.color, formerly: o.formerly || null,
-  picture: pictureOf(o.picture || slugOf(name)),
-}));
+    picture: pictureOf(o.picture || slugOf(name)),
+  };
+});
 for (const r of rows) readFileSync(r.picture); // every picture is there before anything changes
 
 if (process.argv.includes('--dry-run')) {
   for (const r of rows) {
     const hours = (r.price / config.ysws.coinsPerHour).toFixed(1);
-    console.log(`${String(r.price).padStart(5)} coins  ${hours.padStart(5)} h  $${r.usd} ${r.ship || 'digital'}  ${r.name}`);
+    console.log(`${String(r.price).padStart(5)} coins  ${hours.padStart(5)} h  $${r.usd} ${r.grant ? `$${r.grant} grant` : r.ship || 'digital'}  ${r.name}`);
   }
   process.exit(0);
 }
@@ -120,9 +138,9 @@ let copied = 0;
 let repriced = 0;
 const now = Date.now();
 for (const r of rows) {
-  let item = await db.get('SELECT id, image_ext, image_url, description, price FROM shop_items WHERE name = $1', r.name);
+  let item = await db.get('SELECT id, image_ext, image_url, description, price, digital FROM shop_items WHERE name = $1', r.name);
   if (!item && r.formerly && replaceCopy) {
-    item = await db.get('SELECT id, image_ext, image_url, description FROM shop_items WHERE name = $1', r.formerly);
+    item = await db.get('SELECT id, image_ext, image_url, description, digital FROM shop_items WHERE name = $1', r.formerly);
     if (item) {
       await db.run('UPDATE shop_items SET name = $1, updated_at = $2 WHERE id = $3', r.name, now, item.id);
       copied++;
@@ -130,6 +148,10 @@ for (const r of rows) {
   }
   if (item && replaceCopy && item.description !== r.description) {
     await db.run('UPDATE shop_items SET description = $1, updated_at = $2 WHERE id = $3', r.description, now, item.id);
+    copied++;
+  }
+  if (item && replaceCopy && Boolean(item.digital) !== r.digital) {
+    await db.run('UPDATE shop_items SET digital = $1, updated_at = $2 WHERE id = $3', r.digital, now, item.id);
     copied++;
   }
   if (item && replacePrices && item.price !== r.price) {

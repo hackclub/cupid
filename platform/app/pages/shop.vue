@@ -37,9 +37,10 @@ async function load() {
 }
 onMounted(load);
 
-// Which items to show: all, digital, physical, or the ones you can get now.
-const filter = ref<'all' | 'digital' | 'physical' | 'afford'>('all');
-const FILTERS = computed(() => [['all', 'All'], ['digital', 'Digital'], ['physical', 'Physical'], ...(me.value ? [['afford', 'Can afford']] : [])] as const);
+// Which items to show: all, or the ones you can get now. (Everything but
+// the sticker pack is sent by email, hardware as a grant to buy it.)
+const filter = ref<'all' | 'afford'>('all');
+const FILTERS = computed(() => [['all', 'All'], ...(me.value ? [['afford', 'Can afford']] : [])] as const);
 
 /**
  * Each item with its button and notes for the person looking. The items you
@@ -64,7 +65,7 @@ const cards = computed(() => {
     if (item.stock !== null) meta.push(`${item.stock} left`);
     if (item.regions) meta.push(item.regions);
     const detailMeta = [...meta];
-    if (item.digital) detailMeta.push('Digital, sent by email');
+    if (item.digital) detailMeta.push('Sent by email');
     if (item.maxPerUser !== null) detailMeta.push(`${item.maxPerUser} per person`);
     const pinned = pins.includes(item.id);
     return {
@@ -82,8 +83,6 @@ const cards = computed(() => {
     };
   });
   const shown = list.filter((c) => filter.value === 'all'
-    || (filter.value === 'digital' && c.item.digital)
-    || (filter.value === 'physical' && !c.item.digital)
     || (filter.value === 'afford' && m && !c.disabled));
   return [...shown.filter((c) => c.pinned).sort((x, y) => pins.indexOf(x.item.id) - pins.indexOf(y.item.id)), ...shown.filter((c) => !c.pinned)];
 });
@@ -183,7 +182,7 @@ async function confirmOrder() {
         </div>
       </template>
     </div>
-    <div v-if="items.length" class="tabs mb-16" role="group" aria-label="Show">
+    <div v-if="items.length && FILTERS.length > 1" class="tabs mb-16" role="group" aria-label="Show">
       <button v-for="[key, text] in FILTERS" :key="key" type="button" :aria-pressed="filter === key" @click="filter = key">{{ text }}</button>
     </div>
     <div id="items" class="shop-grid stagger">

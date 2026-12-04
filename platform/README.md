@@ -420,7 +420,9 @@ their own background. The shop shows each one whole, never cropped, on a lit
 stage in the item's colour. The script's first lines explain the prices.
 
 An item can be free, can need an approved ship first, and can be digital
-(sent by email, so the order needs no address). An item can also be "first
+(sent by email, so the order needs no address). Hardware is digital too: it's a grant to buy
+that item, big enough for shipping and tax, so people buy from a store that
+ships to them. Only the sticker pack is mailed. An item can also be "first
 one free": the sticker pack says "Free for first ship" (to everyone, signed in
 or not) until you've had your free one, which waits for a reviewer to approve
 one of your ships. After that it costs its price.
