@@ -5,6 +5,8 @@ const DESCRIPTION = 'Spend coins earned from your shipped Cupid games on sticker
 useSeoMeta({ title: 'Shop', description: DESCRIPTION, ogTitle: 'Shop', ogDescription: DESCRIPTION });
 
 const { account } = useAccount();
+const { data: config } = useSiteConfig();
+const hoursFor = (price: number) => hoursRange(price, config.value?.ysws.coinsPerHour ?? 10, config.value?.ysws.maxMultiplier ?? 1.5);
 const editorUrl = useEditorUrl();
 const signInUrl = useSignInUrl();
 const router = useRouter();
@@ -170,7 +172,7 @@ async function confirmOrder() {
         </div>
       </div>
     </div>
-    <p v-if="loaded && (!me || !me.shipped)" class="shop-rule">Earn coins from approved ships. Your first approved ship unlocks a free Hack Club sticker pack.</p>
+    <p v-if="loaded && (!me || !me.shipped)" class="shop-rule">Ship projects to get cool stuff from our shop!</p>
     <div id="shop-notice">
       <template v-if="me">
         <div v-if="me.hackatimeBanned" class="notice bad mb-24">Hackatime has banned your account, so you can’t order from the shop here.</div>
@@ -209,7 +211,7 @@ async function confirmOrder() {
           </div>
           <div v-if="c.progress !== null" class="item-progress" :title="`${Math.round(c.progress * 100)}% of the way there`"><span :style="{ width: `${c.progress * 100}%` }" /></div>
           <div class="item-foot">
-            <span class="price"><b v-if="c.firstFree" class="free-first">Free for first ship</b><CoinAmount v-else-if="c.price" :n="c.price" /><b v-else>Free</b></span>
+            <span class="price"><b v-if="c.firstFree" class="free-first">Free for first ship</b><template v-else-if="c.price"><CoinAmount :n="c.price" /><small class="price-hours">{{ hoursFor(c.price) }}</small></template><b v-else>Free</b></span>
             <button type="button" class="c-btn primary" :disabled="c.disabled" @click.stop="get(c.item, c.price, $event)">{{ c.label }}</button>
           </div>
         </article>
@@ -224,7 +226,7 @@ async function confirmOrder() {
       <p v-if="detail.item.description" class="detail-desc">{{ detail.item.description }}</p>
       <p v-if="detail.detailMeta" class="fine">{{ detail.detailMeta }}</p>
       <p v-if="detail.firstFree" class="fine">Free once your first ship is approved. Additional ones cost {{ detail.item.price }} coins.</p>
-      <p class="detail-price"><b v-if="detail.firstFree" class="free-first">Free for first ship</b><CoinAmount v-else-if="detail.price" :n="detail.price" /><b v-else>Free</b></p>
+      <p class="detail-price"><b v-if="detail.firstFree" class="free-first">Free for first ship</b><template v-else-if="detail.price"><CoinAmount :n="detail.price" /><small class="price-hours">{{ hoursFor(detail.price) }}</small></template><b v-else>Free</b></p>
       <p v-if="detail.need" class="fine">You need {{ detail.need }} more coins.</p>
       <template #foot>
         <button type="button" class="c-btn ghost" @click="detailOpen = false">Close</button>

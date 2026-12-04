@@ -23,6 +23,18 @@ export function hoursText(h: number | null | undefined): string {
 
 export const secondsToHours = (s: number | null | undefined) => Math.round(((s || 0) / 3600) * 10) / 10;
 
+/**
+ * About how many approved hours an item costs, from the best reviewer
+ * multiplier to none: "2–3.5 hrs". Under 10 hours it rounds to half hours.
+ */
+export function hoursRange(price: number, coinsPerHour: number, maxMultiplier: number): string {
+  if (!price || !coinsPerHour) return '';
+  const round = (h: number) => (h < 10 ? Math.max(0.5, Math.round(h * 2) / 2) : Math.round(h));
+  const low = round(price / (coinsPerHour * Math.max(1, maxMultiplier)));
+  const high = round(price / coinsPerHour);
+  return `${low === high ? low : `${low}–${high}`} hrs`;
+}
+
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;

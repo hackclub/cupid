@@ -785,6 +785,8 @@ table.data tr:hover td { background: var(--hover-row); }
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
   padding: 7px; border-top: 1px dashed var(--dash); margin: 0 -5px -5px; background: var(--strip); border-radius: 0 0 3px 3px;
 }
+/* About how many approved hours a price is, after it in small muted text. */
+.price-hours { margin-left: 6px; font: normal 11px/1 var(--font-ui); color: var(--fg-muted); white-space: nowrap; }
 .price { display: inline-flex; align-items: center; gap: 5px; font: bold 17px/1 var(--font-display); color: #5a3a00; }
 
 /* ---------------------------------------------------------------- Review and admin */

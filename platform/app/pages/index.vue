@@ -43,8 +43,8 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
   <div class="wrap page">
     <div class="band">
       <section class="spotlight" aria-labelledby="hero-title">
-        <h1 id="hero-title">Make a LÖVE game in your browser.<br>Ship it for real prizes.</h1>
-        <p class="lead">A free Hack Club program for ages 13 to 18. Code in Lua using the engine behind Balatro, with nothing to install.</p>
+        <h1 id="hero-title">Make a LÖVE game in your browser,<br>get free stuff!</h1>
+        <p class="lead">A free Hack Club program for ages 13 to 18. Code games in Lua to get coins, and exchange them for real prizes!</p>
         <div class="hero-actions">
           <a class="c-btn big green cta" :href="editorUrl">Open the editor</a>
           <NuxtLink class="c-btn yellow" to="/shop">Browse the shop</NuxtLink>
@@ -57,9 +57,9 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
       <section class="box open" aria-labelledby="how">
         <h2 id="how">How it works</h2>
         <ol class="how-list">
-          <li><b>Build your game</b>Write Lua code in the browser editor while Hackatime tracks your coding hours. If you haven't coded before, start with <NuxtLink to="/guides/first-game">Make your first game</NuxtLink>.</li>
-          <li><b>Publish and ship</b>Once you have at least {{ minHoursText }} of coding time, publish from the editor and link a public code repository. Ship it from the game's page, and a reviewer plays your game and checks your hours.</li>
-          <li><b>Spend coins</b>Approved ships earn coins for the <NuxtLink to="/shop">shop</NuxtLink>. Your first approved ship also unlocks a free Hack Club sticker pack.</li>
+          <li><b>Build your game</b>Write Lua code in the browser editor while Hackatime tracks your coding hours. Don't know how to code? No worries! <NuxtLink to="/guides/first-game">We have guides that help you out.</NuxtLink></li>
+          <li><b>Publish and ship</b>Publish and ship your game to our platform, and get awarded coins based on the time and effort you put into it!</li>
+          <li><b>Spend coins</b>Spend your hard-earned coins in <NuxtLink to="/shop">our shop</NuxtLink>, where we offer everything from Steam gift card to keyboards and laptops!</li>
         </ol>
       </section>
       <section class="box goldhead" aria-labelledby="prizes-title">
@@ -69,7 +69,7 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
             <NuxtLink to="/shop">
               <span :class="['pic', p.image ? 'showcase' : 'plain', p.color]"><img v-if="p.image" :src="p.image" alt="" loading="lazy"></span>
               <span class="home-prize-name">{{ p.name }}</span>
-              <span class="home-prize-price"><CoinAmount :n="p.price" /></span>
+              <span class="home-prize-price"><CoinAmount :n="p.price" /><small class="price-hours">{{ hoursRange(p.price, config?.ysws.coinsPerHour ?? 10, config?.ysws.maxMultiplier ?? 1.5) }}</small></span>
             </NuxtLink>
           </li>
         </ul>
