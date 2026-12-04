@@ -62,7 +62,6 @@ const ITEMS = [
   ['Celeste', 'Platformer about climbing a mountain (Steam).', 20, null, { maxPerUser: 1, color: 'violet' }],
   ['Minecraft', 'Java & Bedrock Edition for PC.', 30, null, { maxPerUser: 1, color: 'green' }],
   ['$20 game asset grant', 'For sprites, audio or fonts from itch.io or anywhere else.', 20, null, { color: 'orange', picture: 'game-asset-grant', formerly: 'Game asset grant' }],
-  ['$50 hardware grant', 'Toward hardware or parts of your choice.', 50, null, { color: 'orange', picture: 'hardware-grant', formerly: 'Hardware grant' }],
   ['Steam publishing grant', 'Covers the $100 Steam Direct fee.', 100, null, { maxPerUser: 1, color: 'orange' }],
 
   ['Raspberry Pi Pico 2', 'A small microcontroller board.', 5, 'parcel', { color: 'green' }],
