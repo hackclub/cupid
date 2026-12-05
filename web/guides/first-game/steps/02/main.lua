@@ -1,10 +1,9 @@
 -- Coin Chase
--- Collect the coins, and keep away from the slimes.
 
 local player = { x = 384, y = 284, w = 32, h = 32, speed = 200 }
 
 function love.update(dt)
-  -- How far to move in this update: nothing, unless a key is held.
+  -- if a key is pressed, then update the movement direction, otherwise keep it zero
   local dx, dy = 0, 0
   if love.keyboard.isDown("left") then dx = -player.speed * dt end
   if love.keyboard.isDown("right") then dx = player.speed * dt end
@@ -16,10 +15,10 @@ function love.update(dt)
 end
 
 function love.draw()
-  -- The floor: clear fills the whole screen with one color.
+  -- clear fills the whole screen with one color.
   love.graphics.clear(0.55, 0.5, 0.7)
 
-  -- The player: a pink square, for now.
+  -- draw the player as a pink square for now
   love.graphics.setColor(1, 0.36, 0.6)
   love.graphics.rectangle("fill", player.x, player.y, player.w, player.h)
 end

@@ -4,7 +4,7 @@
 // numbered and the first is where to start.
 import { duration, guides } from '~/guides/list';
 
-const DESCRIPTION = 'Walkthroughs for making LÖVE games in the browser editor. No coding experience required.';
+const DESCRIPTION = 'Walkthroughs for making LÖVE games in the browser editor.';
 useSeoMeta({ title: 'Guides', description: DESCRIPTION, ogTitle: 'Guides', ogDescription: DESCRIPTION });
 const editorUrl = useEditorUrl();
 // Guides on other sites. They use plain LÖVE, not cupid.lua.
@@ -26,7 +26,7 @@ const meta = (level: string, minutes: number) => [level, duration(minutes)].filt
       <div class="section-title">
         <h1>Guides</h1>
       </div>
-      <p class="lead">Make LÖVE games in the browser editor. No coding experience required.</p>
+      <p class="lead">Walkthroughs for building LÖVE games in the browser editor. Assumes basic familiarity with coding; if you’re brand new to programming, start with one of the external Lua/LÖVE resources below.</p>
     </div>
 
     <div v-if="!guides.length" class="empty mt-24">

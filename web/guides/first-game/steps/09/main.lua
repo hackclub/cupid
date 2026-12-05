@@ -1,5 +1,4 @@
 -- Coin Chase
--- Collect the coins, and keep away from the slimes.
 
 local cupid = require("cupid")
 
@@ -7,15 +6,14 @@ local WIDTH, HEIGHT = 800, 600
 
 local player = { x = 384, y = 284, w = 32, h = 32, speed = 200 }
 
--- The walls. Each one is a box: x and y are its top left corner, and w
--- and h are its width and height.
+-- list of wall boxes (x, y top-left corner; w, h size)
 local walls = {
-  -- Around the edges of the screen
+  -- outer border
   { x = 0, y = 0, w = WIDTH, h = 40 },
   { x = 0, y = HEIGHT - 40, w = WIDTH, h = 40 },
   { x = 0, y = 0, w = 40, h = HEIGHT },
   { x = WIDTH - 40, y = 0, w = 40, h = HEIGHT },
-  -- In the room
+  -- interior walls
   { x = 120, y = 120, w = 200, h = 40 },
   { x = 480, y = 120, w = 200, h = 40 },
   { x = 120, y = 440, w = 200, h = 40 },
@@ -36,16 +34,14 @@ local time = 0 -- how long the game has run, in seconds
 local images = {}
 local font
 
--- Draws an image to fill a box, whatever size you drew it in the sprite
--- editor.
+-- scale and draw an image to fit inside a box
 local function drawSprite(image, box)
   local scaleX = box.w / image:getWidth()
   local scaleY = box.h / image:getHeight()
   love.graphics.draw(image, box.x, box.y, 0, scaleX, scaleY)
 end
 
--- Draws a sprite from cupid.sprite to fill a box. Its frames play one
--- after another, fps of them a second, over and over.
+-- draw the current frame of an animated cupid.sprite
 local function drawAnimated(sprite, box)
   local frame = math.floor(time * sprite.fps) % sprite.frames + 1
   local scaleX = box.w / sprite.width
@@ -53,7 +49,7 @@ local function drawAnimated(sprite, box)
   love.graphics.draw(sprite.image, sprite.quads[frame], box.x, box.y, 0, scaleX, scaleY)
 end
 
--- A box of this size at a random place on the screen, but not in a wall.
+-- find a random open spot that doesn't overlap any wall
 local function freeSpot(w, h)
   while true do
     local box = {
@@ -74,21 +70,21 @@ local function freeSpot(w, h)
   end
 end
 
--- Puts the coin somewhere new, but not on the player.
+-- spawn a new coin away from the player
 local function placeCoin()
   repeat
     coin = freeSpot(32, 32)
   until not cupid.overlaps(coin, player)
 end
 
--- Adds a slime, not too close to the player, going a random way.
+-- spawn a slime away from the player with a random diagonal velocity
 local function addSlime()
   local slime
   repeat
     slime = freeSpot(32, 32)
   until math.abs(slime.x - player.x) + math.abs(slime.y - player.y) > 250
 
-  -- How fast it moves across and down, in pixels a second.
+  -- pick a random diagonal direction at 120 px/s
   slime.vx, slime.vy = 120, 120
   if love.math.random(2) == 1 then slime.vx = -120 end
   if love.math.random(2) == 1 then slime.vy = -120 end
@@ -97,12 +93,12 @@ local function addSlime()
 end
 
 function love.load()
-  -- Keeps pixel art sharp when it's drawn bigger.
+  -- keep pixel art sharp when scaling up
   love.graphics.setDefaultFilter("nearest", "nearest")
   font = love.graphics.newFont(20)
 
   images.player = love.graphics.newImage("sprites/player.png")
-  -- The coin has frames: cupid.sprite reads them.
+  -- load the animated coin strip
   images.coin = cupid.sprite("sprites/coin.png")
   images.slime = love.graphics.newImage("sprites/slime.png")
   images.heart = love.graphics.newImage("sprites/heart.png")
@@ -113,8 +109,7 @@ function love.load()
 end
 
 local function updatePlayer(dt)
-  -- cupid.input.axis gives -1 while you hold left, 1 while you hold right,
-  -- and 0 when you hold neither. It knows the arrow keys, WASD and gamepads.
+  -- returns -1, 0, or 1 for arrows, WASD, and gamepads
   local dx = cupid.input.axis("left", "right") * player.speed * dt
   local dy = cupid.input.axis("up", "down") * player.speed * dt
   cupid.move(player, dx, dy, walls)
@@ -122,7 +117,7 @@ local function updatePlayer(dt)
   if cupid.overlaps(player, coin) then
     score = score + 1
     placeCoin()
-    -- Every 5 coins, one more slime.
+    -- spawn another slime every 5 coins
     if score % 5 == 0 then
       addSlime()
     end
@@ -132,7 +127,7 @@ end
 local function updateSlimes(dt)
   for _, slime in ipairs(slimes) do
     local hit = cupid.move(slime, slime.vx * dt, slime.vy * dt, walls)
-    -- Bounce: after hitting a wall, go back the other way.
+    -- bounce off walls by flipping velocity
     if hit.left or hit.right then
       slime.vx = -slime.vx
     end
@@ -148,7 +143,7 @@ local function updateSlimes(dt)
 end
 
 function love.update(dt)
-  -- cupid.update reads the keys for cupid.input, so it comes first.
+  -- update cupid input state first each frame
   cupid.update(dt)
   time = time + dt
 
@@ -158,28 +153,27 @@ function love.update(dt)
 end
 
 function love.draw()
-  -- The floor: clear fills the whole screen with one color.
+  -- clear fills the whole screen with one color.
   love.graphics.clear(0.55, 0.5, 0.7)
 
-  -- The walls
+  -- draw the walls
   love.graphics.setColor(0.25, 0.2, 0.35)
   for _, wall in ipairs(walls) do
     love.graphics.rectangle("fill", wall.x, wall.y, wall.w, wall.h)
   end
 
-  -- White draws images in their own colors.
+  -- reset color to white so sprites aren't tinted
   love.graphics.setColor(1, 1, 1)
   drawAnimated(images.coin, coin)
   for _, slime in ipairs(slimes) do
     drawSprite(images.slime, slime)
   end
-  -- Just after a slime hits the player, the player blinks: it's only drawn
-  -- in every other tenth of a second.
+  -- blink the player every 0.1s while invincible
   if hurtTime <= 0 or math.floor(hurtTime * 10) % 2 == 0 then
     drawSprite(images.player, player)
   end
 
-  -- The score, on the wall at the top.
+  -- draw the score on the top wall
   love.graphics.setFont(font)
   love.graphics.print("Coins: " .. score, 48, 9)
   for i = 1, hearts do

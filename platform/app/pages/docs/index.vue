@@ -13,7 +13,7 @@ useSeoMeta({ title: 'Docs', description: DESCRIPTION, ogTitle: 'Docs', ogDescrip
       <div class="section-title">
         <h1>Docs</h1>
       </div>
-      <p class="lead">Function reference for cupid.lua and LÖVE 12. For a beginner walkthrough, see the <NuxtLink to="/guides">guides</NuxtLink>.</p>
+      <p class="lead">Function reference for cupid.lua and LÖVE 12. For a step-by-step walkthrough, see the <NuxtLink to="/guides">guides</NuxtLink>.</p>
     </div>
     <ul class="guide-list mt-24">
       <li v-for="d in docs" :key="d.slug" class="guide-card plain">
