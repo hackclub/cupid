@@ -86,6 +86,8 @@ onMounted(async () => {
 const TILE_COLORS = ['pink', 'yellow', 'blue', 'green', 'violet', 'orange'];
 function tiles(s: any): [any, string, string?][] {
   return [
+    [s.dau?.today ?? 0, `DAU today (${s.dau?.minMinutes ?? 10}m+)`],
+    [s.dau?.avg7d ?? 0, '7-day avg DAU'],
     [s.users, 'people'], [s.verified, 'verified'], [s.games, 'games'], [s.devlogs, 'devlogs'],
     [s.shipsPending, 'ships waiting', '/review'], [s.shipsApproved, 'ships approved'], [hoursText(s.hoursApproved), 'approved'],
     [s.coinsOut, 'coins given'], [s.coinsSpent, 'coins spent'], [s.ordersPending, 'orders to send', '#orders'],
@@ -205,6 +207,21 @@ const TABS: [string, string][] = [['overview', 'Overview'], ['users', 'People'],
               <div v-else :class="['step', TILE_COLORS[i % TILE_COLORS.length]]"><span class="num">{{ String(v) }}</span><p>{{ l }}</p></div>
             </template>
           </div>
+          <section v-if="view.data.dau?.days?.length" class="box mt-24">
+            <h2>Daily active users ({{ view.data.dau.minMinutes }}+ min logged, UTC)</h2>
+            <div class="table-wrap">
+              <table class="data">
+                <thead><tr><th>Day (UTC)</th><th>Active users ({{ view.data.dau.minMinutes }}m+)</th><th>Coding hours</th></tr></thead>
+                <tbody>
+                  <tr v-for="d in view.data.dau.days" :key="d.day">
+                    <td class="mono">{{ d.day }}</td>
+                    <td><b>{{ d.users }}</b></td>
+                    <td class="mono">{{ hoursText(d.hours) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
         </template>
 
         <AdminPeople v-else-if="view.tab === 'users'" :initial="view.data.users" />

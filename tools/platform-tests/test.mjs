@@ -30,7 +30,7 @@ import { db } from '../../platform/src/db.js';
 import { signRequest, EMPTY_SHA256 } from '../../platform/src/r2.js';
 import { justificationFor, startSyncWorker, stopSyncWorker, syncDue } from '../../platform/src/airtable.js';
 import { cappedSeconds } from '../../platform/src/hours.js';
-import { sendOnce } from '../../platform/src/heartbeats.js';
+import { purgeHeartbeats, sendOnce } from '../../platform/src/heartbeats.js';
 import { runSlackOnce } from '../../platform/src/slack.js';
 import { runGithubOnce } from '../../platform/src/githubrepos.js';
 import { fakeR2 } from './r2-standin.mjs';
@@ -917,6 +917,41 @@ async function tests() {
     assert.equal(userRes.status, 200, JSON.stringify(userRes.data));
     assert.deepEqual(userRes.data.projects, { 'Draft One': 120, 'Draft Two': 3060, Empty: 0 });
     assert.equal((await call('POST', '/api/heartbeats/projects', { token: dee.token, body: { projects: 'bad' } })).status, 400);
+  });
+  await test('DAU counts active users with at least 10 minutes logged, surviving heartbeat purges', async () => {
+    const before = (await call('GET', '/api/admin/stats', { token: ADMIN })).data.dau;
+    assert.equal(before.minMinutes, 10);
+    assert.equal(before.days.length, 14);
+    const todayStart = Date.parse(`${before.days[0].day}T00:00:00Z`);
+    const baseAt = todayStart + 60_000;
+
+    // 8 minutes (5 heartbeats 2 min apart = 480s) does not reach the 10-minute DAU threshold.
+    const shortUser = await person('dau-short');
+    const gShort = b64url(randomBytes(32));
+    for (let i = 0; i < 5; i++) {
+      await db.run("INSERT INTO heartbeats (guest_id, at, project, entity, category) VALUES ($1, $2, 'p', 'main.lua', 'coding')", guestHash(gShort), baseAt + i * 120_000);
+    }
+    await call('POST', '/api/heartbeats/claim', { token: shortUser.token, body: { guest: gShort } });
+    let stats = (await call('GET', '/api/admin/stats', { token: ADMIN })).data.dau;
+    assert.equal(stats.today, before.today, '8 minutes should not count toward DAU');
+
+    // One more 2-minute gap via a live heartbeat crosses 10 minutes (600s) and counts.
+    await call('POST', '/api/heartbeats', { token: shortUser.token, body: { heartbeat: beat('more.lua') } });
+    stats = (await call('GET', '/api/admin/stats', { token: ADMIN })).data.dau;
+    assert.equal(stats.today, before.today + 1, '10+ minutes counts toward DAU');
+
+    // A second user with 12 minutes on yesterday's UTC day still counts after sent heartbeats are purged.
+    const yestUser = await person('dau-yest');
+    const gYest = b64url(randomBytes(32));
+    const yestStart = todayStart - 86400_000 + 60_000;
+    for (let i = 0; i < 7; i++) {
+      await db.run("INSERT INTO heartbeats (guest_id, at, project, entity, category, sent_at) VALUES ($1, $2, 'p', 'main.lua', 'coding', $2)", guestHash(gYest), yestStart + i * 120_000);
+    }
+    await call('POST', '/api/heartbeats/claim', { token: yestUser.token, body: { guest: gYest } });
+    await purgeHeartbeats(Date.now() + 10 * 86400_000);
+    stats = (await call('GET', '/api/admin/stats', { token: ADMIN })).data.dau;
+    assert.equal(stats.yesterday, before.yesterday + 1, 'yesterday DAU persists after heartbeat purge');
+    assert.equal(stats.days[1].users, before.yesterday + 1);
   });
 
   section('Ships');

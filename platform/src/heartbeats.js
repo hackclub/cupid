@@ -62,7 +62,11 @@ const KEEP_MS = 60 * 86400_000;
 const DAY_MS = 86400_000;
 /** Hackatime caps the time between two heartbeats at 2 minutes; so does today's total here. */
 const GAP_MS = 120_000;
+/** A user counts toward DAU for a day once they log at least 10 minutes of coding time. */
+export const DAU_MIN_MS = 10 * 60_000;
 const TIMEOUT_MS = 30_000;
+
+export const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 const VERSION = '1.0.0';
 // Hackatime reads the editor from a WakaTime user agent: "wakatime/<cli>
@@ -127,11 +131,94 @@ function who(ctx, body) {
 
 const ownerOf = ({ user, guestId }) => (user ? { col: 'user_id', id: user.id } : { col: 'guest_id', id: guestId });
 
+async function noteDailyActivity(userId, at) {
+  const day = dayOf(at);
+  await db.run(
+    `INSERT INTO daily_activity (day, user_id, ms, last_at)
+     VALUES ($1, $2, 0, $3)
+     ON CONFLICT (day, user_id) DO UPDATE SET
+       ms = daily_activity.ms + CASE
+         WHEN EXCLUDED.last_at > daily_activity.last_at
+         THEN LEAST($4::bigint, EXCLUDED.last_at - daily_activity.last_at)
+         ELSE 0
+       END,
+       last_at = GREATEST(daily_activity.last_at, EXCLUDED.last_at)`,
+    day, userId, at, GAP_MS,
+  );
+}
+
+/** Recomputes a user's gap-capped coding time for one UTC day from stored heartbeats and rolls it into daily_activity. */
+async function syncDailyActivity(userId, day) {
+  const start = Date.parse(`${day}T00:00:00Z`);
+  if (!Number.isFinite(start)) return;
+  const rows = await db.all(
+    `SELECT at FROM heartbeats
+     WHERE user_id = $1 AND at >= $2 AND at < $3 AND flag IS NULL AND NOT refused
+     ORDER BY at`,
+    userId, start, start + DAY_MS,
+  );
+  if (!rows.length) return;
+  let ms = 0;
+  for (let i = 1; i < rows.length; i++) ms += Math.min(GAP_MS, Math.max(0, rows[i].at - rows[i - 1].at));
+  const lastAt = rows.at(-1).at;
+  await db.run(
+    `INSERT INTO daily_activity (day, user_id, ms, last_at)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (day, user_id) DO UPDATE SET
+       ms = GREATEST(daily_activity.ms, EXCLUDED.ms),
+       last_at = GREATEST(daily_activity.last_at, EXCLUDED.last_at)`,
+    day, userId, ms, lastAt,
+  );
+}
+
+/**
+ * Daily active users (signed-in active accounts with at least DAU_MIN_MS
+ * logged on a UTC day) for the last `daysCount` days, newest first.
+ */
+export async function dauStats(now = Date.now(), daysCount = 14) {
+  const todayStart = Date.parse(`${dayOf(now)}T00:00:00Z`);
+  const dayKeys = Array.from({ length: daysCount }, (_, i) => dayOf(todayStart - i * DAY_MS));
+  const fromDay = dayKeys.at(-1);
+  const toDay = dayKeys[0];
+  const rows = await db.all(
+    `SELECT d.day,
+       COUNT(*) FILTER (WHERE d.ms >= $3)::int AS dau,
+       COALESCE(SUM(d.ms), 0)::bigint AS total_ms
+     FROM daily_activity d
+     JOIN users u ON u.id = d.user_id
+     WHERE d.day >= $1 AND d.day <= $2 AND u.status = 'active'
+     GROUP BY d.day`,
+    fromDay, toDay, DAU_MIN_MS,
+  );
+  const byDay = new Map(rows.map((r) => [r.day, r]));
+  const days = dayKeys.map((day) => {
+    const r = byDay.get(day);
+    return {
+      day,
+      users: r ? r.dau : 0,
+      hours: r ? Math.round((r.total_ms / 3600_000) * 10) / 10 : 0,
+    };
+  });
+  const avg7d = Math.round((days.slice(0, 7).reduce((sum, d) => sum + d.users, 0) / Math.min(7, days.length)) * 10) / 10;
+  return {
+    minMinutes: Math.round(DAU_MIN_MS / 60_000),
+    today: days[0]?.users ?? 0,
+    yesterday: days[1]?.users ?? 0,
+    avg7d,
+    days,
+  };
+}
+
 /** Moves a guest's heartbeats to an account. Returns how many moved. */
 export async function claimGuest(guestId, userId) {
   if (!guestId) return 0;
-  const r = await db.run('UPDATE heartbeats SET user_id = $1, guest_id = NULL WHERE guest_id = $2', userId, guestId);
-  return r.rowCount;
+  return db.tx(async () => {
+    await db.run('SELECT pg_advisory_xact_lock(hashtext($1))', `heartbeats|user_id|${userId}`);
+    const r = await db.run('UPDATE heartbeats SET user_id = $1, guest_id = NULL WHERE guest_id = $2 RETURNING at, flag, refused', userId, guestId);
+    const days = [...new Set(r.rows.filter((x) => !x.flag && !x.refused).map((x) => dayOf(x.at)))];
+    for (const day of days) await syncDailyActivity(userId, day);
+    return r.rowCount;
+  });
 }
 
 /** Where "today" starts for the editor (its local midnight), kept within the last two days. */
@@ -204,10 +291,12 @@ export async function record(ctx) {
       if (n >= GUEST_MAX) return;
     }
     const recent = (await db.get(`SELECT COUNT(*)::int AS n FROM heartbeats WHERE ${owner.col} = $1 AND at > $2`, owner.id, now - BURST_WINDOW_MS)).n;
+    const flag = recent >= BURST ? 'burst' : null;
     await db.run(`INSERT INTO heartbeats (user_id, guest_id, at, project, entity, category, language, is_write, lineno, cursorpos, lines, flag)
                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
     owners.user?.id ?? null, owners.user ? null : owners.guestId, now, hb.project, hb.entity, hb.category, hb.language, hb.isWrite,
-    hb.lineno, hb.cursorpos, hb.lines, recent >= BURST ? 'burst' : null);
+    hb.lineno, hb.cursorpos, hb.lines, flag);
+    if (owners.user && !flag) await noteDailyActivity(owners.user.id, now);
     stored = true;
   });
   return json({ stored, status: await statusOf(ctx.config, owner, owners.user, sinceOf(body.since, now), hb.project) });

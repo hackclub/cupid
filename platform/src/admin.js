@@ -11,6 +11,7 @@ import { deleteUser, removeAvatar } from './account.js';
 import { addEntry, balanceOf } from './ledger.js';
 import { logAction } from './log.js';
 import { runSyncOnce } from './airtable.js';
+import { dauStats } from './heartbeats.js';
 import { storageBackend } from './storage.js';
 
 const requireAdmin = (ctx) => requireRole(ctx, 'admin');
@@ -71,6 +72,7 @@ export async function adminStats(ctx) {
     files: { count: n.files, bytes: n.file_bytes, storage: storageBackend() },
     shipsFlagged: n.ships_flagged,
     gallery: await galleryState(),
+    dau: await dauStats(),
     // "How likely are you to recommend Cupid to a friend?" from the ship form:
     // the share of 9s and 10s minus the share of 0 to 6, in percent.
     nps: {
