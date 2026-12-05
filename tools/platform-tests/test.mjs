@@ -690,8 +690,11 @@ async function tests() {
 
   section('Devlogs');
   let devlog;
-  await test('the owner posts devlogs, with or without a screenshot', async () => {
-    let r = await call('POST', `/api/games/${game.id}/devlogs`, { session: ada.session, body: { body: 'Added double jump!' } });
+  await test('the owner posts devlogs with a screenshot', async () => {
+    const f1 = new FormData();
+    f1.append('body', 'Added double jump!');
+    f1.append('image', new Blob([png(4, 4)], { type: 'image/png' }), 'jump.png');
+    let r = await call('POST', `/api/games/${game.id}/devlogs`, { session: ada.session, body: f1 });
     assert.equal(r.status, 201, JSON.stringify(r.data));
     const f = new FormData();
     f.append('body', 'New level art.');
@@ -702,8 +705,16 @@ async function tests() {
     assert.match(devlog.image, /\/api\/devlogs\/\d+\/image\.png$/);
     assert.equal((await call('GET', new URL(devlog.image).pathname)).status, 200);
   });
-  await test('devlogs are checked: text needed, images only, owners only', async () => {
+  await test('devlogs are checked: text and screenshot needed, images only, owners only', async () => {
     assert.equal((await call('POST', `/api/games/${game.id}/devlogs`, { session: ada.session, body: { body: '   ' } })).status, 422);
+    const noImgJson = await call('POST', `/api/games/${game.id}/devlogs`, { session: ada.session, body: { body: 'No image here.' } });
+    assert.equal(noImgJson.status, 422);
+    assert.equal(noImgJson.data.field, 'image');
+    const noImgForm = new FormData();
+    noImgForm.append('body', 'Still no image.');
+    const noImgFormRes = await call('POST', `/api/games/${game.id}/devlogs`, { session: ada.session, body: noImgForm });
+    assert.equal(noImgFormRes.status, 422);
+    assert.equal(noImgFormRes.data.field, 'image');
     const f = new FormData();
     f.append('body', 'x');
     f.append('image', new Blob([new TextEncoder().encode('<svg></svg>')]), 'x.svg');

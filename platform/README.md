@@ -635,7 +635,7 @@ or admin's session, or `ADMIN_TOKEN`.
 | `POST /api/games/<id>/comments` | session | `{body}`; answers `{comment}` |
 | `DELETE /api/comments/<id>` | author, the game's owner, or admin | |
 | `POST /api/comments/<id>/report` | session | `{reason, note}`; answers `{ok, hidden, alreadyReported?}` |
-| `GET, POST /api/games/<id>/devlogs` | anyone; owner | Devlogs; post one (`body`, optional `image`) |
+| `GET, POST /api/games/<id>/devlogs` | anyone; owner | Devlogs; post one (`body`, required `image`) |
 | `GET /api/devlogs?cursor=` | anyone | Everyone's devlogs, plus `gallery`. Empty while the gallery is closed, except for admins |
 | `DELETE /api/devlogs/<id>` | author or staff | |
 | `GET /api/games/<id>/ships` | anyone (approved) or owner (all) | Ships |

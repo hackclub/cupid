@@ -6,6 +6,7 @@ const emit = defineEmits<{ posted: [any] }>();
 
 const text = ref('');
 const fileEl = ref<HTMLInputElement | null>(null);
+const dropEl = ref<HTMLLabelElement | null>(null);
 const preview = ref<{ url: string; name: string } | null>(null);
 const over = ref(false);
 const busy = ref(false);
@@ -23,6 +24,7 @@ function clearPreview() {
 function onFile() {
   const f = fileEl.value?.files?.[0];
   if (!f) return;
+  errors.image = '';
   clearPreview();
   preview.value = { url: URL.createObjectURL(f), name: f.name };
 }
@@ -47,12 +49,14 @@ async function post() {
     const { devlog } = await api(`/api/games/${props.gameId}/devlogs`, { method: 'POST', body: fd });
     text.value = '';
     if (fileEl.value) fileEl.value.value = '';
+    for (const k of Object.keys(errors)) errors[k] = '';
     clearPreview();
     emit('posted', devlog);
     burst(postButton.value, 10);
     toast('Posted.', 'good');
-  } catch (err) {
+  } catch (err: any) {
     showFormError(formEl.value, errors, err);
+    if (err?.data?.field === 'image') nextTick(() => replay(dropEl.value, 'c-nope'));
   } finally {
     busy.value = false;
   }
@@ -69,9 +73,9 @@ onBeforeUnmount(clearPreview);
       <span class="error" data-error-for="body">{{ errors.body }}</span>
     </div>
     <div class="field">
-      <label :class="['file-drop', { over }]" @dragover.prevent="over = true" @dragenter.prevent="over = true" @dragleave="over = false" @drop.prevent="onDrop">
+      <label ref="dropEl" :class="['file-drop', { over }]" @dragover.prevent="over = true" @dragenter.prevent="over = true" @dragleave="over = false" @drop.prevent="onDrop">
         <Icon name="image" :size="20" />
-        <span class="fine"><template v-if="preview"><img :src="preview.url" alt=""> {{ preview.name }}</template><template v-else>Add a screenshot (optional, up to 2 MB)</template></span>
+        <span class="fine"><template v-if="preview"><img :src="preview.url" alt=""> {{ preview.name }}</template><template v-else>Add a screenshot (required, up to 2 MB)</template></span>
         <input ref="fileEl" type="file" name="image" accept="image/png,image/jpeg,image/gif,image/webp" hidden @change="onFile">
       </label>
       <span class="error" data-error-for="image">{{ errors.image }}</span>

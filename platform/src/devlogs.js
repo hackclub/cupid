@@ -1,4 +1,4 @@
-// Devlogs: short updates on a game, with an optional screenshot. Each one
+// Devlogs: short updates on a game, with a required screenshot. Each one
 // records the hours Hackatime had tracked for the game when it was posted,
 // so the timeline shows how the time went. On the game's page, newest
 // first, and on /devlogs for everyone's once the gallery is open (games.js).
@@ -53,7 +53,7 @@ export async function listDevlogs(ctx) {
 
 /**
  * POST /api/games/<id>/devlogs (the owner, on the site or from the editor):
- * multipart/form-data with "body" (text) and an optional "image", or JSON {body}.
+ * multipart/form-data with "body" (text) and a required "image" screenshot.
  */
 export async function postDevlog(ctx, id) {
   const { config, request } = ctx;
@@ -79,13 +79,14 @@ export async function postDevlog(ctx, id) {
     body = (await readJson(request)).body;
   }
   const text = cleanText('body', typeof body === 'string' ? body : '', LIMITS.devlog, { required: true, label: 'devlog' });
-  const kind = image ? inspectImage(image) : null;
+  if (!image) throw new HttpError(422, 'Add a screenshot to post a devlog.', { field: 'image' });
+  const kind = inspectImage(image);
   await rateLimit(`devlog:u:${user.id}`, config.devlogLimit, 'posted devlogs');
   // The id first, so the screenshot (stored before the row) can be named after it.
   const devlogId = await nextId('devlogs');
-  await storeWith(image ? [['devlog', devlogId, image, kind.type, kind.ext]] : [], async (files) => {
+  await storeWith([['devlog', devlogId, image, kind.type, kind.ext]], async (files) => {
     await db.run(`INSERT INTO devlogs (id, game_id, user_id, body, image_ext, image_size, game_version, hackatime_seconds, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, devlogId, id, user.id, text, kind?.ext ?? null, image?.length ?? null, row.version, row.hackatime_seconds ?? null, Date.now());
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, devlogId, id, user.id, text, kind.ext, image.length, row.version, row.hackatime_seconds ?? null, Date.now());
     for (const f of files) await save(f);
   });
   const full = await db.get(`${SELECT} WHERE d.id = $1`, devlogId);

@@ -10,7 +10,8 @@ export function showFormError(root: Element | null | undefined, errs: Record<str
   const key = field && field in errs ? field : 'form';
   for (const k of Object.keys(errs)) errs[k] = k === key ? err?.message || String(err) : '';
   nextTick(() => {
-    const input = field ? root?.querySelector<HTMLElement>(`[name="${CSS.escape(field)}"]`) : null;
+    const raw = field ? root?.querySelector<HTMLElement>(`[name="${CSS.escape(field)}"]`) : null;
+    const input = raw && !raw.hidden ? raw : null;
     replay(input || root?.querySelector(`[data-error-for="${key}"]`) || root, 'c-nope');
     input?.focus();
   });
