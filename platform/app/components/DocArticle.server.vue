@@ -18,7 +18,7 @@ const page = docPage(props.slug);
         </ol>
       </nav>
       <div class="guide-main">
-        <article class="box guide doc" aria-labelledby="guide-title" v-html="page.html" />
+        <article class="guide doc" aria-labelledby="guide-title" v-html="page.html" />
       </div>
     </template>
     <div v-else class="empty">

@@ -936,7 +936,10 @@ pre.code .ln::before { counter-increment: line; content: counter(line); display:
 
 /* The whole guide or reference sits in one white portal box, with dashed
    dividers between sections instead of a separate widget box per heading. */
-.guide { padding: 20px 24px; font-size: 14px; line-height: 1.65; overflow-wrap: break-word; }
+.guide {
+  padding: 20px 24px; font-size: 14px; line-height: 1.65; overflow-wrap: break-word;
+  background: var(--fill); border: 1px solid var(--box-line); border-radius: 4px;
+}
 @media (max-width: 600px) { .guide { padding: 14px 16px; } }
 .guide [id] { scroll-margin-top: 18px; }
 .g-intro { margin: 0; }

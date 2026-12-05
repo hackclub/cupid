@@ -1082,6 +1082,9 @@ function commandList() {
       { id: 'shortcuts', label: 'Keyboard shortcuts', icon: 'keyboard', run: () => showSettings('shortcuts') },
       { id: 'sidebar', label: 'Toggle file panel', keys: [[m, 'B']], icon: 'sidebar', run: toggleSidebar },
       { id: 'theme', label: () => `Switch to ${document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'} theme`, icon: 'sun', run: () => settings.set('theme', document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark') },
+      { id: 'showGuide', label: 'Show Guide tab', icon: 'book', run: () => parts.consolePanel.setTab('guide') },
+      { id: 'showDocs', label: 'Show Docs tab', icon: 'code', run: () => parts.consolePanel.setTab('docs') },
+      { id: 'showConsole', label: 'Show Console tab', icon: 'terminal', run: () => parts.consolePanel.setTab('console') },
       { id: 'clearConsole', label: 'Clear console', icon: 'clear', run: () => parts.consolePanel.clear() },
       { id: 'copyConsole', label: 'Copy console output', icon: 'copy', run: () => parts.consolePanel.copyAll() },
     ]],
@@ -1147,6 +1150,7 @@ export function onSettingChanged(key, value) {
       document.documentElement.style.setProperty('--editor-font-size', `${value}px`);
       editor?.remeasure();
       break;
+    case 'consoleTab': consolePanel.setTab(value, { persist: false }); break;
     case 'consoleTimestamps': consolePanel.setTimestamps(value); break;
     case 'consoleWrap': consolePanel.setWrap(value); break;
     case 'autoSave': clearTimeout(autoSaveTimer); break;

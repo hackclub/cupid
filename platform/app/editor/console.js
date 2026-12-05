@@ -50,6 +50,7 @@ export class ConsolePanel {
 
   /** The #console-output element. */
   get root() { return document.getElementById('console-output'); }
+  get tab() { return this.view.activeTab; }
   get count() { return this.view.count; }
   get errors() { return this.view.errors; }
   get autoscroll() { return this.view.autoscroll; }
@@ -70,6 +71,7 @@ export class ConsolePanel {
   copyAll() { return this.view.copyAll(); }
   setTimestamps(on) { this.view.setTimestamps(on); }
   setWrap(on) { this.view.setWrap(on); }
+  setTab(tab, opts) { this.view.setTab(tab, opts); }
   setAutoscroll(on) { this.view.setAutoscroll(on); }
   scrollToEnd() { this.view.scrollToEnd(); }
 }

@@ -14,7 +14,7 @@ const active = computed(() => isActiveRun(state.runState));
 </script>
 
 <template>
-  <section id="right-pane" aria-label="Game and console">
+  <section id="right-pane" aria-label="Game, guide, docs and console">
     <div id="game-panel">
       <div class="panel-header">
         <span id="game-title" class="panel-title">{{ state.gameTitle }}</span>
@@ -37,7 +37,7 @@ const active = computed(() => isActiveRun(state.runState));
         <div id="game-paused" class="paused-badge" :hidden="state.runState !== 'paused'"><span><EditorIcon name="pause" :size="20" /></span>Paused</div>
       </div>
     </div>
-    <div class="splitter h" data-split="game" role="separator" aria-orientation="horizontal" aria-label="Resize console" tabindex="0" />
+    <div class="splitter h" data-split="game" role="separator" aria-orientation="horizontal" aria-label="Resize bottom panel" tabindex="0" />
     <div id="console-panel" />
   </section>
 </template>
