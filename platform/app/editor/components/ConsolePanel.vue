@@ -1,5 +1,5 @@
 <script setup>
-// The bottom-right panel: Guide, Docs and Console tabs. Defaults to Guide
+// The bottom-right panel: Docs, Guide and Console tabs. Defaults to Docs
 // and persists the user's chosen tab in settings ('consoleTab'). console.js
 // mounts it into #console-panel and forwards console calls (log, error, ...).
 import { computed, nextTick, ref, shallowReactive, watch } from 'vue';
@@ -11,7 +11,7 @@ import EditorRefPane from './EditorRefPane.vue';
 
 const MAX_LINES = 5000;
 const RUN = 50; // lines per ConsoleLines: a new line re-renders only its run
-const VALID_TABS = new Set(['guide', 'docs', 'console']);
+const VALID_TABS = new Set(['docs', 'guide', 'console']);
 const SLUG_STORAGE_KEY = 'cupid.editorRefSlugs';
 
 const props = defineProps({
@@ -35,7 +35,7 @@ function saveSlugs(guide, doc) {
 }
 
 const savedTab = settings.get('consoleTab');
-const activeTab = ref(VALID_TABS.has(savedTab) ? savedTab : 'guide');
+const activeTab = ref(VALID_TABS.has(savedTab) ? savedTab : 'docs');
 
 const savedSlugs = loadSavedSlugs();
 const guideSlug = ref(guides.some((g) => g.slug === savedSlugs.guide) ? savedSlugs.guide : (guides[0]?.slug || ''));
@@ -240,23 +240,23 @@ defineExpose({
         type="button"
         class="panel-tab"
         role="tab"
-        data-panel-tab="guide"
-        :aria-selected="String(activeTab === 'guide')"
-        @click="setTab('guide')"
-      >
-        <EditorIcon name="book" :size="13" />
-        <span>Guide</span>
-      </button>
-      <button
-        type="button"
-        class="panel-tab"
-        role="tab"
         data-panel-tab="docs"
         :aria-selected="String(activeTab === 'docs')"
         @click="setTab('docs')"
       >
         <EditorIcon name="code" :size="13" />
         <span>Docs</span>
+      </button>
+      <button
+        type="button"
+        class="panel-tab"
+        role="tab"
+        data-panel-tab="guide"
+        :aria-selected="String(activeTab === 'guide')"
+        @click="setTab('guide')"
+      >
+        <EditorIcon name="book" :size="13" />
+        <span>Guide</span>
       </button>
       <button
         type="button"

@@ -46,6 +46,8 @@ const { data: preview } = useFetch(`/api/games/${id}`, {
 const game = ref<any>(null);
 const config = ref<any>(null);
 const missing = ref('');
+const localProjectId = ref<string | null>(null);
+const router = useRouter();
 
 useSeoMeta({
   title: computed(() => game.value?.title || preview.value?.title || 'Play'),
@@ -69,6 +71,7 @@ onMounted(async () => {
     return;
   }
   loadTimeline();
+  if (game.value?.yours) localProjectId.value = await localProjectIdForGame(game.value.id);
 });
 
 // ---------------------------------------------------------------------------
@@ -100,6 +103,7 @@ function fullscreen() {
 }
 
 const remixUrl = computed(() => `${editorUrl.value}#remix=${game.value?.id}&site=${encodeURIComponent(origin)}`);
+const openInEditorUrl = computed(() => (localProjectId.value ? `${editorUrl.value}#project=${encodeURIComponent(localProjectId.value)}` : ''));
 
 // ---------------------------------------------------------------------------
 // Likes: one per person, never on your own game. Likes don't earn coins.
@@ -142,9 +146,15 @@ async function toggleLike() {
 const sideKey = ref(0);
 
 function onSettingsSaved(g: any) {
+  game.value.title = g.title;
+  game.value.description = g.description;
   game.value.hackatimeProjects = g.hackatimeProjects;
   game.value.githubUrl = g.githubUrl;
   setTimeout(refreshOwner, 1200);
+}
+
+function onDeleted() {
+  router.replace('/');
 }
 
 async function refreshOwner() {
@@ -242,6 +252,7 @@ const reportOpen = ref(false);
                 <span v-if="game.yours" class="like-count"><Icon name="heart" :size="14" /> {{ likes(game.likes) }}</span>
                 <button v-else ref="likeButton" type="button" class="c-btn small like-btn" :aria-pressed="String(Boolean(game.liked))" @click="toggleLike"><Icon name="heart" :size="14" /><span>Like</span><span class="count">{{ formatCount(game.likes) }}</span></button>
                 <button type="button" class="c-btn small" @click="fullscreen"><Icon name="expand" :size="14" />Fullscreen</button>
+                <a v-if="openInEditorUrl" class="c-btn small" :href="openInEditorUrl"><Icon name="edit" :size="14" />Open in editor</a>
                 <a class="c-btn small" :href="remixUrl"><Icon name="remix" :size="14" />Remix</a>
                 <NuxtLink class="c-btn small" :to="`/play/${game.id}/source`"><Icon name="code" :size="14" />Source</NuxtLink>
               </div>
@@ -293,7 +304,15 @@ const reportOpen = ref(false);
         <aside id="side" class="side" :hidden="Boolean(game && !game.yours)">
           <template v-if="game?.yours">
             <PlayShipBox :key="`ship-${sideKey}`" :game="game" :config="config" @shipped="loadTimeline" />
-            <PlaySettings :key="`settings-${sideKey}`" :game="game" :me="me" @saved="onSettingsSaved" />
+            <PlaySettings
+              :key="`settings-${sideKey}`"
+              :game="game"
+              :me="me"
+              :has-pending-ship="timeline.ships.some((s) => s.status === 'pending')"
+              :has-approved-ship="timeline.ships.some((s) => s.status === 'approved')"
+              @saved="onSettingsSaved"
+              @deleted="onDeleted"
+            />
           </template>
         </aside>
       </div>

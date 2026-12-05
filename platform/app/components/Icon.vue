@@ -16,6 +16,7 @@ const ICONS: Record<string, string> = {
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   copy: '<rect x="9" y="9" width="12" height="12"/><path d="M5 15V3h12"/>',
   edit: '<path d="M4 20h4L20 8l-4-4L4 16z"/>',
+  trash: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/>',
   image: '<rect x="3" y="4" width="18" height="16"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   arrow: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',

@@ -306,23 +306,31 @@ export async function updateGame(ctx, id) {
 }
 
 /**
- * PATCH /api/games/<id> (owner, on the site or from the editor): {githubUrl}.
- * A game's Hackatime project comes only from the editor when it's published;
- * there's no linking other projects.
+ * PATCH /api/games/<id> (owner, on the site or from the editor):
+ * {title?, description?, githubUrl?}. A game's Hackatime project comes only
+ * from the editor when it's published; there's no linking others.
  */
 export async function patchGame(ctx, id) {
-  const { user } = await ownedRow(ctx, id);
+  await ownedRow(ctx, id);
   const body = await readJson(ctx.request);
   const sets = [];
   const binds = [];
   if ('hackatimeProjects' in body) {
     throw new HttpError(422, 'A game’s Hackatime project is set by the editor when you publish.', { field: 'hackatimeProjects' });
   }
+  if ('title' in body) {
+    binds.push(cleanTitle(body.title));
+    sets.push(`title = $${binds.length}`);
+  }
+  if ('description' in body) {
+    binds.push(cleanDescription(body.description));
+    sets.push(`description = $${binds.length}`);
+  }
   if ('githubUrl' in body) {
     binds.push(cleanRepoUrl(body.githubUrl));
     sets.push(`github_url = $${binds.length}`);
   }
-  if (!sets.length) throw new HttpError(422, 'Send githubUrl.');
+  if (!sets.length) throw new HttpError(422, 'Send title, description or githubUrl.');
   await db.run(`UPDATE games SET ${sets.join(', ')} WHERE id = $${binds.length + 1}`, ...binds, id);
   const updated = await getRow(id);
   return json({ game: { ...publicGame(updated, ctx.origin), hackatimeProjects: projectsOf(updated) } });

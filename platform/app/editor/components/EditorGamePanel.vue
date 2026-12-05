@@ -14,7 +14,7 @@ const active = computed(() => isActiveRun(state.runState));
 </script>
 
 <template>
-  <section id="right-pane" aria-label="Game, guide, docs and console">
+  <section id="right-pane" aria-label="Game, docs, guide and console">
     <div id="game-panel">
       <div class="panel-header">
         <span id="game-title" class="panel-title">{{ state.gameTitle }}</span>

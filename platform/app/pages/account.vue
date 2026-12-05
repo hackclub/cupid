@@ -34,6 +34,8 @@ const flash = one(query.error) ? { kind: 'bad', title: '', text: one(query.error
     : one(query.welcome) ? { kind: 'ok', title: 'Account created. ', text: 'Finish setup below, or open the editor.' }
       : null;
 
+import type { BrowserProjectEntry } from '~/utils/browserProjects';
+
 // The page's data, once it's loaded.
 const loaded = ref(false);
 const ledger = ref<any>(null);
@@ -41,6 +43,8 @@ const games = ref<any[]>([]);
 const ships = ref<any[]>([]);
 const orders = ref<any[]>([]);
 const sessions = ref<any[]>([]);
+const localProjects = ref<BrowserProjectEntry[]>([]);
+const manage = ref<any>(null);
 const shownCoins = ref(0);
 
 async function load() {
@@ -67,6 +71,7 @@ async function render() {
     loaded.value = true;
     shownCoins.value = 0;
     setTimeout(() => countTo(0, l.coins, (n) => { shownCoins.value = n; }, 700), 120);
+    localProjects.value = await fetchUnpublishedProjects(account.value.user, g.games, { onlyWithTime: false });
   } catch (e: any) {
     toast(e.message, 'bad');
   }
@@ -106,6 +111,7 @@ async function checkAgain() {
 }
 
 // Your games, each with the state of its latest ship.
+const approvedGameIds = computed(() => new Set(ships.value.filter((s) => s.status === 'approved').map((s) => s.gameId)));
 const gameRows = computed(() => {
   const latest = new Map<string, any>();
   for (const s of ships.value) if (!latest.has(s.gameId)) latest.set(s.gameId, s);
@@ -120,9 +126,37 @@ const gameRows = computed(() => {
     if (g.status !== 'public') chips.push(['Hidden', 'bad']);
     if (ship) chips.push([SHIP_LABEL[ship.status] || ship.status, ship.status === 'approved' ? 'green' : ship.status === 'pending' ? 'yellow' : 'bad']);
     const repoError = g.repo?.error ? `GitHub sync failed (${g.repo.error}). Retrying automatically.` : '';
-    return { game: g, meta: meta.join(' · '), feedback: ship?.status === 'rejected' && ship.feedback ? ship.feedback : '', chips, repoError };
+    const canDelete = !(g.approvedHours > 0) && !approvedGameIds.value.has(g.id);
+    return { game: g, canDelete, meta: meta.join(' · '), feedback: ship?.status === 'rejected' && ship.feedback ? ship.feedback : '', chips, repoError };
   });
 });
+
+const localRows = computed(() => localProjects.value.map((entry) => {
+  const { project, seconds } = entry;
+  const meta: string[] = [];
+  if (seconds > 0) meta.push(`${trackedText(seconds)} tracked`);
+  if (project.updated) meta.push(`Updated ${timeAgo(project.updated)}`);
+  return {
+    entry,
+    project,
+    href: `${editorUrl.value}#project=${encodeURIComponent(project.id)}`,
+    meta: meta.join(' · '),
+  };
+}));
+
+function onRenamedLocal(id: string, name: string) {
+  localProjects.value = localProjects.value.map((e) => (e.project.id === id ? { ...e, project: { ...e.project, name } } : e));
+}
+
+function onDeletedLocal(id: string) {
+  localProjects.value = localProjects.value.filter((e) => e.project.id !== id);
+}
+
+async function onDeletedGame(id: string) {
+  games.value = games.value.filter((g) => g.id !== id);
+  ships.value = ships.value.filter((s) => s.gameId !== id);
+  localProjects.value = await fetchUnpublishedProjects(account.value.user, games.value, { onlyWithTime: false });
+}
 
 // Your avatar: upload a picture (cut to a square in the browser), or go back to the letter.
 const fileEl = ref<HTMLInputElement | null>(null);
@@ -339,20 +373,43 @@ async function deleteAccount() {
         <section class="acct-section c-in">
           <div class="box-head">
             <h2>Your games</h2>
-            <a v-if="games.length" :href="editorUrl">Open editor</a>
+            <a v-if="games.length || localRows.length" :href="editorUrl">Open editor</a>
           </div>
-          <p v-if="!games.length" class="muted">You haven’t published a game yet. Make one in the editor, then press Publish. <a :href="editorUrl">Open the editor</a></p>
-          <div v-else class="list">
-            <NuxtLink v-for="r in gameRows" :key="r.game.id" class="list-row" :to="`/play/${r.game.id}`">
-              <div>
-                <div class="title">{{ r.game.title }}</div>
-                <div class="meta">{{ r.meta }}</div>
-                <div v-if="r.feedback" class="meta">“{{ r.feedback }}”</div>
-                <div v-if="r.repoError" class="meta">{{ r.repoError }}</div>
+          <p v-if="!games.length && !localRows.length" class="muted">You haven’t published a game yet. Make one in the editor, then press Publish. <a :href="editorUrl">Open the editor</a></p>
+          <div v-if="games.length" class="list">
+            <div v-for="r in gameRows" :key="r.game.id" class="list-row managed">
+              <NuxtLink class="list-row-main" :to="`/play/${r.game.id}`">
+                <div>
+                  <div class="title">{{ r.game.title }}</div>
+                  <div class="meta">{{ r.meta }}</div>
+                  <div v-if="r.feedback" class="meta">“{{ r.feedback }}”</div>
+                  <div v-if="r.repoError" class="meta">{{ r.repoError }}</div>
+                </div>
+                <div class="row"><span v-for="([text, color], i) in r.chips" :key="i" :class="['c-chip', color]">{{ text }}</span></div>
+              </NuxtLink>
+              <div v-if="r.canDelete" class="list-row-actions">
+                <button type="button" class="icon-action danger" title="Delete game" :aria-label="`Delete ${r.game.title}`" @click="manage?.openDeleteGame(r.game)"><Icon name="trash" :size="14" /></button>
               </div>
-              <div class="row"><span v-for="([text, color], i) in r.chips" :key="i" :class="['c-chip', color]">{{ text }}</span></div>
-            </NuxtLink>
+            </div>
           </div>
+          <template v-if="localRows.length">
+            <h3 class="mt-16">Saved in this browser</h3>
+            <div class="list mt-8">
+              <div v-for="r in localRows" :key="r.project.id" class="list-row managed">
+                <a class="list-row-main" :href="r.href">
+                  <div>
+                    <div class="title">{{ r.project.name }}</div>
+                    <div v-if="r.meta" class="meta">{{ r.meta }}</div>
+                  </div>
+                  <span class="c-chip">Not published</span>
+                </a>
+                <div class="list-row-actions">
+                  <button type="button" class="icon-action" title="Rename project" :aria-label="`Rename ${r.project.name}`" @click="manage?.openRenameLocal(r.entry)"><Icon name="edit" :size="14" /></button>
+                  <button type="button" class="icon-action danger" title="Delete from this browser" :aria-label="`Delete ${r.project.name}`" @click="manage?.openDeleteLocal(r.entry)"><Icon name="trash" :size="14" /></button>
+                </div>
+              </div>
+            </div>
+          </template>
         </section>
 
         <section v-if="orders.length" class="acct-section c-in">
@@ -431,5 +488,12 @@ async function deleteAccount() {
         <button type="submit" :class="['c-btn', 'danger', { busy: deleting }]" :disabled="deleting"><span v-if="deleting" class="spinner" aria-hidden="true" />Delete everything</button>
       </template>
     </AppDialog>
+
+    <ProjectManageDialogs
+      ref="manage"
+      @renamed-local="onRenamedLocal"
+      @deleted-local="onDeletedLocal"
+      @deleted-game="onDeletedGame"
+    />
   </div>
 </template>

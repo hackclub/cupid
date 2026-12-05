@@ -42,7 +42,7 @@
 import { HttpError, json, readJson } from './http.js';
 import { auth, ipHash, requireSameOrigin, requireUser } from './auth.js';
 import { db, rateLimit, sha256 } from './db.js';
-import { apiKey } from './hackatime.js';
+import { apiKey, projectStats } from './hackatime.js';
 
 export const REPEAT_MS = 60_000;
 export const WRITE_REPEAT_MS = 10_000;
@@ -141,14 +141,18 @@ function sinceOf(value, now) {
   return Math.min(now, Math.max(now - 2 * DAY_MS, since));
 }
 
+function sumGaps(rows) {
+  let ms = 0;
+  for (let i = 1; i < rows.length; i++) ms += Math.min(GAP_MS, rows[i].at - rows[i - 1].at);
+  return Math.round(ms / 1000);
+}
+
 /** The time in an owner's heartbeats since a moment, in seconds, as Hackatime counts it; only one project's, given its name. */
 export async function secondsSince(owner, since, project = null) {
   const rows = project
     ? await db.all(`SELECT at FROM heartbeats WHERE ${owner.col} = $1 AND at >= $2 AND project = $3 AND flag IS NULL AND NOT refused ORDER BY at`, owner.id, since, project)
     : await db.all(`SELECT at FROM heartbeats WHERE ${owner.col} = $1 AND at >= $2 AND flag IS NULL AND NOT refused ORDER BY at`, owner.id, since);
-  let ms = 0;
-  for (let i = 1; i < rows.length; i++) ms += Math.min(GAP_MS, rows[i].at - rows[i - 1].at);
-  return Math.round(ms / 1000);
+  return sumGaps(rows);
 }
 
 /** How sending to Hackatime stands for an account, for the editor. */
@@ -229,6 +233,66 @@ export async function claim(ctx) {
   const guestId = guestIdOf(body.guest);
   if (!guestId) throw new HttpError(400, 'Send the guest token.');
   return json({ moved: await claimGuest(guestId, user.id) });
+}
+
+/**
+ * POST /api/heartbeats/projects {guest?, projects: [name, ...]}: total
+ * tracked seconds per project name, combining the site's kept heartbeats
+ * with Hackatime stats when connected. Answers {projects: {name: seconds}}.
+ */
+export async function projects(ctx) {
+  const body = await readJson(ctx.request);
+  const owners = who(ctx, body);
+  await rateLimit(`heartbeats-projects:ip:${ipHash(ctx)}`, 300, 'checked your coding time');
+  if (owners.user && owners.guestId) await claimGuest(owners.guestId, owners.user.id);
+  if (!Array.isArray(body.projects)) throw new HttpError(400, 'Send a list of project names.');
+  const names = [];
+  const seen = new Set();
+  for (const raw of body.projects.slice(0, 50)) {
+    const name = text(raw, 200, 'project');
+    if (name && !seen.has(name)) {
+      seen.add(name);
+      names.push(name);
+    }
+  }
+  if (!names.length) return json({ projects: {} });
+
+  const owner = ownerOf(owners);
+  const rows = await db.all(
+    `SELECT project, at, sent_at FROM heartbeats
+     WHERE ${owner.col} = $1 AND project = ANY($2::text[]) AND flag IS NULL AND NOT refused
+     ORDER BY project, at`,
+    owner.id, names,
+  );
+  const byProject = new Map();
+  for (const row of rows) {
+    let list = byProject.get(row.project);
+    if (!list) {
+      list = [];
+      byProject.set(row.project, list);
+    }
+    list.push(row);
+  }
+
+  let remote = null;
+  if (owners.user && ctx.config.hackatime && owners.user.hackatime_id && owners.user.hackatime_trust !== 'red') {
+    try {
+      remote = (await projectStats(ctx.config, owners.user, names)).projects;
+    } catch {
+      // Fall back to the heartbeats the site has kept.
+    }
+  }
+
+  const totals = {};
+  for (const name of names) {
+    const list = byProject.get(name) || [];
+    const localTotal = sumGaps(list);
+    const localSent = sumGaps(list.filter((r) => r.sent_at !== null));
+    const localPending = Math.max(0, localTotal - localSent);
+    const htSeconds = remote ? (remote[name] || 0) : 0;
+    totals[name] = Math.max(localTotal, htSeconds + localPending);
+  }
+  return json({ projects: totals });
 }
 
 // ---------------------------------------------------------------------------

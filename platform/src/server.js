@@ -105,6 +105,7 @@ const API = [
   ['POST', /^\/api\/heartbeats$/, heartbeats.record],
   ['POST', /^\/api\/heartbeats\/status$/, heartbeats.status],
   ['POST', /^\/api\/heartbeats\/claim$/, heartbeats.claim],
+  ['POST', /^\/api\/heartbeats\/projects$/, heartbeats.projects],
 
   ['GET', /^\/api\/shop$/, listShop],
   ['GET', new RegExp(`^/api/shop/items/${NUM}/image\\.(?:png|jpg|gif|webp)$`), getItemImage],

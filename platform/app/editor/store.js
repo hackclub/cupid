@@ -238,9 +238,23 @@ export async function createFromTemplate(template, name) {
   return project;
 }
 
-/** Opens a project from the page's address (#remix=, #template= or a share link), if it has one. */
+/** Opens a project from the page's address (#project=, #remix=, #template= or a share link), if it has one. */
 export async function openFromHash() {
-  return (await importRemixHash()) || (await importTemplateHash()) || (await importShareHash());
+  return (await openProjectHash()) || (await importRemixHash()) || (await importTemplateHash()) || (await importShareHash());
+}
+
+/** <editor>#project=<id>: opens a project saved in this browser. */
+async function openProjectHash() {
+  const m = /[#&]project=([\w-]+)/.exec(location.hash);
+  if (!m) return false;
+  history.replaceState(null, '', location.pathname + location.search);
+  const project = await fs.getProject(m[1]);
+  if (!project) {
+    toast('That project is no longer saved in this browser.', { type: 'error' });
+    return false;
+  }
+  await openProject(project.id);
+  return true;
 }
 
 async function importShareHash() {

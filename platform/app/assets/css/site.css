@@ -165,6 +165,8 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.95em; }
 .fine { font-size: 11px; color: var(--fg-muted); }
 .prose { max-width: 72ch; white-space: pre-wrap; overflow-wrap: anywhere; }
 .text-link { font-weight: bold; }
+button.text-link { padding: 0; border: 0; background: none; color: var(--link); cursor: pointer; }
+button.text-link:hover { color: var(--link-hover); text-decoration: underline; }
 
 /* The page's white band: its title, across the full width of the page, and
    a hatched strip along its bottom where the gray zone begins. Boxes in the
@@ -401,12 +403,15 @@ img.avatar { display: inline-block; }
 .home-row { display: grid; gap: 24px 32px; grid-template-columns: minmax(0, 1fr); align-items: start; }
 @media (min-width: 840px) { .home-row { grid-template-columns: minmax(0, 1fr) 270px; } }
 .home-row > * { min-width: 0; }
+.home-main { display: grid; gap: 24px; min-width: 0; }
 .home-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .home-head h2 { font: bold 20px/1.2 var(--font-display); color: var(--title); }
 .home-head a { font-size: 12px; font-weight: bold; }
 .home-games .list-row { grid-template-columns: 64px minmax(0, 1fr) auto; gap: 6px 12px; }
+.home-games .list-row.managed > .list-row-main { grid-template-columns: 64px minmax(0, 1fr) auto; }
 @media (max-width: 520px) {
-  .home-games .list-row { grid-template-columns: 64px minmax(0, 1fr); }
+  .home-games .list-row,
+  .home-games .list-row.managed > .list-row-main { grid-template-columns: 64px minmax(0, 1fr); }
   .home-game-chips { grid-column: 2 / -1; justify-content: flex-start; }
 }
 .home-game-info { min-width: 0; }
@@ -629,6 +634,7 @@ img.avatar { display: inline-block; }
 .game-settings > summary::after { content: " +"; color: var(--fg-muted); }
 .game-settings[open] > summary::after { content: " −"; }
 .game-settings > form { padding: 0 14px 14px; }
+.game-settings-danger { padding: 12px 14px 14px; border-top: 1px dashed var(--dash); }
 .survey { margin-top: 4px; }
 .survey summary { cursor: pointer; font-weight: bold; color: var(--link); }
 .survey[open] { display: grid; gap: 10px; }
@@ -722,6 +728,23 @@ a.list-row:hover { background: var(--hover-row); text-decoration: none; color: i
 .list-row .title { font-weight: bold; color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 div.list-row .title { color: var(--fg); }
 .list-row .meta { font-size: 11px; color: var(--fg-muted); }
+.list-row.managed { display: flex; align-items: center; gap: 0; padding: 0; }
+.list-row.managed > .list-row-main {
+  flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px;
+  align-items: center; padding: 8px 12px; color: inherit; text-decoration: none;
+  transition: background-color var(--t-fast);
+}
+.list-row.managed > .list-row-main:hover { background: var(--hover-row); text-decoration: none; color: inherit; }
+.list-row.managed .title { color: var(--link); }
+.list-row-actions { flex: none; display: flex; align-items: center; gap: 2px; padding: 0 8px 0 4px; }
+.icon-action {
+  display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0;
+  border: 1px solid transparent; border-radius: 3px; background: transparent;
+  color: var(--fg-muted); cursor: pointer;
+  transition: background-color var(--t-fast), color var(--t-fast), border-color var(--t-fast);
+}
+.icon-action:hover { background: var(--surface-3); border-color: var(--box-line); color: var(--fg); }
+.icon-action.danger:hover { background: var(--bad-bg); border-color: color-mix(in srgb, var(--bad) 25%, transparent); color: var(--bad); }
 .table-wrap { overflow-x: auto; border: 1px solid var(--box-line); border-radius: 4px; }
 table.data { width: 100%; border-collapse: collapse; font-size: 12px; background: #fff; }
 table.data th {

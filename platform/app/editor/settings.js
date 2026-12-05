@@ -34,8 +34,8 @@ export const DEFAULTS = {
   compatCheck: true,
   scaleMode: 'fit',         // 'fit' | 'integer' | 'none'
   jit: true,
-  // Bottom-right panel (Guide / Docs / Console)
-  consoleTab: 'guide',      // 'guide' | 'docs' | 'console'
+  // Bottom-right panel (Docs / Guide / Console)
+  consoleTab: 'docs',       // 'docs' | 'guide' | 'console'
   consoleTimestamps: false,
   consoleWrap: true,
   // Publishing and the YSWS (account.js, publish.js)

@@ -624,7 +624,7 @@ or admin's session, or `ADMIN_TOKEN`.
 | `POST /api/games` | session or editor | Publish: multipart `meta` (`{title, description, engineVersion, remixOf, hackatimeProject}`), `game` (the .love), `thumbnail` (PNG) |
 | `GET /api/games/<id>` | anyone | A game with `likes`, `comments` (how many), `liked` when you're signed in, and `owner.avatar`; plus `hackatimeProjects`, `trackedSeconds` and `shippedSeconds` for its owner |
 | `PUT /api/games/<id>` | owner | Publish an update (same form; if there's no thumbnail, the old one is kept) |
-| `PATCH /api/games/<id>` | owner | `{githubUrl}`. A game's Hackatime project comes only from the editor when it's published |
+| `PATCH /api/games/<id>` | owner | `{title?, description?, githubUrl?}`. A game's Hackatime project comes only from the editor when it's published |
 | `DELETE /api/games/<id>` | owner | Delete the game (not allowed once it has approved ships) |
 | `GET /api/games/<id>/<name>.love` | anyone | The game (with CORS for the player) |
 | `GET /api/games/<id>/thumbnail.png` | anyone | Its thumbnail |
@@ -661,6 +661,7 @@ or admin's session, or `ADMIN_TOKEN`.
 | `POST /api/heartbeats` (`{guest?, since?, heartbeat: {project, entity, category, language?, isWrite?, lineno?, cursorpos?, lines?}}`) | editor, session or guest token | Keeps one heartbeat; answers `{stored, status}` |
 | `POST /api/heartbeats/status` (`{guest?, since?, project?}`) | editor, session or guest token | `{seconds, waiting, signedIn, hackatime}`: today's time (only that project's, given one) and how sending to Hackatime stands |
 | `POST /api/heartbeats/claim` (`{guest}`) | session or editor | Moves a guest's heartbeats to the account: `{moved}` |
+| `POST /api/heartbeats/projects` (`{guest?, projects: [...]}`) | editor, session or guest token | `{projects: {name: seconds}}`: tracked coding time per project name (kept heartbeats + Hackatime stats when connected) |
 | `GET /api/review/queue`; `GET /api/review/ships/<id>` | staff | |
 | `POST /api/review/ships/<id>/claim`, `/release`, `/approve` (`{hours, justification, multiplier, feedback}`), `/reject` (`{feedback}`) | staff | |
 | `GET /api/admin/stats`, `/users?q=&role=`, `/users/<name>`, `/reports` (`{games, comments}`), `/log`, `/sync`, `/addresses`, `/request` | admin | |

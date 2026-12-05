@@ -33,9 +33,44 @@ const allItems = ref<any[]>([]);
 const shopMe = ref<any>(null);
 const shopLoaded = ref(false);
 
+import type { BrowserProjectEntry } from '~/utils/browserProjects';
+
 const myGames = ref<any[] | null>(null);
 const myShips = ref<any[] | null>(null);
+const localProjects = ref<BrowserProjectEntry[]>([]);
+const localLoading = ref(false);
+const showAllGames = ref(false);
+const manage = ref<any>(null);
 let accountSeq = 0;
+let localSeq = 0;
+
+const projectHref = (id: string) => `${editorUrl.value}#project=${encodeURIComponent(id)}`;
+
+async function loadLocalProjects(u: any, games: any[] | null) {
+  if (!import.meta.client) return;
+  const seq = ++localSeq;
+  localLoading.value = true;
+  try {
+    const entries = await fetchUnpublishedProjects(u, games, { onlyWithTime: true });
+    if (seq === localSeq) localProjects.value = entries;
+  } finally {
+    if (seq === localSeq) localLoading.value = false;
+  }
+}
+
+function onRenamedLocal(id: string, name: string) {
+  localProjects.value = localProjects.value.map((e) => (e.project.id === id ? { ...e, project: { ...e.project, name } } : e));
+}
+
+function onDeletedLocal(id: string) {
+  localProjects.value = localProjects.value.filter((e) => e.project.id !== id);
+}
+
+function onDeletedGame(id: string) {
+  myGames.value = (myGames.value || []).filter((g) => g.id !== id);
+  myShips.value = (myShips.value || []).filter((s) => s.gameId !== id);
+  if (user.value) loadLocalProjects(user.value, myGames.value);
+}
 
 async function loadShop() {
   try {
@@ -52,15 +87,19 @@ async function loadShop() {
 
 onMounted(loadShop);
 
-watch(user, async (u) => {
+watch([() => account.value.loaded, user], async ([loaded, u]) => {
+  if (!loaded) return;
   const seq = ++accountSeq;
+  showAllGames.value = false;
   if (!u) {
     myGames.value = null;
     myShips.value = null;
     if (shopLoaded.value && shopMe.value) loadShop();
+    loadLocalProjects(null, []);
     return;
   }
   if (shopLoaded.value && !shopMe.value) loadShop();
+  if (import.meta.client) localLoading.value = true;
   const [gRes, sRes] = await Promise.allSettled([
     api('/api/account/games'),
     api('/api/account/ships'),
@@ -70,19 +109,21 @@ watch(user, async (u) => {
     ? [...gRes.value.games].sort((a: any, b: any) => b.updatedAt - a.updatedAt)
     : [];
   myShips.value = sRes.status === 'fulfilled' ? sRes.value.ships : [];
+  loadLocalProjects(u, myGames.value);
 }, { immediate: true });
 
 const coins = computed(() => shopMe.value?.coins ?? user.value?.coins ?? 0);
 const needsHackatime = computed(() => Boolean(config.value?.accounts.hackatime && user.value && !user.value.hackatime));
 
-// Latest ship per game (/api/account/ships is newest first).
+// Latest ship per game (/api/account/ships is newest first), plus games with any approved ship.
 const latestShipByGame = computed(() => {
   const map = new Map<string, any>();
   for (const s of myShips.value || []) if (!map.has(s.gameId)) map.set(s.gameId, s);
   return map;
 });
+const approvedGameIds = computed(() => new Set((myShips.value || []).filter((s) => s.status === 'approved').map((s) => s.gameId)));
 
-const gameRows = computed(() => (myGames.value || []).map((g) => {
+const publishedRows = computed(() => (myGames.value || []).map((g) => {
   const ship = latestShipByGame.value.get(g.id);
   const meta: string[] = [];
   if (g.hackatime) meta.push(`${hoursText(g.hackatime.seconds / 3600)} tracked`);
@@ -98,10 +139,43 @@ const gameRows = computed(() => (myGames.value || []).map((g) => {
 
   const feedback = ship?.status === 'rejected' && ship.feedback ? ship.feedback : '';
   const repoError = g.repo?.error ? 'GitHub sync failed. Retrying automatically.' : '';
-  return { game: g, ship, meta: meta.join(' · '), chips, feedback, repoError };
+  const canDelete = !(g.approvedHours > 0) && !approvedGameIds.value.has(g.id);
+  return {
+    kind: 'published' as const,
+    key: `game:${g.id}`,
+    updatedAt: g.updatedAt || g.createdAt || 0,
+    game: g,
+    ship,
+    canDelete,
+    meta: meta.join(' · '),
+    chips,
+    feedback,
+    repoError,
+  };
 }));
 
-const rejectedGame = computed(() => gameRows.value.find((r) => r.ship?.status === 'rejected') || null);
+const localRows = computed(() => localProjects.value.map((entry) => {
+  const { project, seconds } = entry;
+  const meta = [`${trackedText(seconds)} tracked`];
+  if (project.updated) meta.push(`Updated ${timeAgo(project.updated)}`);
+  return {
+    kind: 'local' as const,
+    key: `local:${project.id}`,
+    updatedAt: project.updated || project.created || 0,
+    entry,
+    project,
+    href: projectHref(project.id),
+    meta: meta.join(' · '),
+    chips: [['Not published', '']] as [string, string][],
+  };
+}));
+
+const gameRows = computed(() => [...publishedRows.value, ...localRows.value].sort((a, b) => b.updatedAt - a.updatedAt));
+const visibleGameRows = computed(() => (showAllGames.value ? gameRows.value : gameRows.value.slice(0, 5)));
+const gamesLoading = computed(() => myGames.value === null || (!myGames.value.length && localLoading.value));
+const hasAnyGames = computed(() => gameRows.value.length > 0);
+
+const rejectedGame = computed(() => publishedRows.value.find((r) => r.ship?.status === 'rejected') || null);
 const pendingCount = computed(() => (myShips.value || []).filter((s) => s.status === 'pending').length);
 const totalApprovedHours = computed(() => {
   const sum = (myGames.value || []).reduce((n, g) => n + (g.approvedHours || 0), 0);
@@ -109,7 +183,13 @@ const totalApprovedHours = computed(() => {
 });
 const statsLine = computed(() => {
   if (myGames.value === null) return '';
-  const parts = [`${myGames.value.length} game${myGames.value.length === 1 ? '' : 's'}`];
+  const parts: string[] = [];
+  if (myGames.value.length || !localProjects.value.length) {
+    parts.push(`${myGames.value.length} game${myGames.value.length === 1 ? '' : 's'}`);
+  }
+  if (localProjects.value.length) {
+    parts.push(`${localProjects.value.length} unpublished`);
+  }
   if (totalApprovedHours.value) parts.push(`${hoursText(totalApprovedHours.value)} approved`);
   if (pendingCount.value) parts.push(`${pendingCount.value} in review`);
   return parts.join(' · ');
@@ -203,8 +283,9 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
             <template v-else-if="freeClaimable">Your first ship was approved. Claim <NuxtLink to="/shop">{{ freeClaimable.name }}</NuxtLink> for free in the shop.</template>
             <template v-else-if="pinnedGoal && canOrder(pinnedGoal)">You have enough coins for <NuxtLink to="/shop">{{ pinnedGoal.name }}</NuxtLink>.</template>
             <template v-else-if="pinnedGoal && pinnedGoal.price > coins">{{ formatCount(pinnedGoal.price - coins) }} more coin{{ pinnedGoal.price - coins === 1 ? '' : 's' }} until <NuxtLink to="/shop">{{ pinnedGoal.name }}</NuxtLink>.</template>
-            <template v-else-if="myGames === null">Open the editor to keep building, or browse the shop to spend your coins.</template>
-            <template v-else-if="!myGames.length">Start a game in the editor, or follow <NuxtLink to="/guides/first-game">the first guide</NuxtLink> to build Coin Chase.</template>
+            <template v-else-if="gamesLoading">Open the editor to keep building, or browse the shop to spend your coins.</template>
+            <template v-else-if="!myGames?.length && localRows.length">Keep building in the editor, then publish your project once you have {{ minHoursText }} of coding time to ship it.</template>
+            <template v-else-if="!myGames?.length">Start a game in the editor, or follow <NuxtLink to="/guides/first-game">the first guide</NuxtLink> to build Coin Chase.</template>
             <template v-else-if="coins > 0 && closestPrize">{{ formatCount(closestPrize.price - coins) }} more coin{{ closestPrize.price - coins === 1 ? '' : 's' }} until <NuxtLink to="/shop">{{ closestPrize.name }}</NuxtLink>.</template>
             <template v-else>Keep building in the editor, then open a game’s page to ship it once you have {{ minHoursText }} of coding time.</template>
           </p>
@@ -237,49 +318,107 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
       <section v-if="user" class="box open" aria-labelledby="mine">
         <div class="home-head">
           <h2 id="mine">Your games</h2>
-          <NuxtLink v-if="myGames && myGames.length" to="/account">Account &amp; ships</NuxtLink>
+          <NuxtLink v-if="hasAnyGames" to="/account">Account &amp; ships</NuxtLink>
         </div>
-        <template v-if="myGames === null">
+        <template v-if="gamesLoading">
           <p class="muted">Loading your games…</p>
         </template>
-        <template v-else-if="myGames.length">
+        <template v-else-if="hasAnyGames">
           <div class="list home-games">
-            <NuxtLink v-for="r in gameRows.slice(0, 5)" :key="r.game.id" class="list-row" :to="`/play/${r.game.id}`">
-              <span :class="['home-game-thumb', r.game.thumbnail ? '' : `placeholder shade-${shadeOf(r.game.id)}`]">
-                <img v-if="r.game.thumbnail" :src="r.game.thumbnail" alt="" loading="lazy">
-                <span v-else aria-hidden="true">{{ initialOf(r.game.title).toUpperCase() }}</span>
-              </span>
-              <div class="home-game-info">
-                <div class="title">{{ r.game.title }}</div>
-                <div class="meta">{{ r.meta }}</div>
-                <div v-if="r.feedback" class="meta home-feedback">Reviewer note: “{{ r.feedback }}”</div>
-                <div v-if="r.repoError" class="meta">{{ r.repoError }}</div>
+            <template v-for="r in visibleGameRows" :key="r.key">
+              <div v-if="r.kind === 'published'" class="list-row managed">
+                <NuxtLink class="list-row-main" :to="`/play/${r.game.id}`">
+                  <span :class="['home-game-thumb', r.game.thumbnail ? '' : `placeholder shade-${shadeOf(r.game.id)}`]">
+                    <img v-if="r.game.thumbnail" :src="r.game.thumbnail" alt="" loading="lazy">
+                    <span v-else aria-hidden="true">{{ initialOf(r.game.title).toUpperCase() }}</span>
+                  </span>
+                  <div class="home-game-info">
+                    <div class="title">{{ r.game.title }}</div>
+                    <div class="meta">{{ r.meta }}</div>
+                    <div v-if="r.feedback" class="meta home-feedback">Reviewer note: “{{ r.feedback }}”</div>
+                    <div v-if="r.repoError" class="meta">{{ r.repoError }}</div>
+                  </div>
+                  <div v-if="r.chips.length" class="row home-game-chips">
+                    <span v-for="([text, color], i) in r.chips" :key="i" :class="['c-chip', color]">{{ text }}</span>
+                  </div>
+                </NuxtLink>
+                <div v-if="r.canDelete" class="list-row-actions">
+                  <button type="button" class="icon-action danger" title="Delete game" :aria-label="`Delete ${r.game.title}`" @click="manage?.openDeleteGame(r.game)"><Icon name="trash" :size="14" /></button>
+                </div>
               </div>
-              <div v-if="r.chips.length" class="row home-game-chips">
-                <span v-for="([text, color], i) in r.chips" :key="i" :class="['c-chip', color]">{{ text }}</span>
+              <div v-else class="list-row managed">
+                <a class="list-row-main" :href="r.href">
+                  <span :class="['home-game-thumb', `placeholder shade-${shadeOf(r.project.id)}`]">
+                    <span aria-hidden="true">{{ initialOf(r.project.name).toUpperCase() }}</span>
+                  </span>
+                  <div class="home-game-info">
+                    <div class="title">{{ r.project.name }}</div>
+                    <div class="meta">{{ r.meta }}</div>
+                  </div>
+                  <div class="row home-game-chips">
+                    <span v-for="([text, color], i) in r.chips" :key="i" :class="['c-chip', color]">{{ text }}</span>
+                  </div>
+                </a>
+                <div class="list-row-actions">
+                  <button type="button" class="icon-action" title="Rename project" :aria-label="`Rename ${r.project.name}`" @click="manage?.openRenameLocal(r.entry)"><Icon name="edit" :size="14" /></button>
+                  <button type="button" class="icon-action danger" title="Delete from this browser" :aria-label="`Delete ${r.project.name}`" @click="manage?.openDeleteLocal(r.entry)"><Icon name="trash" :size="14" /></button>
+                </div>
               </div>
-            </NuxtLink>
+            </template>
           </div>
-          <p v-if="myGames.length > 5" class="mt-8"><NuxtLink class="text-link" to="/account">All {{ myGames.length }} games</NuxtLink></p>
+          <p v-if="!showAllGames && gameRows.length > 5" class="mt-8">
+            <NuxtLink v-if="!localRows.length" class="text-link" to="/account">All {{ myGames?.length }} games</NuxtLink>
+            <button v-else type="button" class="text-link" @click="showAllGames = true">Show all {{ gameRows.length }}</button>
+          </p>
+          <p v-if="localRows.length" class="fine mt-8">Unpublished projects are saved in this browser. Open one in the editor to keep building or publish it.</p>
           <p v-else-if="myShips && !myShips.length" class="fine mt-8">Open a game to check its hours and ship it for coins.</p>
         </template>
         <div v-else class="empty home-empty">
-          <h3>No published games yet</h3>
-          <p class="muted">Build a game in the browser editor, then click Publish to see it here and ship it for coins.</p>
+          <h3>No games yet</h3>
+          <p class="muted">Build a game in the browser editor. Projects with tracked time show up here, and you can click Publish to share and ship them for coins.</p>
           <div class="row center mt-16">
             <a class="c-btn primary" :href="editorUrl">Open the editor</a>
             <NuxtLink class="c-btn" to="/guides/first-game">Read the first guide</NuxtLink>
           </div>
         </div>
       </section>
-      <section v-else class="box open" aria-labelledby="how">
-        <h2 id="how">How it works</h2>
-        <ol class="how-list">
-          <li><b>Build your game</b>Write Lua code in the browser editor while Hackatime tracks your coding hours. Don't know how to code? No worries! <NuxtLink to="/guides/first-game">We have guides that help you out.</NuxtLink></li>
-          <li><b>Publish and ship</b>Publish and ship your game to our platform, and get awarded coins based on the time and effort you put into it!</li>
-          <li><b>Spend coins</b>Spend your hard-earned coins in <NuxtLink to="/shop">our shop</NuxtLink>, where we offer everything from Steam gift cards to keyboards and 3D printers!</li>
-        </ol>
-      </section>
+      <div v-else class="home-main">
+        <section v-if="localRows.length" class="box open" aria-labelledby="browser-projects">
+          <div class="home-head">
+            <h2 id="browser-projects">Your browser projects</h2>
+            <a :href="editorUrl">Open editor</a>
+          </div>
+          <div class="list home-games">
+            <div v-for="r in localRows.slice(0, 5)" :key="r.key" class="list-row managed">
+              <a class="list-row-main" :href="r.href">
+                <span :class="['home-game-thumb', `placeholder shade-${shadeOf(r.project.id)}`]">
+                  <span aria-hidden="true">{{ initialOf(r.project.name).toUpperCase() }}</span>
+                </span>
+                <div class="home-game-info">
+                  <div class="title">{{ r.project.name }}</div>
+                  <div class="meta">{{ r.meta }}</div>
+                </div>
+                <div class="row home-game-chips">
+                  <span v-for="([text, color], i) in r.chips" :key="i" :class="['c-chip', color]">{{ text }}</span>
+                </div>
+              </a>
+              <div class="list-row-actions">
+                <button type="button" class="icon-action" title="Rename project" :aria-label="`Rename ${r.project.name}`" @click="manage?.openRenameLocal(r.entry)"><Icon name="edit" :size="14" /></button>
+                <button type="button" class="icon-action danger" title="Delete from this browser" :aria-label="`Delete ${r.project.name}`" @click="manage?.openDeleteLocal(r.entry)"><Icon name="trash" :size="14" /></button>
+              </div>
+            </div>
+          </div>
+          <p class="fine mt-8">Saved in this browser. <NuxtLink to="/signin">Sign in with Hack Club</NuxtLink> and publish from the editor when you’re ready to ship.</p>
+        </section>
+        <section class="box open" aria-labelledby="how">
+          <h2 id="how">How it works</h2>
+          <ol class="how-list">
+            <li><b>Build your game</b>Write Lua code in the browser editor while Hackatime tracks your coding hours. Don't know how to code? No worries! <NuxtLink to="/guides/first-game">We have guides that help you out.</NuxtLink></li>
+            <li><b>Publish and ship</b>Publish and ship your game to our platform, and get awarded coins based on the time and effort you put into it!</li>
+            <li><b>Spend coins</b>Spend your hard-earned coins in <NuxtLink to="/shop">our shop</NuxtLink>, where we offer everything from Steam gift cards to keyboards and 3D printers!</li>
+          </ol>
+        </section>
+      </div>
       <section class="box goldhead" aria-labelledby="prizes-title">
         <h2 id="prizes-title">{{ hasPins ? 'Pinned prizes' : 'Prizes' }}</h2>
         <ul v-if="prizeRows.length" class="home-prizes">
@@ -321,5 +460,12 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
         <details><summary>How long does Cupid run?</summary><div class="answer"><p>Two months. You can ship the same game more than once while it runs; each ship needs at least {{ minHoursText }} of new coding time since your last approved ship.</p></div></details>
       </div>
     </section>
+
+    <ProjectManageDialogs
+      ref="manage"
+      @renamed-local="onRenamedLocal"
+      @deleted-local="onDeletedLocal"
+      @deleted-game="onDeletedGame"
+    />
   </div>
 </template>

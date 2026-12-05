@@ -649,6 +649,13 @@ async function tests() {
     assert.equal(r.status, 422);
     assert.equal((await call('GET', '/api/account/hackatime-projects', { token: ada.token })).status, 404);
     assert.equal((await call('PATCH', `/api/games/${game.id}`, { session: ada.session, body: { githubUrl: 'http://insecure.example' } })).status, 422);
+    assert.equal((await call('PATCH', `/api/games/${game.id}`, { session: ada.session, body: { title: '   ' } })).status, 422);
+    const { title: origTitle, description: origDescription } = (await call('GET', `/api/games/${game.id}`, { session: ada.session })).data.game;
+    r = await call('PATCH', `/api/games/${game.id}`, { session: ada.session, body: { title: 'Jumpy Deluxe', description: 'Now with jumps.' } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.game.title, 'Jumpy Deluxe');
+    assert.equal(r.data.game.description, 'Now with jumps.');
+    await call('PATCH', `/api/games/${game.id}`, { session: ada.session, body: { title: origTitle, description: origDescription } });
     // Games linked to a second project before linking was removed keep it; the hours tests below use one.
     await db.run('UPDATE games SET hackatime_projects = $1 WHERE id = $2', JSON.stringify(['jumpy', 'jumpy-desktop']), game.id);
   });
@@ -878,6 +885,27 @@ async function tests() {
     const r = await call('POST', '/api/heartbeats', { token: dee.token, body: { heartbeat: beat('burst.lua') } });
     assert.equal(r.data.stored, true);
     assert.equal((await db.get("SELECT flag FROM heartbeats WHERE user_id = $1 AND entity = 'burst.lua'", id)).flag, 'burst');
+  });
+  await test('project totals combine kept heartbeats and Hackatime stats for unpublished projects', async () => {
+    const now = Date.now();
+    const g = b64url(randomBytes(32));
+    for (const ago of [300_000, 240_000, 180_000]) {
+      await db.run("INSERT INTO heartbeats (guest_id, at, project, entity, category) VALUES ($1, $2, 'Draft One', 'main.lua', 'coding')", guestHash(g), now - ago);
+    }
+    const guestRes = await call('POST', '/api/heartbeats/projects', { body: { guest: g, projects: ['Draft One', 'Empty'] } });
+    assert.equal(guestRes.status, 200, JSON.stringify(guestRes.data));
+    assert.deepEqual(guestRes.data.projects, { 'Draft One': 120, Empty: 0 });
+
+    const id = (await db.get('SELECT id FROM users WHERE username = $1', dee.username)).id;
+    ht.user(dee.hackatimeId).projects['Draft Two'] = 3000;
+    // 120s already sent (counted in Hackatime's 3000s) + 60s waiting = 3060s.
+    await db.run("INSERT INTO heartbeats (user_id, at, project, entity, category, sent_at) VALUES ($1, $2, 'Draft Two', 'main.lua', 'coding', $2)", id, now - 240_000);
+    await db.run("INSERT INTO heartbeats (user_id, at, project, entity, category, sent_at) VALUES ($1, $2, 'Draft Two', 'main.lua', 'coding', $2)", id, now - 120_000);
+    await db.run("INSERT INTO heartbeats (user_id, at, project, entity, category) VALUES ($1, $2, 'Draft Two', 'main.lua', 'coding')", id, now - 60_000);
+    const userRes = await call('POST', '/api/heartbeats/projects', { token: dee.token, body: { guest: g, projects: ['Draft One', 'Draft Two', 'Empty'] } });
+    assert.equal(userRes.status, 200, JSON.stringify(userRes.data));
+    assert.deepEqual(userRes.data.projects, { 'Draft One': 120, 'Draft Two': 3060, Empty: 0 });
+    assert.equal((await call('POST', '/api/heartbeats/projects', { token: dee.token, body: { projects: 'bad' } })).status, 400);
   });
 
   section('Ships');
