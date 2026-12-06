@@ -278,6 +278,18 @@ console.log('cupid.lua');
     assert.equal(needsCupid({ 'cupid/init.lua': '' }), false);
   });
   globalThis.fetch = realFetch;
+  await test('without cupid.lua (gone after a deploy), running stops with a message to reload', async () => {
+    const lib2 = await import(`../cupid-lib.js?missing`);
+    globalThis.fetch = async () => new Response('', { status: 404 });
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      await assert.rejects(lib2.withCupid({ 'main.lua': 'x' }), { message: lib2.CUPID_MISSING });
+    } finally {
+      console.warn = warn;
+      globalThis.fetch = realFetch;
+    }
+  });
   await test('cupid.lua has the functions that the editor completes (love-docs.js)', async () => {
     const { CUPID_DOCS } = await import('../love-docs.js');
     const src = fs.readFileSync(lib, 'utf8');

@@ -889,7 +889,15 @@ export async function run({ focus = settings.get('focusGameOnRun') } = {}) {
   state.hasRun = true;
   state.gameTitle = state.project.name;
   // require("cupid") works even when the project has no cupid.lua.
-  parts.runner.run({ files: await withCupid(files) }, { focus, query: runQuery(), saveKey: saveKeyOf(state.project.id) });
+  let game;
+  try {
+    game = await withCupid(files);
+  } catch (e) {
+    consolePanel.error(e.message);
+    toast('Reload the editor to run the game.', { type: 'error' });
+    return;
+  }
+  parts.runner.run({ files: game }, { focus, query: runQuery(), saveKey: saveKeyOf(state.project.id) });
   if (settings.get('compatCheck')) reportCompat(files);
   else setProblems([]);
 }

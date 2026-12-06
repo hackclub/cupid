@@ -20,6 +20,7 @@ import { createShareLink } from './share.js';
 import { AssetHost } from './asset-host.js';
 import { onChange as onAccountChange, refreshAccount, sharesSession, account } from './account.js';
 import { startHackatime, onStatus as onHackatimeStatus, refreshStatus as refreshHackatimeStatus } from './hackatime.js';
+import { preloadCupid } from './cupid-lib.js';
 import {
   state, parts, loadApi, attachCompletions, openFirstProject, openFromHash, openFile, openProject, saveAll, collectFiles,
   createFromTemplate, importFiles, publish, newAsset, run, stop, onRunnerState, onGameError, onGameTitle, handleShortcut,
@@ -103,6 +104,7 @@ async function init(root) {
   updateIndentStatus();
   loadApi();
   parts.runner.prepare(runQuery()); // the engine loads while the editor does
+  preloadCupid(); // cupid.lua too, while this deploy's copy is on the server (cupid-lib.js)
 
   parts.editor = await createEditor($('#editor-host'), { onChange: onEditorChange, onCursor });
   attachCompletions();

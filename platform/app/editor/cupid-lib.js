@@ -9,6 +9,12 @@
 // that. An unchanged copy of a version the editor shipped (from an older
 // project, a remix or an imported .love) is removed when the project opens
 // (isShippedCupid), so the game gets the latest version instead.
+//
+// The library's file name changes with every deploy, and the old one is
+// gone afterwards, so the editor fetches it as soon as it opens
+// (preloadCupid) and keeps the text. If that still fails, running,
+// exporting and publishing stop with a message to reload, rather than
+// making a game whose require("cupid") fails.
 
 const LIB_URL = new URL('./lua/cupid.lua', import.meta.url);
 export const CUPID_PATH = 'cupid.lua';
@@ -43,10 +49,16 @@ export function needsCupid(files) {
   return !(CUPID_PATH in files) && !('cupid/init.lua' in files);
 }
 
+export const CUPID_MISSING = 'Couldn’t load cupid.lua, Cupid’s helper library. Reload the editor and try again (your projects are saved in this browser).';
+
+/** Fetches the library now, while this page's copy of it is still on the server. */
+export function preloadCupid() {
+  cupidLibText().catch((e) => console.warn('cupid.lua not loaded yet:', e));
+}
+
 /**
- * The same files, plus cupid.lua when they don't have it. If the library
- * can't be fetched (offline and not cached), the files come back as they
- * are.
+ * The same files, plus cupid.lua when they don't have it. Throws
+ * (CUPID_MISSING) if the library can't be fetched.
  */
 export async function withCupid(files) {
   if (!needsCupid(files)) return files;
@@ -54,7 +66,7 @@ export async function withCupid(files) {
     return { ...files, [CUPID_PATH]: await cupidLibText() };
   } catch (e) {
     console.warn("cupid.lua couldn't be added to the game:", e);
-    return files;
+    throw new Error(CUPID_MISSING);
   }
 }
 
