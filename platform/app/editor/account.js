@@ -98,9 +98,17 @@ function save(base, entry) {
   if (JSON.stringify(entry ?? null) !== before) emit(base);
 }
 
-/** The signed-in user on the site ({username, displayName, hasPassword, hackclub, hackatime, createdAt}), or null. */
+/** The signed-in user on the site ({username, displayName, hasPassword, hackclub, hackatime, github, createdAt}), or null. */
 export function account(platformUrl) {
   return readAll()[baseUrl(platformUrl)]?.user || null;
+}
+
+const githubReqByBase = new Map();
+/** Whether the site requires GitHub to publish and ship (from /api/account). */
+export function isGithubRequired(platformUrl) {
+  const base = baseUrl(platformUrl);
+  if (githubReqByBase.has(base)) return githubReqByBase.get(base);
+  return Boolean(readAll()[base]?.githubRequired);
 }
 
 export function accountToken(platformUrl) {
@@ -174,9 +182,12 @@ export async function refreshAccount(platformUrl) {
   if (!entry && !shared) return null;
   try {
     // Sharing the site's session, the cookie goes along by itself.
-    const { user } = await api(base, '/api/account', { token: shared ? null : entry.token });
+    const data = await api(base, '/api/account', { token: shared ? null : entry.token });
+    if (typeof data.githubRequired === 'boolean') githubReqByBase.set(base, data.githubRequired);
+    const { user } = data;
     if (!user) throw Object.assign(new Error('Signed out.'), { status: 401 });
-    save(base, shared ? { user, shared: true } : { ...entry, user });
+    const githubRequired = typeof data.githubRequired === 'boolean' ? data.githubRequired : Boolean(entry?.githubRequired);
+    save(base, shared ? { user, shared: true, githubRequired } : { ...entry, user, githubRequired });
     return user;
   } catch (e) {
     if (e.status === 401) {
@@ -328,7 +339,8 @@ export function signIn({ platformUrl } = {}) {
       try {
         const old = accountToken(base);
         const res = await api(base, '/api/auth/editor/token', { method: 'POST', body: { code, verifier } });
-        save(base, { token: res.token, user: res.user, signedInAt: Date.now() });
+        if (typeof res.githubRequired === 'boolean') githubReqByBase.set(base, res.githubRequired);
+        save(base, { token: res.token, user: res.user, githubRequired: Boolean(res.githubRequired), signedInAt: Date.now() });
         // Switching accounts: the previous token is no longer needed.
         if (old && old !== res.token) api(base, '/api/auth/editor/token', { method: 'DELETE', token: old }).catch(() => {});
         finish(res.user);
@@ -449,6 +461,111 @@ function signInOnSite(base) {
       actions: [{ label: 'Cancel', value: null, ghost: true }],
       onOpen: (dlg, fin) => { finishDialog = fin; },
     }).then(() => finish(null));
+  });
+  return pending.promise;
+}
+
+/**
+ * Starts the "Connect GitHub" popup flow without opening a nested dialog
+ * (used inside PublishGitHub.vue). Returns { promise, popup, reopen, cancel }.
+ */
+export function startGithubConnect({ platformUrl } = {}) {
+  const base = baseUrl(platformUrl);
+  const url = `${base}/auth/github?next=${encodeURIComponent('/github-connected')}`;
+  let popup = openPopup(url);
+  let done = false;
+  let asking = false;
+  let timer = 0;
+  const until = Date.now() + SIGN_IN_FOR;
+  let resolvePromise;
+
+  const cleanup = () => {
+    clearInterval(timer);
+    channel?.removeEventListener('message', check);
+    try { if (popup && !popup.closed) popup.close(); } catch { /* cross-origin */ }
+  };
+
+  const finish = (user) => {
+    if (done) return;
+    done = true;
+    cleanup();
+    if (user) announce();
+    resolvePromise(user);
+  };
+
+  async function check() {
+    if (done || asking) return;
+    if (Date.now() > until) return finish(null);
+    asking = true;
+    try {
+      const user = await refreshAccount(base);
+      if (user?.github) finish(user);
+    } finally {
+      asking = false;
+    }
+  }
+
+  const promise = new Promise((resolve) => { resolvePromise = resolve; });
+  channel?.addEventListener('message', check);
+  timer = setInterval(check, SIGN_IN_POLL);
+
+  return {
+    promise,
+    get popup() { return popup; },
+    reopen() {
+      popup = openPopup(url);
+      return popup;
+    },
+    cancel() {
+      finish(null);
+    },
+  };
+}
+
+let pendingGithub = null;
+
+/**
+ * Opens "Connect GitHub" in a popup with a waiting dialog (from the editor top
+ * bar or account menu). Resolves with the updated user, or null if cancelled.
+ */
+export function connectGithub({ platformUrl } = {}) {
+  if (pendingGithub) {
+    pendingGithub.flow.popup?.focus();
+    return pendingGithub.promise;
+  }
+  const flow = startGithubConnect({ platformUrl });
+  const pending = { flow };
+  pendingGithub = pending;
+  pending.promise = new Promise((resolve) => {
+    let finishDialog = null;
+    let settled = false;
+    const message = h('p', { class: 'dialog-message', style: { margin: '0 0 12px' } });
+    const setMessage = () => {
+      message.textContent = flow.popup
+        ? 'Finish connecting GitHub in the window that opened. Cupid will create repositories for your games automatically.'
+        : 'Your browser blocked the GitHub window. Press the button below to open it and connect GitHub.';
+    };
+    setMessage();
+    const reopen = h('button', { type: 'button', class: 'btn pink' }, 'Open the GitHub window');
+    reopen.addEventListener('click', () => {
+      flow.reopen();
+      setMessage();
+    });
+    const done = (user) => {
+      if (settled) return;
+      settled = true;
+      if (pendingGithub === pending) pendingGithub = null;
+      flow.cancel();
+      resolve(user);
+      finishDialog?.(user ? 'connected' : null);
+    };
+    flow.promise.then((user) => done(user));
+    openDialog({
+      title: 'Connect GitHub',
+      body: h('div', {}, message, h('div', { style: { display: 'flex', gap: '8px' } }, reopen)),
+      actions: [{ label: 'Cancel', value: null, ghost: true }],
+      onOpen: (dlg, fin) => { finishDialog = fin; },
+    }).then(() => done(null));
   });
   return pending.promise;
 }

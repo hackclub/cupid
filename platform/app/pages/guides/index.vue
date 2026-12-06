@@ -26,7 +26,7 @@ const meta = (level: string, minutes: number) => [level, duration(minutes)].filt
       <div class="section-title">
         <h1>Guides</h1>
       </div>
-      <p class="lead">Walkthroughs for building LÖVE games in the browser editor. Assumes basic familiarity with coding; if you’re brand new to programming, start with one of the external Lua/LÖVE resources below.</p>
+      <p class="lead">Walkthroughs for building <a href="https://love2d.org/" target="_blank" rel="noopener">LÖVE</a> games in the browser editor. Assumes basic familiarity with coding; if you’re brand new to programming, start with one of the external Lua/LÖVE resources below.</p>
     </div>
 
     <div v-if="!guides.length" class="empty mt-24">

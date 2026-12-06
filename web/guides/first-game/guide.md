@@ -1,6 +1,6 @@
 # Make your first game
 
-For your first game, you're going to build **Coin Chase** in LÖVE. You play as a pink square dodging bouncing slimes and grabbing spinning coins in a walled room. Along the way you'll learn how drawing, movement, collisions, animated sprites, sound, and saving all fit together.
+For your first game, you're going to build **Coin Chase** in [LÖVE](https://love2d.org/). You play as a pink square dodging bouncing slimes and grabbing spinning coins in a walled room. Along the way you'll learn how drawing, movement, collisions, animated sprites, sound, and saving all fit together.
 
 ![Coin Chase mid-game: the pink player sprite on the left, a gold coin in the center, three green slimes, dark purple walls, "Coins: 8" on the top left, and two hearts on the top right](images/finished.png)
 

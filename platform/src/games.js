@@ -12,7 +12,7 @@ import { checkAddress, noteAddress } from './bans.js';
 import { gameHours, projectsOf, refreshGameHours } from './hackatime.js';
 import {
   LIMITS, REPORT_REASONS, USERNAME_RULES,
-  cleanTitle, cleanDescription, cleanNote, cleanEngineVersion, cleanRepoUrl, inspectPng,
+  cleanTitle, cleanDescription, cleanNote, cleanEngineVersion, inspectPng,
 } from './validate.js';
 
 const ID_RE = new RegExp(`^${ID_PATTERN}$`);
@@ -253,6 +253,9 @@ const gameFiles = (id, gameBytes, thumbnail) => [
 
 export async function publishGame(ctx) {
   const user = requireUser(ctx, { editor: true });
+  if (ctx.config.githubApp && !user.github_id) {
+    throw new HttpError(409, 'Connect GitHub to create repositories automatically.', { code: 'github-not-connected' });
+  }
   await checkAddress(ctx, 'publish games');
   await rateLimit(`publish:u:${user.id}`, ctx.config.publishLimit, 'published');
   await noteAddress(ctx, user.id);
@@ -277,6 +280,9 @@ export async function publishGame(ctx) {
 
 export async function updateGame(ctx, id) {
   const { user } = await ownedRow(ctx, id);
+  if (ctx.config.githubApp && !user.github_id) {
+    throw new HttpError(409, 'Connect GitHub to create repositories automatically.', { code: 'github-not-connected' });
+  }
   await checkAddress(ctx, 'publish games');
   await rateLimit(`publish:u:${user.id}`, ctx.config.publishLimit, 'published');
   await noteAddress(ctx, user.id);
@@ -307,8 +313,9 @@ export async function updateGame(ctx, id) {
 
 /**
  * PATCH /api/games/<id> (owner, on the site or from the editor):
- * {title?, description?, githubUrl?}. A game's Hackatime project comes only
- * from the editor when it's published; there's no linking others.
+ * {title?, description?}. A game's Hackatime project comes from the editor
+ * when it's published, and its GitHub repository is created and updated
+ * automatically by Cupid.
  */
 export async function patchGame(ctx, id) {
   await ownedRow(ctx, id);
@@ -318,6 +325,9 @@ export async function patchGame(ctx, id) {
   if ('hackatimeProjects' in body) {
     throw new HttpError(422, 'A game’s Hackatime project is set by the editor when you publish.', { field: 'hackatimeProjects' });
   }
+  if ('githubUrl' in body) {
+    throw new HttpError(422, 'A game’s GitHub repository is created and updated automatically by Cupid.', { field: 'githubUrl' });
+  }
   if ('title' in body) {
     binds.push(cleanTitle(body.title));
     sets.push(`title = $${binds.length}`);
@@ -326,11 +336,7 @@ export async function patchGame(ctx, id) {
     binds.push(cleanDescription(body.description));
     sets.push(`description = $${binds.length}`);
   }
-  if ('githubUrl' in body) {
-    binds.push(cleanRepoUrl(body.githubUrl));
-    sets.push(`github_url = $${binds.length}`);
-  }
-  if (!sets.length) throw new HttpError(422, 'Send title, description or githubUrl.');
+  if (!sets.length) throw new HttpError(422, 'Send title or description.');
   await db.run(`UPDATE games SET ${sets.join(', ')} WHERE id = $${binds.length + 1}`, ...binds, id);
   const updated = await getRow(id);
   return json({ game: { ...publicGame(updated, ctx.origin), hackatimeProjects: projectsOf(updated) } });

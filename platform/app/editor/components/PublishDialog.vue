@@ -5,8 +5,9 @@
 // site's side (packing, uploading, deleting) is publish.js's: site.
 import { ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue';
 import { confirmDialog, showMenu, toast } from '../ui.js';
-import { refreshAccount, signOut } from '../account.js';
+import { isGithubRequired, refreshAccount, signOut } from '../account.js';
 import PublishSignIn from './PublishSignIn.vue';
+import PublishGitHub from './PublishGitHub.vue';
 import PublishForm from './PublishForm.vue';
 import PublishDone from './PublishDone.vue';
 
@@ -17,6 +18,8 @@ const props = defineProps({
   project: { type: Object, required: true },
   /** Who's signed in when the dialog opens, or null. */
   user: { type: Object, default: null },
+  /** Whether the site requires a GitHub account before publishing. */
+  githubRequired: { type: Boolean, default: false },
   /** What the project was published as when the dialog opens, or null. */
   existing: { type: Object, default: null },
   /** The project's PNGs (paths), and pngBlob(path). */
@@ -37,8 +40,10 @@ const props = defineProps({
 const SHOT_LABEL = 'This screenshot of your game was taken just now.';
 
 const user = ref(props.user);
+const githubRequired = ref(props.githubRequired);
 const existing = ref(props.existing);
-const view = ref(user.value ? 'form' : 'signin'); // 'signin' | 'form' | 'done'
+const viewFor = (u) => (!u ? 'signin' : githubRequired.value && !u.github ? 'github' : 'form');
+const view = ref(viewFor(user.value)); // 'signin' | 'github' | 'form' | 'done'
 const title = ref(props.existing?.title || props.project.name);
 const description = ref(props.existing?.description || '');
 const thumb = shallowRef(null); // {blob, url, label}
@@ -51,7 +56,15 @@ const formView = ref(null);
 
 if (user.value) {
   refreshAccount(props.base).then((u) => {
-    if (!u && user.value) toast('You were signed out of the site. Sign in again to publish.', { type: 'error' });
+    githubRequired.value = isGithubRequired(props.base);
+    if (!u && user.value) {
+      user.value = null;
+      view.value = 'signin';
+      toast('You were signed out of the site. Sign in again to publish.', { type: 'error' });
+    } else if (u) {
+      user.value = u;
+      if (view.value !== 'done') view.value = viewFor(u);
+    }
   });
 }
 
@@ -96,7 +109,13 @@ new Promise((resolve) => resolve(props.screenshot?.())).catch(() => null).then((
 
 function onSignedIn(u) {
   user.value = u;
+  githubRequired.value = isGithubRequired(props.base);
   existing.value = props.site.published();
+  view.value = viewFor(u);
+}
+
+function onGithubConnected(u) {
+  user.value = u;
   view.value = 'form';
 }
 
@@ -137,6 +156,12 @@ async function doPublish() {
     error.value = e.data?.code === 'sign-in' || e.status === 401 ? 'You were signed out of the site. Sign in again.' : e.message;
     // The game isn't on the site anymore (or isn't this account's): publishing makes a new one.
     if (e.gone) existing.value = null;
+    if (e.data?.code === 'github-not-connected') {
+      if (user.value) user.value = { ...user.value, github: null };
+      githubRequired.value = true;
+      view.value = 'github';
+      error.value = '';
+    }
     if (e.status === 401) {
       user.value = null;
       view.value = 'signin';
@@ -164,7 +189,7 @@ async function removeGame() {
 // The footer's buttons
 
 const actions = computed(() => {
-  if (view.value === 'signin') return [{ label: 'Cancel', value: null, ghost: true }];
+  if (view.value === 'signin' || view.value === 'github') return [{ label: 'Cancel', value: null, ghost: true }];
   if (view.value === 'done') {
     return [
       { label: 'Close', value: 'done', ghost: true },
@@ -208,6 +233,7 @@ onBeforeUnmount(() => {
 
 <template>
   <PublishSignIn v-if="view === 'signin'" :base="base" :host="host" @signed-in="onSignedIn" />
+  <PublishGitHub v-else-if="view === 'github'" :base="base" :user="user" @connected="onGithubConnected" @sign-out="onSignOut" />
   <PublishForm
     v-else-if="view === 'form'"
     ref="formView"

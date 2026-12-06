@@ -33,6 +33,7 @@ import { seal, unseal } from './seal.js';
 import { readFile } from './storage.js';
 import { inspectZip, readEntry } from './zip.js';
 import { slug } from './games.js';
+import { forgetRepo } from './github.js';
 
 const FLOW_COOKIE = 'cupid_github_flow';
 const FLOW_PATH = '/auth/github';
@@ -256,11 +257,10 @@ export async function pushGame(config, gameId) {
   if (repo && String(repo.owner?.id) !== String(row.github_id)) repo = null; // moved to another account
   if (!repo) {
     repo = await makeRepo(config, token, row, origin);
-    await db.run(`UPDATE games SET github_repo_id = $1, github_repo = $2,
-      github_url = CASE WHEN github_url IS NULL OR github_url = '' THEN $3 ELSE github_url END WHERE id = $4`,
-    String(repo.id), repo.full_name, repo.html_url, row.id);
-  } else if (repo.full_name !== row.github_repo) {
-    await db.run('UPDATE games SET github_repo = $1 WHERE id = $2', repo.full_name, row.id);
+    await db.run('UPDATE games SET github_repo_id = $1, github_repo = $2, github_url = $3 WHERE id = $4',
+      String(repo.id), repo.full_name, repo.html_url, row.id);
+  } else if (repo.full_name !== row.github_repo || repo.html_url !== row.github_url) {
+    await db.run('UPDATE games SET github_repo = $1, github_url = $2 WHERE id = $3', repo.full_name, repo.html_url, row.id);
   }
   const full = repo.full_name;
   const branch = repo.default_branch || 'main';
@@ -296,7 +296,55 @@ export async function pushGame(config, gameId) {
     await call(config, token, 'PATCH', `/repos/${full}/git/refs/heads/${encodeURIComponent(branch)}`, { sha: next.sha });
   }
   await db.run('UPDATE games SET github_pushed_version = $1, github_error = NULL, github_attempts = 0 WHERE id = $2', row.version, row.id);
-  return { pushed: made.sha !== commit.tree.sha };
+  forgetRepo(repo.html_url);
+  return { pushed: made.sha !== commit.tree.sha, url: repo.html_url };
+}
+
+/**
+ * Ensures a game has been pushed to GitHub before shipping (e.g. if the maker
+ * clicks Ship right after publishing, before the 5s background worker runs).
+ * Returns { ok: true } or { ok: false, error }; throws 409 if the GitHub token
+ * was revoked and needs reconnecting.
+ */
+export async function ensureGamePushed(config, gameId) {
+  if (!config.githubApp) return { ok: false, error: 'GitHub is turned off' };
+  const deadline = Date.now() + 4_000;
+  for (;;) {
+    const now = Date.now();
+    const row = await db.get('SELECT id, version, github_url, github_pushed_version, github_locked_until FROM games WHERE id = $1', gameId);
+    if (!row) return { ok: false, error: 'Missing game' };
+    if (row.github_url && row.github_pushed_version === row.version) return { ok: true };
+    const leased = await db.get(
+      'UPDATE games SET github_locked_until = $2 WHERE id = $1 AND github_locked_until <= $3 RETURNING id, github_attempts',
+      gameId, now + 5 * 60_000, now,
+    );
+    if (!leased) {
+      if (Date.now() >= deadline) return { ok: false, error: 'Sync still in progress' };
+      await new Promise((r) => setTimeout(r, 120));
+      continue;
+    }
+    try {
+      await pushGame(config, gameId);
+      return { ok: true };
+    } catch (e) {
+      const attempts = leased.github_attempts + 1;
+      if (e.status === 401) {
+        const owner = await db.get('SELECT u.id FROM games g JOIN users u ON u.id = g.owner_id WHERE g.id = $1', gameId);
+        if (owner) await db.run('UPDATE users SET github_id = NULL, github_login = NULL, github_token = NULL, github_connected_at = NULL WHERE id = $1', owner.id);
+        await db.run('UPDATE games SET github_attempts = $1, github_next_at = $2, github_error = $3 WHERE id = $4',
+          attempts, Date.now() + 60_000, 'GitHub connection expired', gameId);
+        throw new HttpError(409, 'Your GitHub connection expired. Connect GitHub to create repositories automatically.', { code: 'github-not-connected' });
+      }
+      const wait = e.retryAfter ? e.retryAfter * 1000 : Math.min(6 * 3600_000, 60_000 * 2 ** attempts);
+      const message = e instanceof GitHubError ? e.message : 'Something went wrong on our side';
+      if (!(e instanceof GitHubError)) console.error('GitHub: pushing failed:', e?.stack || e);
+      await db.run('UPDATE games SET github_attempts = $1, github_next_at = $2, github_error = $3 WHERE id = $4',
+        attempts, Date.now() + wait, String(message).slice(0, 300), gameId);
+      return { ok: false, error: message };
+    } finally {
+      await db.run('UPDATE games SET github_locked_until = 0 WHERE id = $1', gameId);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------

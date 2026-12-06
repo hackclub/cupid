@@ -61,7 +61,7 @@ defineExpose({ focusTitle: () => titleInput.value?.focus() });
       <div class="setting-desc">{{ thumb ? thumb.label : 'People play games that have a picture more often. You need a thumbnail to ship your game.' }}</div>
     </div>
   </div>
-  <p v-if="existing" class="settings-note">Publishing again updates your game at <a :href="existing.url" target="_blank" rel="noopener">{{ short(existing.url) }}</a>. The link stays the same.</p>
+  <p v-if="existing" class="settings-note">Publishing again updates your game at <a :href="existing.url" target="_blank" rel="noopener">{{ short(existing.url) }}</a>.</p>
   <div class="setting-desc" aria-live="polite">{{ progress }}</div>
   <div class="field-error" role="alert">{{ error }}</div>
 </template>

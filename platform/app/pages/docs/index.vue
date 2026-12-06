@@ -13,7 +13,7 @@ useSeoMeta({ title: 'Docs', description: DESCRIPTION, ogTitle: 'Docs', ogDescrip
       <div class="section-title">
         <h1>Docs</h1>
       </div>
-      <p class="lead">Function reference for cupid.lua and LÖVE 12. For a step-by-step walkthrough, see the <NuxtLink to="/guides">guides</NuxtLink>.</p>
+      <p class="lead">Function reference for cupid.lua and <a href="https://love2d.org/" target="_blank" rel="noopener">LÖVE 12</a>. For a step-by-step walkthrough, see the <NuxtLink to="/guides">guides</NuxtLink>.</p>
     </div>
     <ul class="guide-list mt-24">
       <li v-for="d in docs" :key="d.slug" class="guide-card plain">
@@ -24,7 +24,7 @@ useSeoMeta({ title: 'Docs', description: DESCRIPTION, ogTitle: 'Docs', ogDescrip
       </li>
       <li class="guide-card plain">
         <div class="guide-card-body">
-          <h2><a href="https://love2d.org/wiki/Main_Page" rel="noopener">LÖVE wiki</a></h2>
+          <h2><a href="https://love2d.org/wiki/Main_Page" target="_blank" rel="noopener">LÖVE wiki<span class="ext-mark" aria-hidden="true" /></a></h2>
           <p class="guide-card-summary">Official LÖVE 12 reference for graphics, audio, input, and physics.</p>
         </div>
       </li>

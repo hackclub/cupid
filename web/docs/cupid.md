@@ -1,6 +1,6 @@
 # cupid.lua
 
-`cupid.lua` is Cupid's built-in helper library for LÖVE. It provides functions for common game tasks: saving data between runs, loading animated sprites from the sprite editor, checking collisions and moving against walls, reading keyboard and gamepad input by action name, and running tweens and timers.
+`cupid.lua` is Cupid's built-in helper library for [LÖVE](https://love2d.org/). It provides functions for common game tasks: saving data between runs, loading animated sprites from the sprite editor, checking collisions and moving against walls, reading keyboard and gamepad input by action name, and running tweens and timers.
 
 The editor bundles `cupid.lua` automatically when you run, export, or publish a project, so it does not appear in your file tree. If you add your own `cupid.lua` (or `cupid/init.lua`) to a project, the editor uses your copy instead. To run a project in desktop LÖVE, download [cupid.lua](/docs/cupid.lua) and place it next to `main.lua`.
 

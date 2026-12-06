@@ -55,6 +55,9 @@ const env = {
   AIRTABLE_URL: at.url,
   AIRTABLE_RETRY_BASE_MS: '2000',
   GITHUB_API_URL: gh.url,
+  GITHUB_OAUTH_URL: gh.url,
+  GITHUB_CLIENT_ID: 'cupid-dev-github',
+  GITHUB_CLIENT_SECRET: randomBytes(12).toString('hex'),
 };
 // Nuxt's development server: the pages, with the site's own server code in
 // it (server/). --built runs the production build instead (npx nuxt build

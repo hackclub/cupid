@@ -28,7 +28,7 @@ import { withCupid, isShippedCupid, CUPID_PATH } from './cupid-lib.js';
 import { forgetSave } from './game-saves.js';
 import { createShareLink, readShareHash } from './share.js';
 import { checkProject } from './compat.js';
-import { account, accountRequest, signIn, signOut } from './account.js';
+import { account, accountRequest, connectGithub, isGithubRequired, signIn, signOut } from './account.js';
 import { publishDialog, published, fetchRemix, rememberRemix } from './publish.js';
 import { formatTime } from './hackatime.js';
 import ShareLink from './components/ShareLink.vue';
@@ -78,6 +78,7 @@ export const state = reactive({
 
   // The Cupid site
   user: null, // account()
+  githubRequired: false, // whether the site requires connecting GitHub
   ysws: null, // {coins, verification, ships, ...} from /api/account/ysws
   coinsBump: false, // new coins: the counter lights up
   published: null, // what this project was published as (publish.js)
@@ -1322,6 +1323,7 @@ export function refreshPublished() {
 /** Who's signed in (account.js), for the top bar. */
 export function refreshUser() {
   state.user = account();
+  state.githubRequired = isGithubRequired();
 }
 
 export async function publish() {
@@ -1352,14 +1354,26 @@ export function signInToSite() {
   signIn().catch((e) => toast(e.message, { type: 'error' }));
 }
 
+/** Connect GitHub (from a click: opens the OAuth popup). */
+export function connectGithubToSite() {
+  connectGithub().then((u) => {
+    if (u?.github) {
+      refreshUser();
+      toast('GitHub is connected. Cupid will create repositories for your games automatically.', { type: 'success' });
+    }
+  }).catch((e) => toast(e.message, { type: 'error' }));
+}
+
 export function showAccountMenu(anchor) {
   const user = state.user;
   if (!user) return;
   const p = state.project && published(state.project.id);
   const pending = (state.ysws?.ships || []).filter((x) => x.status === 'pending').length;
   const n = coins();
+  const needsGh = state.githubRequired && !user.github;
   showMenu(anchor, [
     { heading: `@${user.username}${user.verified === false ? ' · not verified yet' : ''}` },
+    needsGh ? { label: 'Connect GitHub', icon: 'github', shortcut: 'required', action: connectGithubToSite } : null,
     p ? { label: 'This game\'s page (ship it here)', icon: 'rocket', action: () => window.open(p.url, '_blank', 'noopener') } : null,
     { label: 'Your games and ships', icon: 'user', shortcut: pending ? `${pending} in review` : undefined, action: () => openSite('/account') },
     { label: `Shop · ${n} coin${n === 1 ? '' : 's'}`, icon: 'coin', action: () => openSite('/shop') },
@@ -1382,6 +1396,7 @@ export async function refreshYsws() {
     return; // offline, or an older site: keep what we have
   }
   state.ysws = ysws;
+  if (typeof ysws.githubRequired === 'boolean') state.githubRequired = ysws.githubRequired;
   const key = `${COINS_KEY}:${siteUrl()}:${account()?.username}`;
   const before = LS.get(key, null);
   const now = coinsOf(ysws) ?? 0;

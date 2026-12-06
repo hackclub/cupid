@@ -81,7 +81,18 @@ function filesOf(dir) {
   return out;
 }
 
+async function connectGithub(who) {
+  let res = await go(`${base}/auth/github?next=/account`);
+  if (res.status !== 302) return;
+  const authorize = new URL(res.headers.get('location'));
+  authorize.searchParams.set('who', who);
+  res = await go(authorize.href);
+  const callback = res.headers.get('location');
+  if (callback?.startsWith(base)) await go(callback);
+}
+
 await signIn('examples');
+await connectGithub('examples');
 const token = await editorToken();
 const index = JSON.parse(readFileSync(join(examples, 'index.json'), 'utf8'));
 const mine = await fetch(`${base}/api/account/games`, { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json());

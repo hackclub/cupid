@@ -7,7 +7,7 @@
 
 import { pageHeaders } from '~~/src/http.js';
 
-const AUTH_PAGES = new Set(['/signin', '/signup', '/signed-in', '/editor-auth', '/hackatime-connected']);
+const AUTH_PAGES = new Set(['/signin', '/signup', '/signed-in', '/editor-auth', '/hackatime-connected', '/github-connected']);
 
 export default defineNitroPlugin((nitroApp) => {
   if (import.meta.dev) return;

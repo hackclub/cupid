@@ -163,7 +163,7 @@ const stylesheets = (html) => [...html.matchAll(/<link\b[^>]*>/g)].map((m) => m[
 const scriptSrc = (r) => (r.headers.get('content-security-policy') || '').split(';').map((d) => d.trim()).find((d) => d.startsWith('script-src')) || '';
 
 const PAGES = ['/', '/games', '/devlogs', '/shop', '/account', '/review', '/admin', '/guides', ...GUIDES.slice(0, 1).map((g) => `/guides/${g.slug}`)];
-const AUTH_PAGES = ['/signin', '/signup', '/editor-auth', '/hackatime-connected'];
+const AUTH_PAGES = ['/signin', '/signup', '/editor-auth', '/hackatime-connected', '/github-connected'];
 
 async function signUp(who, username) {
   hc.next = who;

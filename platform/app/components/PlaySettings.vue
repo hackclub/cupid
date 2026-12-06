@@ -1,17 +1,16 @@
 <script setup lang="ts">
-// A game's settings, for its owner: title, description, code repository, and
-// deleting unshipped games. Open until a repository or description is set.
-// The game's Hackatime project comes from the editor when it's published.
+// A game's settings, for its owner: title, description, and deleting unshipped
+// games. Open until a description is set. Its Hackatime project and GitHub
+// repository are handled automatically by Cupid.
 const props = defineProps<{ game: any; me: any; hasPendingShip?: boolean; hasApprovedShip?: boolean }>();
 const emit = defineEmits<{ saved: [any]; deleted: [] }>();
 
-const startOpen = !props.game.githubUrl || !props.game.description;
+const startOpen = !props.game.description;
 const title = ref<string>(props.game.title || '');
 const description = ref<string>(props.game.description || '');
-const repo = ref<string>(props.game.githubUrl || '');
 const busy = ref(false);
 const formEl = ref<HTMLFormElement | null>(null);
-const errors = reactive<Record<string, string>>({ title: '', description: '', githubUrl: '', form: '' });
+const errors = reactive<Record<string, string>>({ title: '', description: '', form: '' });
 
 const isShipped = computed(() => Boolean(props.game.approvedHours > 0 || props.hasApprovedShip));
 
@@ -22,7 +21,6 @@ async function save() {
     const { game: g } = await send(`/api/games/${props.game.id}`, {
       title: title.value.trim(),
       description: description.value.trim(),
-      githubUrl: repo.value.trim(),
     }, 'PATCH');
     for (const k of Object.keys(errors)) errors[k] = '';
     toast('Saved.', 'good');
@@ -68,12 +66,6 @@ async function removeGame() {
         <textarea id="gs-desc" v-model="description" class="c-input area wide" name="description" maxlength="1000" placeholder="What is your game? How do you play it?" />
         <CharCounter :value="description" :max="1000" />
         <span class="error" data-error-for="description">{{ errors.description }}</span>
-      </div>
-      <div class="field mt-16">
-        <label for="gs-repo">Code repository <span class="subtle">(required to ship)</span></label>
-        <input id="gs-repo" v-model="repo" class="c-input wide" name="githubUrl" type="url" placeholder="https://github.com/you/your-game">
-        <span class="hint">Public GitHub, GitLab, Codeberg or Bitbucket repo with a README (what the game is and how to play it) and commit history.</span>
-        <span class="error" data-error-for="githubUrl">{{ errors.githubUrl }}</span>
       </div>
       <p class="error" data-error-for="form">{{ errors.form }}</p>
       <div class="row mt-16">

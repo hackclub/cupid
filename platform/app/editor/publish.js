@@ -28,7 +28,7 @@
 import { createApp } from 'vue';
 import { h, openDialog, formatBytes } from './ui.js';
 import { buildLove, unzipToProjectFiles } from './exporter.js';
-import { account, accountToken } from './account.js';
+import { account, accountToken, isGithubRequired } from './account.js';
 import { settings } from './settings.js';
 import PublishDialog from './components/PublishDialog.vue';
 
@@ -210,6 +210,7 @@ export async function publishDialog({ project, files, screenshot, platformUrl } 
         host: hostOf(base),
         project,
         user: account(base),
+        githubRequired: isGithubRequired(base),
         existing,
         pngs,
         pngBlob: (p) => new Blob([asBytes(files[p])], { type: 'image/png' }),

@@ -5,6 +5,7 @@
 const props = defineProps<{ game: any; config: any }>();
 const emit = defineEmits<{ shipped: [] }>();
 const route = useRoute();
+const router = useRouter();
 const { refresh } = useAccount();
 
 const loaded = ref(false);
@@ -19,18 +20,21 @@ const last = computed(() => ships.value.find((s) => s.status !== 'pending'));
 const min = computed(() => props.config.ysws.shipMinHours);
 const newH = computed(() => (props.game.newSeconds ?? Math.max(0, (props.game.trackedSeconds || 0) - (props.game.shippedSeconds || 0))) / 3600);
 const hackatimeUrl = computed(() => `/auth/hackatime?next=${encodeURIComponent(route.path)}`);
+const githubOn = computed(() => Boolean(props.config?.accounts?.github));
+const githubUrl = computed(() => `/auth/github?next=${encodeURIComponent(route.path)}`);
 
-/** What a ship still needs: a line each (verify and hackatime are lines with links). */
+/** What a ship still needs: a line each (verify, hackatime and github are lines with links). */
 const missing = computed(() => {
   const u = user.value || {};
   const g = props.game;
   const list: { key: string; text?: string }[] = [];
   if (u.verification !== 'verified') list.push(u.verification === 'pending' ? { key: 'verify', text: 'Hack Club is checking your identity' } : { key: 'verify-link' });
   if (!u.hackatime) list.push({ key: 'hackatime-link' });
+  if (githubOn.value && !u.github) list.push({ key: 'github-link' });
+  else if (!githubOn.value && !g.githubUrl) list.push({ key: 'repo', text: 'Waiting for a GitHub repository' });
   if (!(g.hackatimeProjects || []).length) list.push({ key: 'projects', text: 'Publish it from the editor, which links its Hackatime project' });
   if (!g.thumbnail) list.push({ key: 'thumbnail', text: 'Add a thumbnail (re-publish from the editor)' });
   if (!g.description) list.push({ key: 'description', text: 'Add a description (re-publish from the editor)' });
-  if (!g.githubUrl) list.push({ key: 'repo', text: 'Add a public code repository below' });
   if (!(newH.value >= min.value)) list.push({ key: 'hours', text: `Track at least ${min.value} h of new coding time` });
   return list;
 });
@@ -48,7 +52,21 @@ async function load() {
     loadError.value = e.message;
   }
 }
-onMounted(load);
+onMounted(() => {
+  load();
+  const connected = Array.isArray(route.query.connected) ? route.query.connected[0] : route.query.connected;
+  const err = Array.isArray(route.query.error) ? route.query.error[0] : route.query.error;
+  if (connected === 'github') {
+    toast('GitHub is connected. Cupid will create your game’s repository automatically.', 'good');
+    router.replace({ query: {} });
+  } else if (connected === 'hackatime') {
+    toast('Hackatime is connected.', 'good');
+    router.replace({ query: {} });
+  } else if (err) {
+    toast(String(err), 'bad');
+    router.replace({ query: {} });
+  }
+});
 
 // ---------------------------------------------------------------------------
 // The ship dialog
@@ -118,6 +136,7 @@ async function ship() {
             <li v-for="c in missing" :key="c.key" class="no">
               <span v-if="c.key === 'verify-link'">Verify with Hack Club at <a href="https://auth.hackclub.com/" rel="noopener">auth.hackclub.com</a></span>
               <span v-else-if="c.key === 'hackatime-link'"><a :href="hackatimeUrl">Connect Hackatime</a></span>
+              <span v-else-if="c.key === 'github-link'"><a :href="githubUrl">Connect GitHub</a> to create repositories automatically</span>
               <template v-else>{{ c.text }}</template>
             </li>
           </ul>

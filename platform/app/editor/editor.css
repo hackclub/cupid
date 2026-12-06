@@ -139,7 +139,18 @@ html, body {
 }
 
 button, input, select, textarea { font: inherit; color: inherit; }
-a { color: var(--accent-2); text-underline-offset: 3px; text-decoration-thickness: 2px; }
+a {
+  color: var(--accent-2);
+  text-decoration: underline dotted color-mix(in srgb, currentColor 65%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2.5px;
+  text-decoration-skip-ink: auto;
+}
+a:hover {
+  color: var(--pink, var(--accent));
+  text-decoration: underline solid currentColor;
+  text-decoration-thickness: 2px;
+}
 kbd {
   display: inline-block;
   min-width: 20px;
@@ -182,11 +193,12 @@ kbd {
   background: var(--btn-bg);
   color: var(--btn-fg);
   font-weight: 650;
+  text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
   transition: box-shadow var(--t-fast), background-color var(--t-fast), color var(--t-fast);
 }
-.btn:hover:not(:disabled) { background: color-mix(in srgb, var(--btn-bg) 88%, var(--fg)); }
+.btn:hover:not(:disabled) { background: color-mix(in srgb, var(--btn-bg) 88%, var(--fg)); color: var(--btn-fg); text-decoration: none; }
 .btn:active:not(:disabled) { background: color-mix(in srgb, var(--btn-bg) 76%, var(--fg)); box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.25); transition-duration: 0ms; }
 /* Only the main actions (Run, Publish) get a ring on hover. Nothing moves. */
 .btn.cta:hover:not(:disabled) { background: var(--btn-bg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--btn-bg) 40%, transparent); }
@@ -418,7 +430,7 @@ kbd {
   border: var(--line) solid var(--hc-border);
   transition: background-color var(--t-fast);
 }
-.coins:hover { background: color-mix(in srgb, var(--tint-yellow) 85%, var(--fg)); }
+.coins:hover { background: color-mix(in srgb, var(--tint-yellow) 85%, var(--fg)); color: var(--tint-yellow-fg); text-decoration: none; }
 .coins.bump .coin { animation: c-pop var(--t-slow) var(--ease-out); }
 /* The currency: the site's pixel-art coin (platform/public/coin.png), at
    16 px so its pixels stay sharp. */
@@ -1066,7 +1078,23 @@ kbd {
 .ref-article .g-callout.try { background: var(--tint-green); color: var(--tint-green-fg); border-left-color: var(--green); }
 .ref-article .g-callout.help { background: var(--tint-orange); color: var(--tint-orange-fg); border-left-color: var(--orange); }
 .ref-article .g-callout.why { background: var(--tint-violet); color: var(--tint-violet-fg); border-left-color: var(--violet); }
-.ref-article .g-callout a { color: inherit; text-decoration: underline; }
+.ref-article a:is([href^="http://"], [href^="https://"])::after {
+  content: "";
+  display: inline-block;
+  position: relative;
+  top: -0.44em;
+  width: 0.44em;
+  height: 0.44em;
+  margin-left: 0.08em;
+  vertical-align: baseline;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='square' stroke-linejoin='miter' d='M2.5 9.5L9.5 2.5M4 2.5h5.5V8'/%3E%3C/svg%3E") no-repeat center / contain;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='square' stroke-linejoin='miter' d='M2.5 9.5L9.5 2.5M4 2.5h5.5V8'/%3E%3C/svg%3E") no-repeat center / contain;
+  opacity: 0.62;
+}
+.ref-article a:is([href^="http://"], [href^="https://"]):hover::after { opacity: 1; }
+.ref-article .g-callout a { color: inherit; text-decoration: underline dotted color-mix(in srgb, currentColor 65%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 2.5px; }
+.ref-article .g-callout a:hover { color: inherit; text-decoration: underline solid currentColor; text-decoration-thickness: 2px; }
 .ref-article .g-callout :not(pre) > code { background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; }
 .ref-article .g-checkpoint {
   border-radius: 4px;

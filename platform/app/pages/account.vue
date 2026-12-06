@@ -30,7 +30,7 @@ const query = route.query;
 const one = (v: unknown) => String([v].flat()[0] || '');
 const flash = one(query.error) ? { kind: 'bad', title: '', text: one(query.error) }
   : one(query.connected) === 'hackatime' ? { kind: 'ok', title: 'Hackatime is connected. ', text: 'Your hours will count from now on.' }
-  : one(query.connected) === 'github' ? { kind: 'ok', title: 'GitHub is connected. ', text: 'Each of your games gets its own repository there in a minute, and it’s updated every time you publish.' }
+  : one(query.connected) === 'github' ? { kind: 'ok', title: 'GitHub is connected. ', text: 'Cupid creates and updates a repository for each of your games automatically.' }
     : one(query.welcome) ? { kind: 'ok', title: 'Account created. ', text: 'Finish setup below, or open the editor.' }
       : null;
 
@@ -249,7 +249,7 @@ const githubOn = computed(() => Boolean(config.value?.accounts.github));
 async function disconnectGithub() {
   await send('/api/account/github', undefined, 'DELETE').catch((e) => toast(e.message, 'bad'));
   if (account.value.user) account.value.user.github = null;
-  toast('GitHub is disconnected. Your repositories stay on GitHub.');
+  toast('GitHub is disconnected. Reconnect it before publishing or shipping. Your repositories stay on GitHub.');
 }
 
 // Hackatime.
@@ -364,7 +364,7 @@ async function deleteAccount() {
               <div class="row mt-8"><a class="c-btn small primary" href="/auth/hackatime?next=/account">Connect Hackatime</a></div>
             </li>
             <li v-if="githubOn && !user.github">
-              <p>Connect GitHub to create a repository automatically for each published game (or link your own repo per game).</p>
+              <p>Connect GitHub to create repositories automatically.</p>
               <div class="row mt-8"><a class="c-btn small primary" href="/auth/github?next=/account">Connect GitHub</a></div>
             </li>
           </ul>

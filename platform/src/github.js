@@ -86,5 +86,11 @@ export async function checkRepo(config, url) {
   return result;
 }
 
+/** Drops any cached check for a repository URL (after Cupid pushes to it). */
+export function forgetRepo(url) {
+  const repo = githubRepo(url);
+  if (repo) cache.delete(`${repo.owner}/${repo.name}`.toLowerCase());
+}
+
 /** Whether a repository has few commits for the hours shipped (fewer than 3, or more than 5 hours a commit). */
 export const fewCommits = (commits, hours) => commits != null && (commits < 3 || hours / Math.max(commits, 1) > 5);

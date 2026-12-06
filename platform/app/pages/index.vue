@@ -85,7 +85,20 @@ async function loadShop() {
   }
 }
 
-onMounted(loadShop);
+const route = useRoute();
+const router = useRouter();
+onMounted(() => {
+  loadShop();
+  const connected = Array.isArray(route.query.connected) ? route.query.connected[0] : route.query.connected;
+  const err = Array.isArray(route.query.error) ? route.query.error[0] : route.query.error;
+  if (connected === 'github') {
+    toast('GitHub is connected. Cupid will create repositories for your games automatically.', 'good');
+    router.replace({ query: {} });
+  } else if (err) {
+    toast(String(err), 'bad');
+    router.replace({ query: {} });
+  }
+});
 
 watch([() => account.value.loaded, user], async ([loaded, u]) => {
   if (!loaded) return;
@@ -114,6 +127,15 @@ watch([() => account.value.loaded, user], async ([loaded, u]) => {
 
 const coins = computed(() => shopMe.value?.coins ?? user.value?.coins ?? 0);
 const needsHackatime = computed(() => Boolean(config.value?.accounts.hackatime && user.value && !user.value.hackatime));
+const needsGithub = computed(() => Boolean(config.value?.accounts.github && user.value && !user.value.github));
+const setupMissing = computed(() => {
+  const parts: string[] = [];
+  if (user.value?.verification === 'unverified') parts.push('verify with Hack Club');
+  if (needsHackatime.value) parts.push('connect Hackatime');
+  if (needsGithub.value) parts.push('connect GitHub');
+  return parts;
+});
+const joinList = (items: string[]) => (items.length <= 1 ? items[0] || '' : items.length === 2 ? `${items[0]} and ${items[1]}` : `${items.slice(0, -1).join(', ')}, and ${items.at(-1)}`);
 
 // Latest ship per game (/api/account/ships is newest first), plus games with any approved ship.
 const latestShipByGame = computed(() => {
@@ -274,11 +296,14 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
           <p class="lead">
             <template v-if="user.hackatimeBanned">Hackatime has banned your account, so shipping and shop orders are disabled. <NuxtLink to="/account">See your account</NuxtLink>.</template>
             <template v-else-if="rejectedGame">A reviewer asked for changes on <NuxtLink :to="`/play/${rejectedGame.game.id}`">{{ rejectedGame.game.title }}</NuxtLink>.</template>
-            <template v-else-if="user.verification === 'unverified' && needsHackatime">Finish setup on your <NuxtLink to="/account">account page</NuxtLink> (verify with Hack Club and connect Hackatime) to ship games and order prizes.</template>
+            <template v-else-if="user.verification === 'unverified' && (needsHackatime || needsGithub)">Finish setup on your <NuxtLink to="/account">account page</NuxtLink> ({{ joinList(setupMissing) }}) to publish, ship games, and order prizes.</template>
             <template v-else-if="user.verification === 'unverified'"><NuxtLink to="/account">Verify with Hack Club</NuxtLink> to ship games and order prizes.</template>
-            <template v-else-if="user.verification === 'pending'">Hack Club is checking your verification.<template v-if="needsHackatime"> <NuxtLink to="/account">Connect Hackatime</NuxtLink> in the meantime so your coding hours count.</template></template>
+            <template v-else-if="user.verification === 'pending'">Hack Club is checking your verification.<template v-if="needsHackatime && needsGithub"> <NuxtLink to="/account">Connect Hackatime and GitHub</NuxtLink> in the meantime so your coding hours count and repositories are created automatically.</template><template v-else-if="needsHackatime"> <NuxtLink to="/account">Connect Hackatime</NuxtLink> in the meantime so your coding hours count.</template><template v-else-if="needsGithub"> <a href="/auth/github?next=/">Connect GitHub</a> in the meantime to create repositories automatically.</template></template>
+            <template v-else-if="user.verification === 'ineligible' && needsGithub"><a href="/auth/github?next=/">Connect GitHub</a> to create repositories automatically when you publish games.</template>
             <template v-else-if="user.verification === 'ineligible'">Your Hack Club account isn’t eligible for YSWS prizes (ages 13 to 18). You can still build and publish games.</template>
+            <template v-else-if="needsHackatime && needsGithub"><NuxtLink to="/account">Connect Hackatime and GitHub</NuxtLink> so your coding hours count and repositories are created automatically.</template>
             <template v-else-if="needsHackatime"><NuxtLink to="/account">Connect Hackatime</NuxtLink> so your coding hours count toward ships.</template>
+            <template v-else-if="needsGithub"><a href="/auth/github?next=/">Connect GitHub</a> to create repositories automatically.</template>
             <template v-else-if="pendingCount">{{ pendingCount === 1 ? 'One ship is' : `${pendingCount} ships are` }} waiting for review. You can keep working in the editor while you wait.</template>
             <template v-else-if="freeClaimable">Your first ship was approved. Claim <NuxtLink to="/shop">{{ freeClaimable.name }}</NuxtLink> for free in the shop.</template>
             <template v-else-if="pinnedGoal && canOrder(pinnedGoal)">You have enough coins for <NuxtLink to="/shop">{{ pinnedGoal.name }}</NuxtLink>.</template>
@@ -291,6 +316,7 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
           </p>
           <div class="hero-actions">
             <a class="c-btn big green cta" :href="editorUrl">Open the editor</a>
+            <a v-if="needsGithub && !user.hackatimeBanned" class="c-btn primary" href="/auth/github?next=/">Connect GitHub</a>
             <NuxtLink class="c-btn yellow" to="/shop">Browse the shop</NuxtLink>
             <NuxtLink class="text-link" to="/account">Your account</NuxtLink>
           </div>
@@ -305,7 +331,7 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
         </div>
       </section>
       <section v-else class="spotlight" aria-labelledby="hero-title">
-        <h1 id="hero-title">Make LÖVE games in your browser,<br>get free stuff!</h1>
+        <h1 id="hero-title">Make <a href="https://love2d.org/" target="_blank" rel="noopener">LÖVE</a> games in your browser,<br>get free stuff!</h1>
         <p class="lead">A free Hack Club program for ages 13 to 18. Code games in Lua to get coins, and exchange them for real prizes!</p>
         <div class="hero-actions">
           <a class="c-btn big green cta" :href="editorUrl">Open the editor</a>
@@ -413,7 +439,7 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
         <section class="box open" aria-labelledby="how">
           <h2 id="how">How it works</h2>
           <ol class="how-list">
-            <li><b>Build your game</b>Write Lua code in the browser editor while Hackatime tracks your coding hours. New to LÖVE or Lua? <NuxtLink to="/guides/first-game">Our guide will get you started.</NuxtLink></li>
+            <li><b>Build your game</b>Write Lua code in the browser editor while Hackatime tracks your coding hours. New to <a href="https://love2d.org/" target="_blank" rel="noopener">LÖVE</a> or Lua? <NuxtLink to="/guides/first-game">Our guide will get you started.</NuxtLink></li>
             <li><b>Publish and ship</b>Publish and ship your game to our platform, and get awarded coins based on the time and effort you put into it!</li>
             <li><b>Spend coins</b>Spend your hard-earned coins in <NuxtLink to="/shop">our shop</NuxtLink>, where we offer everything from Steam gift cards to keyboards and 3D printers!</li>
           </ol>
@@ -453,9 +479,9 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
       <h2 id="faq-title">FAQ</h2>
       <div class="faq">
         <details><summary>Who can join?</summary><div class="answer"><p>Teenagers aged 13 to 18, anywhere in the world. Outside that age range you can still use the editor, but only verified teens can ship games and win prizes.</p></div></details>
-        <details><summary>What time counts?</summary><div class="answer"><p>Only time spent writing your code, which is tracked automatically on the editor through <a href="https://hackatime.hackclub.com">Hackatime</a>.</p></div></details>
+        <details><summary>What time counts?</summary><div class="answer"><p>Only time spent writing your code, which is tracked automatically on the editor through <a href="https://hackatime.hackclub.com" target="_blank" rel="noopener">Hackatime</a>.</p></div></details>
         <details><summary>Can I use AI?</summary><div class="answer"><p>No. The goal is that you learn something, and that is best done by hand!</p></div></details>
-        <details><summary>Where does my code go?</summary><div class="answer"><p>Your code goes to a GitHub repo automatically built for you!<template v-if="config?.accounts.github"> Connect GitHub on your <NuxtLink to="/account">account page</NuxtLink> if you want Cupid to create and update one for each game automatically.</template> Your playable game runs here in the browser.</p></div></details>
+        <details><summary>Where does my code go?</summary><div class="answer"><p>Your code goes to a GitHub repo automatically built for you!<template v-if="config?.accounts.github"> Connect GitHub on your <NuxtLink to="/account">account page</NuxtLink> (or when you publish) so Cupid creates and updates a repository for each game automatically.</template> Your playable game runs here in the browser.</p></div></details>
         <details><summary>What can't I ship?</summary><div class="answer"><p>Schoolwork, work Hack Club paid you for, and games already shipped to another program, even if they were made in Cupid.</p></div></details>
         <details><summary>How do coins and the shop work?</summary><div class="answer"><p>Shipping projects earn coins for your coding hours, with optional quality bonuses from reviewers. Spend coins in the <NuxtLink to="/shop">shop</NuxtLink> on games, gift cards, and hardware from a Raspberry Pi up to a 3D printer.</p></div></details>      </div>
     </section>

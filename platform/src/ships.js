@@ -32,6 +32,7 @@ import { LIMITS, cleanText } from './validate.js';
 import { syncStatusOf } from './airtable.js';
 import { dmUser, esc, post, quote } from './slack.js';
 import { checkRepo, fewCommits, githubRepo } from './github.js';
+import { ensureGamePushed } from './githubrepos.js';
 import { AI_SHARE, cappedSeconds, hoursDown, hoursOf as hours } from './hours.js';
 
 const SURVEY_MAX = 500;
@@ -163,7 +164,7 @@ export async function shipGame(ctx, id) {
   // with each project's dates. A ban that Hackatime reports here stops it.
   const now = Date.now();
   const stats = await fetchGameHours(config, id, { until: now, categories: true, perProject: true, ranges: true });
-  const game = await getRow(id);
+  let game = await getRow(id);
   if (!game) throw new HttpError(404, "This game doesn't exist, or it was deleted.");
   const newSeconds = stats.seconds;
   const categories = stats.categories || {};
@@ -177,16 +178,26 @@ export async function shipGame(ctx, id) {
     });
   }
 
-  // The code: a public repository with a README (checked on GitHub; other hosts by the reviewer).
+  // The code: Cupid creates and updates each game's public GitHub repository automatically.
+  if (config.githubApp) {
+    if (!fresh.github_id) {
+      throw new HttpError(409, 'Connect GitHub to create repositories automatically.', { code: 'github-not-connected' });
+    }
+    if (!game.github_url || game.github_pushed_version !== game.version) {
+      await ensureGamePushed(config, id);
+      game = await getRow(id);
+      if (!game) throw new HttpError(404, "This game doesn't exist, or it was deleted.");
+    }
+  }
   if (!game.github_url) {
-    throw new HttpError(409, 'Your game needs a public code repository first. Connect GitHub on your account page and Cupid makes one for each game, or add a link to your own in the game’s settings (with a README and the history of your commits).', { code: 'no-repo' });
+    throw new HttpError(409, 'Cupid couldn’t create a GitHub repository for this game yet. Please try again in a moment.', { code: 'no-repo' });
   }
   const repo = await checkRepo(config, game.github_url);
   if (repo.checked && !repo.exists) {
-    throw new HttpError(409, 'GitHub can’t find that repository. Check the link in the game’s settings, and make sure that the repository is public.', { code: 'repo-missing' });
+    throw new HttpError(409, 'GitHub can’t find this game’s repository, or it was made private. Make it public on GitHub or publish again from the editor.', { code: 'repo-missing' });
   }
   if (repo.checked && !repo.readme) {
-    throw new HttpError(409, 'Add a README to the repository first: a short file that says what the game is and how to run it.', { code: 'no-readme' });
+    throw new HttpError(409, 'This game’s GitHub repository is missing its README. Publish again from the editor to restore it.', { code: 'no-readme' });
   }
 
   // The ship keeps a copy of the game as it is now (R2 copies it inside the

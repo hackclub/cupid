@@ -44,7 +44,7 @@ export async function me(ctx) {
   const a = auth(ctx);
   if (!a && ctx.badToken) requireUser(ctx, { editor: true });
   if (!a) return json({ user: null });
-  return json({ user: await accountView(a.user, ctx.origin), via: a.via, eligible: isEligible(ctx.config, a.user) });
+  return json({ user: await accountView(a.user, ctx.origin), via: a.via, eligible: isEligible(ctx.config, a.user), githubRequired: Boolean(ctx.config.githubApp) });
 }
 
 export async function updateAccount(ctx) {
@@ -236,6 +236,8 @@ export async function myYsws(ctx) {
     verification: verificationOf(user),
     eligible: isEligible(ctx.config, user),
     hackatime: Boolean(user.hackatime_id),
+    github: user.github_login || null,
+    githubRequired: Boolean(ctx.config.githubApp),
     ships: (await shipsOf(user.id, ctx.origin, 50)).map((s) => ({
       id: s.id, gameId: s.gameId, gameTitle: s.gameTitle, status: s.status, hours: s.approvedHours ?? s.hours, coins: s.coins, createdAt: s.createdAt,
     })),
@@ -319,7 +321,7 @@ export async function editorToken(ctx) {
   const user = await db.get("SELECT * FROM users WHERE id = $1 AND status = 'active'", row.user_id);
   if (!user) throw invalid;
   const { token } = await createSession(user.id, 'editor', row.origin);
-  return json({ token, user: await accountView(user, ctx.origin), expiresInDays: SESSION_DAYS.editor });
+  return json({ token, user: await accountView(user, ctx.origin), githubRequired: Boolean(ctx.config.githubApp), expiresInDays: SESSION_DAYS.editor });
 }
 
 /** Signs the editor out: revokes the token it sends. */

@@ -118,12 +118,18 @@ const sl = fakeSlack({ token: 'xoxb-test' });
 /** Cupid's Slack bot, against the stand-in (the tests before this made the messages). */
 async function githubTests() {
   section('GitHub repositories');
-  const p = await person();
+  const p = await person(undefined, { github: false });
   const pushed = (name, check) => eventually(async () => {
     await runGithubOnce(siteConfig);
     const files = gh.files(name);
     return files && check(files) ? files : null;
   }, `a push to ${name}`);
+
+  await test('publishing requires GitHub to be connected first', async () => {
+    const blocked = await publish(p, { title: 'Blocked' });
+    assert.equal(blocked.status, 409, JSON.stringify(blocked.data));
+    assert.equal(blocked.data.code, 'github-not-connected');
+  });
 
   await test('connecting GitHub asks for public_repo and keeps the account', async () => {
     const ip = freshIp();
@@ -188,6 +194,7 @@ async function githubTests() {
   });
 
   await test('disconnecting revokes the token and keeps the repositories', async () => {
+    gh.revoked.length = 0;
     const r = await call('DELETE', '/api/account/github', { session: p.session });
     assert.equal(r.status, 200);
     assert.deepEqual(gh.revoked, [gh.token]);
@@ -348,10 +355,27 @@ async function editorToken(session, { origin = EDITOR } = {}) {
   return r.data.token;
 }
 
-async function person(who, opts) {
+async function person(who, opts = {}) {
   const p = await signUp(who, opts);
   p.token = await editorToken(p.session);
+  if (opts.github !== false) await connectGithub(p);
   return p;
+}
+
+/** Connects GitHub for a person, as GitHub user `login`. */
+async function connectGithub(p, login = p.username) {
+  const ip = freshIp();
+  const start = await call('GET', '/auth/github?next=/account', { session: p.session, ip });
+  assert.equal(start.status, 302);
+  const authUrl = new URL(start.headers.get('location'));
+  authUrl.searchParams.set('who', login);
+  const auth = await fetch(authUrl, { redirect: 'manual' });
+  const back = new URL(auth.headers.get('location'));
+  const cb = await call('GET', `${back.pathname}${back.search}`, { session: p.session, cookies: start.cookies, ip, site: false });
+  assert.equal(cb.status, 302);
+  assert.match(cb.headers.get('location'), /connected=github/);
+  p.githubLogin = login;
+  return login;
 }
 
 /** Connects Hackatime for a person, as Hackatime user `id`. */
@@ -389,10 +413,9 @@ async function publish(p, meta = {}, game, thumbnail) {
 // What a reviewer writes about a game for the YSWS record (required to approve).
 const FEATURES = 'Save files, a level editor and gamepad support.';
 
-/** Links a public GitHub repository (the stand-in's) to a game, which shipping needs. */
+/** Sets a synced GitHub repository URL on a game in the DB (for ship/review tests). */
 async function giveRepo(p, gameId, url = `https://github.com/${p.username}/game-${gameId}`) {
-  const r = await call('PATCH', `/api/games/${gameId}`, { session: p.session, body: { githubUrl: url } });
-  assert.equal(r.status, 200, JSON.stringify(r.data));
+  await db.run('UPDATE games SET github_url = $1, github_pushed_version = version WHERE id = $2', url, gameId);
   return url;
 }
 
@@ -613,6 +636,7 @@ async function tests() {
     assert.equal(r.status, 401);
   });
   await test('a game is published from the editor, with its Hackatime project', async () => {
+    await connectGithub(ada);
     const r = await publish(ada, { title: 'Jumpy', description: 'Jump over things.', hackatimeProject: 'jumpy' });
     assert.equal(r.status, 201, JSON.stringify(r.data));
     game = r.data.game;
@@ -640,22 +664,21 @@ async function tests() {
     const nope = await call('PUT', `/api/games/${game.id}`, { token: bea.token, body: form({ title: 'Mine now' }) });
     assert.equal(nope.status, 403);
   });
-  await test('settings: a repository; Hackatime projects come only from the editor, never from settings', async () => {
+  await test('settings: title and description only; Hackatime projects and GitHub repos are managed automatically', async () => {
     let r = await call('PATCH', `/api/games/${game.id}`, { session: ada.session, body: { githubUrl: 'https://github.com/ada/jumpy' } });
-    assert.equal(r.status, 200, JSON.stringify(r.data));
-    assert.deepEqual(r.data.game.hackatimeProjects, ['jumpy']);
-    assert.equal(r.data.game.githubUrl, 'https://github.com/ada/jumpy');
+    assert.equal(r.status, 422);
     r = await call('PATCH', `/api/games/${game.id}`, { session: ada.session, body: { hackatimeProjects: ['jumpy', 'jumpy-desktop'] } });
     assert.equal(r.status, 422);
     assert.equal((await call('GET', '/api/account/hackatime-projects', { token: ada.token })).status, 404);
-    assert.equal((await call('PATCH', `/api/games/${game.id}`, { session: ada.session, body: { githubUrl: 'http://insecure.example' } })).status, 422);
     assert.equal((await call('PATCH', `/api/games/${game.id}`, { session: ada.session, body: { title: '   ' } })).status, 422);
     const { title: origTitle, description: origDescription } = (await call('GET', `/api/games/${game.id}`, { session: ada.session })).data.game;
     r = await call('PATCH', `/api/games/${game.id}`, { session: ada.session, body: { title: 'Jumpy Deluxe', description: 'Now with jumps.' } });
     assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual(r.data.game.hackatimeProjects, ['jumpy']);
     assert.equal(r.data.game.title, 'Jumpy Deluxe');
     assert.equal(r.data.game.description, 'Now with jumps.');
     await call('PATCH', `/api/games/${game.id}`, { session: ada.session, body: { title: origTitle, description: origDescription } });
+    await giveRepo(ada, game.id, 'https://github.com/ada/jumpy');
     // Games linked to a second project before linking was removed keep it; the hours tests below use one.
     await db.run('UPDATE games SET hackatime_projects = $1 WHERE id = $2', JSON.stringify(['jumpy', 'jumpy-desktop']), game.id);
   });
@@ -1905,30 +1928,50 @@ async function ruleTests() {
   });
 
   section('Code repositories');
-  await test('a game’s repository must be on GitHub, GitLab, Codeberg or Bitbucket; links to its pages are trimmed', async () => {
-    const p = await person(uniqueName('repo'));
+  await test('manual repository links are rejected; publishing, updating, and shipping require GitHub', async () => {
+    const p = await person(uniqueName('nogh'), { github: false });
+    const blocked = await publish(p, { title: 'Needs GH' });
+    assert.equal(blocked.status, 409, JSON.stringify(blocked.data));
+    assert.equal(blocked.data.code, 'github-not-connected');
+    await connectGithub(p);
     const g = await publish(p, { title: 'Repo rules' });
+    assert.equal(g.status, 201, JSON.stringify(g.data));
     const patch = (githubUrl) => call('PATCH', `/api/games/${g.data.id}`, { session: p.session, body: { githubUrl } });
-    assert.equal((await patch('https://example.com/me/game')).status, 422);
-    assert.equal((await patch('https://github.com/me')).status, 422);
-    assert.equal((await patch('https://github.com/me/game.git/tree/main/src')).data.game.githubUrl, 'https://github.com/me/game');
-    assert.equal((await patch('https://gitlab.com/group/sub/game/-/tree/main')).data.game.githubUrl, 'https://gitlab.com/group/sub/game');
+    assert.equal((await patch('https://github.com/me/game')).status, 422);
+    assert.equal((await patch('https://gitlab.com/group/sub/game')).status, 422);
+    // Disconnecting GitHub blocks updating and shipping too.
+    assert.equal((await call('DELETE', '/api/account/github', { session: p.session })).status, 200);
+    const blockedUpd = await call('PUT', `/api/games/${g.data.id}`, { token: p.token, body: form({ title: 'Repo rules', description: 'v2' }) });
+    assert.equal(blockedUpd.status, 409);
+    assert.equal(blockedUpd.data.code, 'github-not-connected');
   });
-  await test('no repository, a private or missing one, or one without a README: no ship', async () => {
-    const m = await maker('norepo', { repo: false });
+  await test('shipping auto-pushes an unpushed game to GitHub, and blocks if GitHub is disconnected or the repo is private/missing README', async () => {
+    const m = await maker('autopush', { repo: false });
     m.ht.add(m.project, 2 * HOUR);
+    // Even without running the worker first, shipping syncs the repository automatically.
     let r = await ship(m);
-    assert.equal(r.data.code, 'no-repo', JSON.stringify(r.data));
-    const url = await giveRepo(m.p, m.id);
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    const gAfter = (await call('GET', `/api/games/${m.id}`)).data.game;
+    assert.match(gAfter.githubUrl, new RegExp(`^https://github\\.com/${m.p.username}/cupid-autopush-game`));
+
+    // Disconnected GitHub blocks shipping.
+    const m2 = await maker('norepo', { repo: false });
+    m2.ht.add(m2.project, 2 * HOUR);
+    assert.equal((await call('DELETE', '/api/account/github', { session: m2.p.session })).status, 200);
+    r = await ship(m2);
+    assert.equal(r.data.code, 'github-not-connected', JSON.stringify(r.data));
+    await connectGithub(m2.p);
+
+    const url = await giveRepo(m2.p, m2.id);
     const key = url.replace('https://github.com/', '').toLowerCase();
     gh.repos.set(key, { private: true, readme: true, commits: 9 });
-    r = await ship(m);
+    r = await ship(m2);
     assert.equal(r.data.code, 'repo-missing');
     assert.match(r.data.error, /public/);
     // A new link (results are kept for a while).
-    const url2 = await giveRepo(m.p, m.id, `https://github.com/${m.p.username}/no-readme`);
+    const url2 = await giveRepo(m2.p, m2.id, `https://github.com/${m2.p.username}/no-readme`);
     gh.repos.set(url2.replace('https://github.com/', '').toLowerCase(), { private: false, readme: false, commits: 9 });
-    r = await ship(m);
+    r = await ship(m2);
     assert.equal(r.data.code, 'no-readme');
     assert.ok(gh.requests.length && gh.requests.every((q) => q.agent), 'GitHub needs a User-Agent');
   });

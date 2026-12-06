@@ -463,11 +463,15 @@ export function fakeGitHub({ defaultCommits = 12 } = {}) {
       if (this.repos.has(key)) return this.repos.get(key);
       return this.strict ? null : { private: false, readme: true, commits: defaultCommits };
     },
-    // "Connect GitHub" and the Git Data API (src/githubrepos.js): one
-    // GitHub user, its token, and repositories with real blob hashes.
+    // "Connect GitHub" and the Git Data API (src/githubrepos.js): supports one
+    // default user (ada-gh) or multiple test/dev users via /login/oauth/authorize.
     user: { id: 4242, login: 'ada-gh' },
     token: 'gho_cupidtest',
-    git: new Map(), // repo id → {id, full, objects: Map(sha → object), head, commits: [{message, files}]}
+    nextUser: null,
+    nextUserId: 5000,
+    tokens: new Map(), // token → {id, login}
+    codes: new Map(), // code → {id, login, token}
+    git: new Map(), // repo id → {id, full, owner, objects: Map(sha → object), head, commits: [{message, files}]}
     revoked: [],
     failNext: null,
     nextRepoId: 1000,
@@ -478,21 +482,54 @@ export function fakeGitHub({ defaultCommits = 12 } = {}) {
       return Object.fromEntries(r.objects.get(commit.tree).tree.map((t) => [t.path, r.objects.get(t.sha).content]));
     },
     async api(req, url, send) {
+      if (url.pathname === '/login/oauth/authorize' && req.method === 'GET') {
+        const redirectUri = url.searchParams.get('redirect_uri');
+        const state = url.searchParams.get('state') || '';
+        const who = url.searchParams.get('who');
+        let actor;
+        if (this.nextUser) {
+          actor = this.nextUser;
+          this.nextUser = null;
+        } else if (who) {
+          actor = { id: this.nextUserId++, login: who };
+        } else {
+          actor = this.user;
+        }
+        const tok = actor.id === this.user.id && actor.login === this.user.login ? this.token : `gho_${actor.login}_${randomBytes(6).toString('hex')}`;
+        const code = `ghcode_${randomBytes(8).toString('hex')}`;
+        this.codes.set(code, { ...actor, token: tok });
+        this.tokens.set(tok, { ...actor });
+        const to = new URL(redirectUri);
+        to.searchParams.set('code', code);
+        to.searchParams.set('state', state);
+        return send(302, '', { Location: to.href });
+      }
       const body = req.method === 'GET' ? null : JSON.parse((await readBody(req)) || '{}');
       if (url.pathname === '/login/oauth/access_token') {
+        const issued = this.codes.get(body.code);
+        if (issued) {
+          this.codes.delete(body.code);
+          return send(200, { access_token: issued.token, scope: 'public_repo', token_type: 'bearer' });
+        }
         return body.code === 'good-code' ? send(200, { access_token: this.token, scope: 'public_repo', token_type: 'bearer' }) : send(200, { error: 'bad_verification_code' });
       }
-      if (/^\/applications\/[^/]+\/grant$/.test(url.pathname)) { this.revoked.push(body.access_token); return send(204); }
-      if (req.headers.authorization !== `Bearer ${this.token}`) return send(401, { message: 'Bad credentials' });
+      if (/^\/applications\/[^/]+\/grant$/.test(url.pathname)) {
+        this.revoked.push(body.access_token);
+        this.tokens.delete(body.access_token);
+        return send(204);
+      }
+      const authTok = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      const actor = this.tokens.get(authTok) || (authTok === this.token ? this.user : null);
+      if (!actor) return send(401, { message: 'Bad credentials' });
       if (this.failNext) { const f = this.failNext; this.failNext = null; return send(f, { message: f === 403 ? 'API rate limit exceeded' : 'Server Error' }, f === 403 ? { 'Retry-After': '1' } : {}); }
       const sha = (o) => createHash('sha1').update(JSON.stringify(o)).digest('hex');
       const blobSha = (buf) => createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
-      const view = (r) => ({ id: r.id, full_name: r.full, html_url: `https://github.com/${r.full}`, default_branch: 'main', owner: { id: this.user.id, login: this.user.login } });
-      if (url.pathname === '/user') return send(200, this.user);
+      const view = (r) => ({ id: r.id, full_name: r.full, html_url: `https://github.com/${r.full}`, default_branch: 'main', owner: r.owner || actor });
+      if (url.pathname === '/user') return send(200, actor);
       if (url.pathname === '/user/repos' && req.method === 'POST') {
-        const full = `${this.user.login}/${body.name}`;
+        const full = `${actor.login}/${body.name}`;
         if ([...this.git.values()].some((x) => x.full === full)) return send(422, { message: 'Repository creation failed.', errors: [{ resource: 'Repository', code: 'custom', field: 'name', message: 'name already exists on this account' }] });
-        const r = { id: this.nextRepoId++, full, objects: new Map(), head: null, commits: [], homepage: body.homepage, private: body.private };
+        const r = { id: this.nextRepoId++, full, owner: actor, objects: new Map(), head: null, commits: [], homepage: body.homepage, private: body.private };
         const readme = Buffer.from(`# ${body.name}\n`);
         r.objects.set(blobSha(readme), { content: readme.toString() });
         const tree = { tree: [{ path: 'README.md', sha: blobSha(readme) }] };
