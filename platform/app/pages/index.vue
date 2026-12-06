@@ -21,7 +21,7 @@ const minHoursText = computed(() => `${minHours.value}\u00A0${minHours.value ===
 
 // A few prizes across the price range: these, or the next items in the
 // shop if they're gone. The sticker pack isn't one of them.
-const PRIZES = ['Balatro', 'Raspberry Pi 5', 'Flipper Zero', 'Playdate'];
+const PRIZES = ['Balatro', 'Raspberry Pi 5', 'Flipper Zero', 'Bambu Lab A1 mini'];
 const SHIP_LABEL: Record<string, [string, string]> = {
   pending: ['Waiting for review', 'yellow'],
   approved: ['Shipped', 'green'],
@@ -209,7 +209,7 @@ const showcasePrizes = computed(() => {
   const prizesOnly = items.filter((i: any) => !i.firstFree);
   const picks = PRIZES.map((n) => named(new RegExp(`^${n}`))).filter((i) => i && !i.firstFree);
   for (const i of prizesOnly) if (picks.length < 4 && !picks.includes(i)) picks.push(i);
-  return picks.slice(0, 4);
+  return picks.slice(0, 4).sort((a: any, b: any) => a.price - b.price);
 });
 
 const pinnedPrizes = computed(() => {
