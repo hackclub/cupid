@@ -90,7 +90,8 @@ export function getProject(id) {
 /** files: {path: string | Uint8Array}; dirs: [path] for empty folders */
 export async function createProject(name, files = {}, dirs = []) {
   const now = Date.now();
-  const project = { id: uid(), name, created: now, updated: now, tabs: [], active: null };
+  // hackatime: the project its coding time goes to (hackatime.js), fixed from now on.
+  const project = { id: uid(), name, hackatime: name, created: now, updated: now, tabs: [], active: null };
   await transact(['projects', 'entries'], 'readwrite', ({ projects, entries }) => {
     projects.put(project);
     const seen = new Set();

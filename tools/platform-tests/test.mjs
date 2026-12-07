@@ -30,6 +30,7 @@ import { db } from '../../platform/src/db.js';
 import { signRequest, EMPTY_SHA256 } from '../../platform/src/r2.js';
 import { justificationFor, startSyncWorker, stopSyncWorker, syncDue } from '../../platform/src/airtable.js';
 import { cappedSeconds } from '../../platform/src/hours.js';
+import { hackatimeName } from '../../platform/src/hackatime.js';
 import { suggestedHours } from '../../platform/src/ships.js';
 import { purgeHeartbeats, sendOnce } from '../../platform/src/heartbeats.js';
 import { runSlackOnce } from '../../platform/src/slack.js';
@@ -823,7 +824,8 @@ async function tests() {
     assert.equal(r.data.status.signedIn, false);
     assert.equal(r.data.status.hackatime, null);
     assert.equal((await call('POST', '/api/heartbeats', { body: { guest, heartbeat: beat() } })).data.stored, false);
-    assert.equal((await call('POST', '/api/heartbeats', { body: { guest, heartbeat: beat('main.lua', { isWrite: true }) } })).data.stored, true);
+    // A save is kept (somewhere other than the edit just before it: see the write twins below).
+    assert.equal((await call('POST', '/api/heartbeats', { body: { guest, heartbeat: beat('main.lua', { isWrite: true, lineno: 2, cursorpos: 1 }) } })).data.stored, true);
     const rows = await db.all('SELECT * FROM heartbeats WHERE guest_id = $1 ORDER BY id', guestHash(guest));
     assert.equal(rows.length, 2);
     assert.ok(rows[0].at >= before && rows[0].at <= Date.now(), "stamped with the site's clock, not the time sent");
@@ -894,6 +896,23 @@ async function tests() {
     assert.equal(sent.machine, undefined);
     await sendOnce(siteConfig);
     assert.equal(deeHackatime.heartbeats.length, 2, 'sent once');
+  });
+  await test('a project name with a comma is kept and sent without it (Hackatime splits its project filter on commas)', async () => {
+    assert.equal(hackatimeName('  Hello, World '), 'Hello World');
+    assert.equal(hackatimeName(' , '), null);
+    const g = b64url(randomBytes(32));
+    const r = await call('POST', '/api/heartbeats', { body: { guest: g, heartbeat: beat('main.lua', { project: 'Hello, World' }) } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal((await db.get('SELECT project FROM heartbeats WHERE guest_id = $1', guestHash(g))).project, 'Hello World');
+    const p = await call('POST', '/api/heartbeats/projects', { body: { guest: g, projects: ['Hello, World', 'Other'] } });
+    assert.deepEqual(Object.keys(p.data.projects).sort(), ['Hello, World', 'Other'], 'answered by the names asked');
+  });
+  await test('an edit and a save at the same spot within 6 seconds keep only the first (Telescreen’s “write twins”)', async () => {
+    const g = b64url(randomBytes(32));
+    const at = { lineno: 4, cursorpos: 9, lines: 20 };
+    assert.equal((await call('POST', '/api/heartbeats', { body: { guest: g, heartbeat: beat('twin.lua', at) } })).data.stored, true);
+    assert.equal((await call('POST', '/api/heartbeats', { body: { guest: g, heartbeat: beat('twin.lua', { ...at, isWrite: true }) } })).data.stored, false);
+    assert.equal((await call('POST', '/api/heartbeats', { body: { guest: g, heartbeat: beat('twin.lua', { ...at, cursorpos: 10, isWrite: true }) } })).data.stored, true, 'a save somewhere else is kept');
   });
   await test('heartbeats wait 2 minutes before they go', async () => {
     await call('POST', '/api/heartbeats', { token: dee.token, body: { heartbeat: beat('fresh.lua') } });

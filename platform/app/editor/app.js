@@ -19,7 +19,7 @@ import { buildLove, buildWebExport, unzipToProjectFiles } from './exporter.js';
 import { createShareLink } from './share.js';
 import { AssetHost } from './asset-host.js';
 import { onChange as onAccountChange, refreshAccount, sharesSession, account } from './account.js';
-import { startHackatime, onStatus as onHackatimeStatus, refreshStatus as refreshHackatimeStatus } from './hackatime.js';
+import { hackatimeProjectOf, startHackatime, onStatus as onHackatimeStatus, refreshStatus as refreshHackatimeStatus } from './hackatime.js';
 import { preloadCupid } from './cupid-lib.js';
 import {
   state, parts, loadApi, attachCompletions, openFirstProject, openFromHash, openFile, openProject, saveAll, collectFiles,
@@ -123,7 +123,7 @@ async function init(root) {
   window.addEventListener('hashchange', () => openFromHash().catch((e) => toast(e.message, { type: 'error' })));
   onHackatimeStatus(showHackatimeStatus);
   parts.tracker = startHackatime({
-    projectName: () => state.project?.name || 'Cupid',
+    projectName: () => hackatimeProjectOf(state.project),
     root: $('#editor-pane'),
     current: () => state.active,
     position: (path) => parts.editor.positionOf(path),

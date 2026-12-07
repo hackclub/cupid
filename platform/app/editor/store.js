@@ -30,7 +30,7 @@ import { createShareLink, readShareHash } from './share.js';
 import { checkProject } from './compat.js';
 import { account, accountRequest, connectGithub, isGithubRequired, signIn, signOut } from './account.js';
 import { publishDialog, published, fetchRemix, rememberRemix } from './publish.js';
-import { formatTime, trackDevlogSince, refreshStatus as refreshHackatimeStatus } from './hackatime.js';
+import { formatTime, trackDevlogSince, refreshStatus as refreshHackatimeStatus, trackedNames } from './hackatime.js';
 import ShareLink from './components/ShareLink.vue';
 
 // A change here can't be swapped into a running editor: reload the page.
@@ -121,6 +121,11 @@ export async function openProject(id) {
   if (state.project && state.dirty.size) await saveAll({ quiet: true });
   const project = await fs.getProject(id);
   if (!project) return;
+  // Projects from before Hackatime names were fixed keep the name they have now.
+  if (!project.hackatime) {
+    project.hackatime = project.name;
+    await fs.updateProject(id, { hackatime: project.name });
+  }
   clearWorkspace(project);
   state.firstRun = false;
   LS.set('lws.lastProject', id);
@@ -223,10 +228,22 @@ export function persistTabsNow() {
   if (state.project) fs.updateProject(state.project.id, { tabs: [...state.tabs], active: state.active }).catch(() => {});
 }
 
+/**
+ * A name for a new project: not one that a project in this browser has, or
+ * that already has coding time (a deleted project's, or one in another
+ * browser), since the name is also its Hackatime project.
+ */
 async function uniqueProjectName(base) {
-  const names = new Set((await fs.listProjects()).map((p) => p.name));
-  if (!names.has(base)) return base;
-  for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
+  const names = new Set((await fs.listProjects()).flatMap((p) => [p.name, p.hackatime].filter(Boolean)));
+  const free = [];
+  for (let i = 1; free.length < 10; i++) {
+    const name = i === 1 ? base : `${base} ${i}`;
+    if (!names.has(name)) free.push(name);
+  }
+  const tracked = await trackedNames(free);
+  const name = free.find((n) => !tracked.has(n));
+  if (name) return name;
+  for (let i = 11; ; i++) if (!names.has(`${base} ${i}`) && !tracked.has(`${base} ${i}`)) return `${base} ${i}`;
 }
 
 export async function createFromTemplate(template, name) {

@@ -5,6 +5,8 @@
 export interface BrowserProject {
   id: string;
   name: string;
+  /** The Hackatime project its time goes to (editor/hackatime.js); older projects have none until opened. */
+  hackatime?: string;
   created?: number;
   updated?: number;
 }
@@ -138,14 +140,14 @@ export async function fetchUnpublishedProjects(
   const unpublished = projects.filter((p) => {
     const pub = publishedMap[p.id];
     if (pub?.id && publishedIds.has(pub.id)) return false;
-    if (p.name && publishedNames.has(String(p.name).toLowerCase())) return false;
+    if (p.name && publishedNames.has(String(p.hackatime || p.name).toLowerCase())) return false;
     return Boolean(p.name);
   });
   if (!unpublished.length) return [];
 
   let secondsByName: Record<string, number> = {};
   if (user || guest) {
-    const names = [...new Set(unpublished.map((p) => String(p.name)))].slice(0, 30);
+    const names = [...new Set(unpublished.map((p) => String(p.hackatime || p.name)))].slice(0, 30);
     try {
       const res = await send<{ projects: Record<string, number> }>('/api/heartbeats/projects', {
         projects: names,
@@ -158,7 +160,7 @@ export async function fetchUnpublishedProjects(
   }
 
   return unpublished
-    .map((project) => ({ project, seconds: Number(secondsByName[project.name]) || 0 }))
+    .map((project) => ({ project, seconds: Number(secondsByName[project.hackatime || project.name]) || 0 }))
     .filter((entry) => !onlyWithTime || entry.seconds > 0)
     .sort((a, b) => (b.project.updated || 0) - (a.project.updated || 0));
 }

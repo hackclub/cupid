@@ -27,6 +27,7 @@
 // with PublishSignIn, PublishForm and PublishDone); this module talks to
 // the site for it.
 
+import { hackatimeProjectOf } from './hackatime.js';
 import { createApp } from 'vue';
 import { h, openDialog, formatBytes } from './ui.js';
 import { buildLove, unzipToProjectFiles } from './exporter.js';
@@ -141,8 +142,8 @@ async function sendGame({ base, project, files, existing, user, title, descripti
     description,
     engineVersion: ENGINE_VERSION,
     remixOf: existing ? undefined : remixOf(project.id) || undefined,
-    // The project name its Hackatime heartbeats use (hackatime.js).
-    hackatimeProject: project.name,
+    // The project its Hackatime heartbeats use (hackatime.js).
+    hackatimeProject: hackatimeProjectOf(project),
     devlog,
   }));
   form.append('game', new Blob([love], { type: 'application/zip' }), 'game.love');

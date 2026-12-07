@@ -9,7 +9,7 @@ import { actorKey, avatarUrl, currentUser, hasRole, ipHash, isAdminToken, lockUs
 import { readFile, save, serveFile, storeWith, sweepSoon } from './storage.js';
 import { MAX_TEXT_BYTES, inspectZip, readEntry } from './zip.js';
 import { checkAddress, noteAddress } from './bans.js';
-import { gameHours, projectsOf, refreshGameHours } from './hackatime.js';
+import { gameHours, hackatimeName, projectsOf, refreshGameHours } from './hackatime.js';
 import {
   LIMITS, REPORT_REASONS, USERNAME_RULES,
   cleanTitle, cleanDescription, cleanNote, cleanEngineVersion, cleanText, inspectImage, inspectPng,
@@ -151,8 +151,7 @@ export function cleanProjectName(value, field = 'hackatimeProject') {
   if (value === undefined) return undefined;
   if (value === null || value === '') return null;
   if (typeof value !== 'string') throw new HttpError(422, 'The name of a Hackatime project must be text.', { field });
-  const name = value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 200);
-  return name || null;
+  return hackatimeName(value);
 }
 
 async function readUpload(ctx) {

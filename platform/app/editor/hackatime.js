@@ -126,6 +126,30 @@ onAccountChange((user) => {
   refreshStatus();
 });
 
+/**
+ * The Hackatime project a Cupid project's time goes to. It's the project's
+ * name when it's first tracked, and stays that when the project is renamed,
+ * so that renaming doesn't split a game's time into two projects (or send
+ * it to another game that has the new name).
+ */
+export const hackatimeProjectOf = (project) => project?.hackatime || project?.name || 'Cupid';
+
+/**
+ * Which of these names already have coding time (in this browser's guest
+ * time, the account's, or on Hackatime): a new project can't take one, or
+ * its time would mix with the earlier project's. Empty when the site can't
+ * be reached.
+ */
+export async function trackedNames(names) {
+  if (!names.length) return new Set();
+  try {
+    const r = await siteRequest('/api/heartbeats/projects', { method: 'POST', body: { guest: guestToken(), projects: names } });
+    return new Set(Object.entries(r?.projects || {}).filter(([, s]) => s > 0).map(([n]) => n));
+  } catch {
+    return new Set();
+  }
+}
+
 /** A short "1 h 5 min" for seconds. */
 export function formatTime(seconds) {
   const m = Math.floor((seconds || 0) / 60);

@@ -198,6 +198,18 @@ async function few(jobs, n = 4) {
 }
 
 /**
+ * A project name as Cupid sends it to Hackatime, or null when nothing is
+ * left: no control characters, no spaces at the ends (Hackatime strips
+ * both), and no commas, which Hackatime's project filter splits on: a game
+ * whose project was "Hello, World" would count the projects "Hello" and
+ * "World" and get none of its time.
+ */
+export function hackatimeName(value) {
+  const name = String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').replace(/\s*,\s*/g, ' ').trim().slice(0, 200);
+  return name || null;
+}
+
+/**
  * The time a user tracked in some projects, from Hackatime's stats:
  * {seconds, projects: {name: seconds}, trust, allTime} and, as asked,
  * categories {coding, designing, ai}, perProject {name: {coding,

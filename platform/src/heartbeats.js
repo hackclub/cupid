@@ -42,10 +42,12 @@
 import { HttpError, json, readJson } from './http.js';
 import { auth, ipHash, requireSameOrigin, requireUser } from './auth.js';
 import { db, rateLimit, sha256 } from './db.js';
-import { apiKey, projectStats } from './hackatime.js';
+import { apiKey, hackatimeName, projectStats } from './hackatime.js';
 
 export const REPEAT_MS = 60_000;
 export const WRITE_REPEAT_MS = 10_000;
+/** An edit and a save this close together, at the same spot, look like an auto-typer to Telescreen. */
+export const TWIN_MS = 6000;
 export const BURST = 40;
 export const BURST_WINDOW_MS = 10 * 60_000;
 export const GUEST_MAX = 5000;
@@ -97,6 +99,13 @@ const count = (v, name) => {
   return v;
 };
 
+/** The project name a heartbeat is kept and sent under (see hackatimeName). */
+function projectOf(name) {
+  const clean = hackatimeName(name);
+  if (!clean) throw new HttpError(400, 'The heartbeat needs a project.');
+  return clean;
+}
+
 /** A heartbeat from the editor, checked: {project, entity, category, language, isWrite, lineno, cursorpos, lines}. */
 export function parseHeartbeat(h) {
   if (!h || typeof h !== 'object' || Array.isArray(h)) throw new HttpError(400, 'Send a heartbeat.');
@@ -104,7 +113,7 @@ export function parseHeartbeat(h) {
   const category = h.category ?? 'coding';
   if (category !== 'coding') throw new HttpError(400, "The heartbeat's category isn't valid.");
   return {
-    project: text(h.project, 200, 'project', { required: true }),
+    project: projectOf(text(h.project, 200, 'project', { required: true })),
     entity: text(h.entity, 300, 'file', { required: true }),
     category,
     language: text(h.language, 40, 'language'),
@@ -295,6 +304,14 @@ export async function record(ctx) {
     const last = await db.get(`SELECT at FROM heartbeats WHERE ${owner.col} = $1 AND project = $2 AND entity = $3 AND is_write = $4 ORDER BY at DESC LIMIT 1`,
       owner.id, hb.project, hb.entity, hb.isWrite);
     if (last && now - last.at < (hb.isWrite ? WRITE_REPEAT_MS : REPEAT_MS)) return;
+    // Telescreen flags an edit and a save of the same file at the same spot
+    // within 5 seconds ("write twins", an auto-typer's signature), and
+    // autosave makes them: a key, then the save a second later. The first
+    // heartbeat already counts that time, so the twin isn't kept.
+    const prev = await db.get(`SELECT at, entity, is_write, lineno, cursorpos FROM heartbeats
+                               WHERE ${owner.col} = $1 AND flag IS NULL AND NOT refused ORDER BY at DESC, id DESC LIMIT 1`, owner.id);
+    if (prev && now - prev.at < TWIN_MS && prev.entity === hb.entity && prev.is_write !== hb.isWrite
+      && (prev.lineno ?? null) === hb.lineno && (prev.cursorpos ?? null) === hb.cursorpos) return;
     if (!owners.user) {
       const n = (await db.get('SELECT COUNT(*)::int AS n FROM heartbeats WHERE guest_id = $1', owner.id)).n;
       if (n >= GUEST_MAX) return;
@@ -321,7 +338,7 @@ export async function status(ctx) {
   const owners = who(ctx, body);
   await rateLimit(`heartbeats-status:ip:${ipHash(ctx)}`, 600, 'checked your coding time');
   if (owners.user && owners.guestId) await claimGuest(owners.guestId, owners.user.id);
-  return json(await statusOf(ctx.config, ownerOf(owners), owners.user, sinceOf(body.since, Date.now()), text(body.project, 200, 'project') || null, body.devlogSince));
+  return json(await statusOf(ctx.config, ownerOf(owners), owners.user, sinceOf(body.since, Date.now()), hackatimeName(text(body.project, 200, 'project')), body.devlogSince));
 }
 
 /** POST /api/heartbeats/claim {guest} (signed in): the guest's heartbeats become the account's. {moved} */
@@ -344,15 +361,14 @@ export async function projects(ctx) {
   await rateLimit(`heartbeats-projects:ip:${ipHash(ctx)}`, 300, 'checked your coding time');
   if (owners.user && owners.guestId) await claimGuest(owners.guestId, owners.user.id);
   if (!Array.isArray(body.projects)) throw new HttpError(400, 'Send a list of project names.');
-  const names = [];
-  const seen = new Set();
+  // Asked by the editor's names, kept and sent under hackatimeName's.
+  const asked = new Map();
   for (const raw of body.projects.slice(0, 50)) {
     const name = text(raw, 200, 'project');
-    if (name && !seen.has(name)) {
-      seen.add(name);
-      names.push(name);
-    }
+    const clean = hackatimeName(name);
+    if (clean && !asked.has(name)) asked.set(name, clean);
   }
+  const names = [...new Set(asked.values())];
   if (!names.length) return json({ projects: {} });
 
   const owner = ownerOf(owners);
@@ -390,7 +406,7 @@ export async function projects(ctx) {
     const htSeconds = remote ? (remote[name] || 0) : 0;
     totals[name] = Math.max(localTotal, htSeconds + localPending);
   }
-  return json({ projects: totals });
+  return json({ projects: Object.fromEntries([...asked].map(([name, clean]) => [name, totals[clean]])) });
 }
 
 // ---------------------------------------------------------------------------
