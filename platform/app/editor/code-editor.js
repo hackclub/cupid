@@ -303,6 +303,19 @@ class CMEditor {
     return path === this.current ? this.view.state : this.states.get(path);
   }
 
+  /**
+   * Where the cursor is in a file, as WakaTime's editor plugins send it:
+   * {lineno, cursorpos, lines} (its line and column from 1, and the file's
+   * line count), or null for a file that isn't open here.
+   */
+  positionOf(path) {
+    const st = this.stateOf(path);
+    if (!st) return null;
+    const pos = st.selection.main.head;
+    const line = st.doc.lineAt(pos);
+    return { lineno: line.number, cursorpos: pos - line.from + 1, lines: st.doc.lines };
+  }
+
   getText(path) {
     return this.stateOf(path)?.doc.toString();
   }

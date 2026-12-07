@@ -138,9 +138,10 @@ export function formatTime(seconds) {
  *   root: the element whose input counts as work (the editor)
  *   projectName(): the project's name (Hackatime's "project")
  *   current(): the file you're working on right now: a project path, or null
+ *   position(path): where the cursor is in it, {lineno, cursorpos, lines}, or null
  * Returns { saved(path), stop() }: call saved(path) when a file is saved.
  */
-export function startHackatime({ projectName, root, current: currentFile }) {
+export function startHackatime({ projectName, root, current: currentFile, position = () => null }) {
   let last = { entity: null, time: 0 };
 
   const beat = (path, { isWrite = false } = {}) => {
@@ -151,9 +152,16 @@ export function startHackatime({ projectName, root, current: currentFile }) {
     if (!isWrite && last.entity === path && time - last.time < SAME_FILE_EVERY) return;
     last = { entity: path, time };
     const heartbeat = { project: projectName(), entity: path, category: kind.category, language: kind.language, isWrite };
-    siteRequest('/api/heartbeats', { method: 'POST', body: { guest: guestToken(), since: todayStart(), heartbeat, devlogSince: devlogSince() ?? undefined } })
-      .then((r) => publish(r.status))
-      .catch((e) => publish({ error: e.message, code: e.data?.code }));
+    // After the key or click has moved the cursor, its line and column, and
+    // the file's line count (Telescreen charts them; without them every
+    // heartbeat sits at line 0).
+    setTimeout(() => {
+      const at = position(path);
+      if (at) Object.assign(heartbeat, at);
+      siteRequest('/api/heartbeats', { method: 'POST', body: { guest: guestToken(), since: todayStart(), heartbeat, devlogSince: devlogSince() ?? undefined } })
+        .then((r) => publish(r.status))
+        .catch((e) => publish({ error: e.message, code: e.data?.code }));
+    }, 0);
   };
 
   // Typing, clicking and dragging in the editor is work on the current file.

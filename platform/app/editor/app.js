@@ -126,6 +126,7 @@ async function init(root) {
     projectName: () => state.project?.name || 'Cupid',
     root: $('#editor-pane'),
     current: () => state.active,
+    position: (path) => parts.editor.positionOf(path),
   });
 }
 
