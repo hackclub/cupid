@@ -1295,6 +1295,46 @@ async function tests() {
     assert.deepEqual(rest, [...rest].sort((a, b) => a - b));
     for (const it of [free, card]) await call('PATCH', `/api/admin/shop/items/${it.id}`, { token: ADMIN, body: { active: false } });
   });
+  await test('voting on new items: admins pick them; verified people with 30 minutes of coding vote once', async () => {
+    assert.equal((await call('POST', '/api/admin/shop/proposals', { session: ada.session, body: { name: 'iPad' } })).status, 403);
+    const ipad = (await call('POST', '/api/admin/shop/proposals', { session: admin.session, body: { name: 'iPad', description: 'A tablet.' } })).data.proposal;
+    const laptop = (await call('POST', '/api/admin/shop/proposals', { session: admin.session, body: { name: 'Laptop' } })).data.proposal;
+    const v = await person('voter-t');
+    const dee = await person('dee-vote-t', { overrides: { verification_status: 'pending' } });
+    // Signed out: the ballot, but no vote.
+    assert.equal((await call('PUT', `/api/shop/proposals/${ipad.id}/vote`)).status, 401);
+    let b = (await call('GET', '/api/shop/votes')).data;
+    assert.deepEqual(b.proposals.map((x) => x.name), ['iPad', 'Laptop']);
+    assert.equal(b.me, undefined);
+    // Not enough coding time yet.
+    b = (await call('GET', '/api/shop/votes', { session: v.session })).data;
+    assert.deepEqual([b.me.canVote, b.me.reason], [false, 'time']);
+    let r = await call('PUT', `/api/shop/proposals/${ipad.id}/vote`, { session: v.session });
+    assert.equal(r.status, 403);
+    assert.equal(r.data.code, 'needs-time');
+    const coded = (username) => db.run("INSERT INTO daily_activity (day, user_id, ms, last_at) SELECT '2026-01-01', id, 31 * 60000, 0 FROM users WHERE username = $1", username);
+    await coded(v.username);
+    await coded(dee.username);
+    // Not verified: no vote, however long they coded.
+    r = await call('PUT', `/api/shop/proposals/${ipad.id}/vote`, { session: dee.session });
+    assert.equal(r.data.code, 'not-eligible');
+    // One vote, which moves.
+    assert.equal((await call('PUT', `/api/shop/proposals/${ipad.id}/vote`, { session: v.session })).data.vote, ipad.id);
+    assert.equal((await call('PUT', `/api/shop/proposals/${laptop.id}/vote`, { session: v.session })).data.vote, laptop.id);
+    b = (await call('GET', '/api/shop/votes', { session: v.session })).data;
+    assert.deepEqual(b.proposals.map((x) => [x.name, x.votes]), [['Laptop', 1], ['iPad', 0]]);
+    assert.deepEqual([b.me.vote, b.me.canVote], [laptop.id, true]);
+    // Closed: off the ballot, its votes kept for admins.
+    await call('PATCH', `/api/admin/shop/proposals/${laptop.id}`, { session: admin.session, body: { open: false } });
+    assert.deepEqual((await call('GET', '/api/shop/votes')).data.proposals.map((x) => x.name), ['iPad']);
+    assert.equal((await call('PUT', `/api/shop/proposals/${laptop.id}/vote`, { session: v.session })).status, 404);
+    const all = (await call('GET', '/api/admin/shop/proposals', { session: admin.session })).data;
+    assert.deepEqual(all.proposals.map((x) => [x.name, x.open, x.votes]), [['iPad', true, 0], ['Laptop', false, 1]]);
+    // Taking the vote back, and removing items.
+    assert.equal((await call('DELETE', `/api/shop/proposals/${laptop.id}/vote`, { session: v.session })).data.vote, null);
+    for (const x of [ipad, laptop]) assert.equal((await call('DELETE', `/api/admin/shop/proposals/${x.id}`, { session: admin.session })).data.deleted, true);
+    assert.deepEqual((await call('GET', '/api/shop/votes')).data.proposals, []);
+  });
   await test('admins see the address; rejecting refunds and restocks; fulfilling clears the address', async () => {
     const list = await call('GET', '/api/admin/orders?status=pending', { session: admin.session });
     assert.equal(list.status, 200);

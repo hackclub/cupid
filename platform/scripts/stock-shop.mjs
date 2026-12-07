@@ -75,6 +75,8 @@ const ITEMS = [
   ['Minecraft', 'Java & Bedrock Edition for PC.', 30, null, { maxPerUser: 1, color: 'green' }],
   ['$20 game asset grant', 'For sprites, audio or fonts from itch.io or anywhere else.', 20, null, { color: 'orange', picture: 'game-asset-grant', formerly: 'Game asset grant' }],
   ['Steam publishing grant', 'Covers the $100 Steam Direct fee.', 100, null, { maxPerUser: 1, color: 'orange' }],
+  ['$25 hardware stipend', 'Toward any hardware, like a laptop or an iPad. Stipends add up, so get several for something bigger.', 25, null, { color: 'blue', picture: 'hardware-stipend' }],
+  ['$100 hardware stipend', 'Toward any hardware, like a laptop or an iPad. Stipends add up, so get several for something bigger.', 100, null, { color: 'blue', picture: 'hardware-stipend' }],
 
   ['Raspberry Pi Pico 2', 'A small microcontroller board.', 5, 'parcel', { color: 'green' }],
   ['Raspberry Pi Zero 2 W', 'A tiny Linux computer with Wi-Fi.', 15, 'parcel', { color: 'green' }],
