@@ -82,7 +82,7 @@ async function save() {
       <div class="field"><label>Color</label><select v-model="form.color" class="c-input" name="color" aria-label="Color"><option v-for="c in colors" :key="c" :value="c">{{ c }}</option></select></div>
       <label class="check"><input v-model="form.active" type="checkbox" name="active">On sale</label>
       <label class="check"><input v-model="form.pinned" type="checkbox" name="pinned">Pinned to the top</label>
-      <label class="check"><input v-model="form.digital" type="checkbox" name="digital">Digital (sent by email, no address)</label>
+      <label class="check"><input v-model="form.digital" type="checkbox" name="digital">Digital (no shipping address)</label>
       <label class="check"><input v-model="form.needsShip" type="checkbox" name="needsShip">Needs an approved ship first</label>
       <label class="check"><input v-model="form.firstFree" type="checkbox" name="firstFree">The first one is free after an approved ship</label>
     </div>

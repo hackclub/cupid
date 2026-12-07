@@ -39,8 +39,7 @@ async function load() {
 }
 onMounted(load);
 
-// Which items to show: all, or the ones you can get now. (Everything but
-// the sticker pack is sent by email, hardware as a grant to buy it.)
+// Which items to show: all, or the ones you can get now.
 const filter = ref<'all' | 'afford'>('all');
 const FILTERS = computed(() => [['all', 'All'], ...(me.value ? [['afford', 'Can afford']] : [])] as const);
 
@@ -116,14 +115,12 @@ const cards = computed(() => {
     const price = m?.free?.includes(item.id) ? 0 : item.price;
     const needsShip = Boolean((item.needsShip || firstFree) && m && !m.shipped);
     const short = Boolean(m && !needsShip && m.coins < price);
-    // The card shows only what matters while browsing; the details add how
-    // it's sent and the limit.
+    // The card shows only what matters while browsing; the details add the limit.
     const meta: string[] = [];
     if (item.needsShip) meta.push(item.price ? 'After your first approved ship' : 'Free once a reviewer approves your first ship');
     if (item.stock !== null) meta.push(`${item.stock} left`);
     if (item.regions) meta.push(item.regions);
     const detailMeta = [...meta];
-    if (item.digital) detailMeta.push('Sent by email');
     if (item.maxPerUser !== null) detailMeta.push(`${item.maxPerUser} per person`);
     const pinned = pins.includes(item.id);
     return {
@@ -330,7 +327,7 @@ async function confirmOrder() {
       <template v-if="me">
         <p v-if="orderItem.price">It costs {{ orderItem.price }} coins. You have {{ me.coins }}.</p>
         <p v-else>It’s free.</p>
-        <p v-if="orderItem.digital" class="muted">Sent to the email on your Hack Club account within a couple of weeks. If we can’t fulfil it, your coins are refunded.</p>
+        <p v-if="orderItem.digital" class="muted">Usually sent within a couple of weeks. If we can’t fulfil it, your coins are refunded.</p>
         <p v-else class="muted">Shipped to the address on your Hack Club account (<a href="https://auth.hackclub.com/" target="_blank" rel="noopener">auth.hackclub.com</a>). Check that it’s right first. Usually sent within a couple of weeks; if we can’t ship it, your coins are refunded.</p>
       </template>
       <p ref="orderErrorEl" class="error" data-error-for="form">{{ orderError }}</p>
