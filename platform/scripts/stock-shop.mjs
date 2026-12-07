@@ -9,6 +9,7 @@
 //   node scripts/stock-shop.mjs --pictures (also replaces every item's picture)
 //   node scripts/stock-shop.mjs --copy     (also sets every item's name, description and digital flag to these)
 //   node scripts/stock-shop.mjs --prices   (also sets every item's price to these)
+//   node scripts/stock-shop.mjs --only '$50 tablet stipend' (only that item; repeat it for more)
 //
 // Pricing. Cupid gives at most $5 of prizes for each approved hour, and an
 // hour is COINS_PER_HOUR coins (10), so a coin is worth at most 50 cents:
@@ -78,7 +79,6 @@ const ITEMS = [
   ['$10 hardware stipend', 'For electronics: PCBs, parts, sensors, boards and tools.', 10, null, { color: 'green', picture: 'hardware-stipend' }],
   ['$100 laptop stipend', 'For a laptop of your choice, new or refurbished.', 100, null, { color: 'blue', picture: 'laptop-stipend' }],
   ['$50 tablet stipend', 'For a tablet: an iPad, an Android tablet or a pen display.', 50, null, { color: 'violet', picture: 'tablet-stipend' }],
-  ['iPad (A16)', 'The 11-inch iPad, for drawing and playtesting.', 349, 'parcel', { maxPerUser: 1, color: 'pink', picture: 'ipad' }],
 
   ['Raspberry Pi Pico 2', 'A small microcontroller board.', 5, 'parcel', { color: 'green' }],
   ['Raspberry Pi Zero 2 W', 'A tiny Linux computer with Wi-Fi.', 15, 'parcel', { color: 'green' }],
@@ -121,6 +121,10 @@ const rows = ITEMS.map(([name, description, usd, ship, o]) => {
     picture: pictureOf(o.picture || slugOf(name)),
   };
 });
+// --only <name>: just those items (each name must be one of them).
+const only = process.argv.flatMap((a, i) => (a === '--only' && process.argv[i + 1] ? [process.argv[i + 1]] : []));
+for (const name of only) if (!rows.some((r) => r.name === name)) throw new Error(`No item called ${name} here.`);
+if (only.length) rows.splice(0, rows.length, ...rows.filter((r) => only.includes(r.name)));
 for (const r of rows) readFileSync(r.picture); // every picture is there before anything changes
 
 if (process.argv.includes('--dry-run')) {
