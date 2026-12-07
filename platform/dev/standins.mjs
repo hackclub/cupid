@@ -450,6 +450,29 @@ export function fakeSlack({ token }) {
   return fake;
 }
 
+/** Hack Club's NDA service (nda.hackclub.com): everyone has signed, except the Slack ids in unsigned. */
+export function fakeNda() {
+  const fake = {
+    unsigned: new Set(),
+    asked: [],
+    url: null,
+    server: null,
+    async start(port = 0) {
+      this.server = createServer((req, res) => {
+        const send = sender(res);
+        const m = new URL(req.url, 'http://x').pathname.match(/^\/api\/v1\/nda_status\/([^/]+)$/);
+        if (!m) return send(404, { error: 'not_found' });
+        const id = decodeURIComponent(m[1]);
+        this.asked.push(id);
+        send(200, this.unsigned.has(id) ? { status: 'not_signed', slack_id: id } : { status: 'signed', signed_at: new Date().toISOString(), slack_id: id });
+      });
+      this.url = await listen(this.server, port);
+      return this.url;
+    },
+  };
+  return fake;
+}
+
 export function fakeGitHub({ defaultCommits = 12 } = {}) {
   const fake = {
     repos: new Map(),

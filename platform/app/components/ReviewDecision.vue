@@ -21,6 +21,28 @@ const fromHours = computed(() => Math.round(hrs.value * props.data.coinsPerHour)
 const total = computed(() => fromHours.value + Math.round(fromHours.value * ((Number(form.multiplier) || 1) - 1)));
 // 1, 1.1, 1.2 … up to the most that the site allows.
 const multipliers = computed(() => Array.from({ length: Math.round(((props.data.maxMultiplier ?? 1) - 1) * 10) + 1 }, (_, i) => String(Math.round((1 + i / 10) * 10) / 10)));
+// What a reviewer checks before approving (like Shipwrecked's checklist):
+// Approve works once they're all ticked.
+const CHECKS = [
+  { key: 'played', text: 'I played the game, and it runs.' },
+  { key: 'devlogs', text: 'The devlogs match what’s in the game.' },
+  { key: 'hours', text: 'The hours look right in Telescreen.', link: true },
+  { key: 'unique', text: 'It isn’t already in the Unified YSWS database.' },
+];
+const checked = reactive<Record<string, boolean>>({});
+const allChecked = computed(() => CHECKS.every((c) => checked[c.key]));
+
+// Common reasons to send a ship back: each adds its sentence to the feedback.
+const REASONS = [
+  'The game doesn’t start, or crashes.',
+  'The devlogs don’t explain the hours.',
+  'Some of the code isn’t in the repository.',
+  'It’s too close to the tutorial or the game it remixes.',
+];
+function addReason(r: string) {
+  form.feedback = form.feedback.trim() ? `${form.feedback.trim()} ${r}` : r;
+}
+
 const less = computed(() => hrs.value < suggested - 0.05);
 const more = computed(() => hrs.value > suggested + 0.05);
 
@@ -53,6 +75,10 @@ async function showError(err: any) {
 
 async function approve() {
   if (approving.value) return;
+  if (!allChecked.value) {
+    showError({ message: 'Tick each check before you approve.' });
+    return;
+  }
   try {
     const r = await busy(approving, () => send(`/api/review/ships/${ship.id}/approve`, {
       hours: form.hours, multiplier: form.multiplier, justification: form.justification, features: form.features, additional: form.additional, feedback: form.feedback,
@@ -107,13 +133,17 @@ async function reject() {
     <div class="field">
       <label>Feedback for the maker</label>
       <textarea v-model="form.feedback" class="c-input area wide" name="feedback" maxlength="2000" placeholder="What did you like? What should they try next? Feedback is required if the ship needs changes." />
+      <div class="row reasons"><span class="fine">Needs changes?</span><button v-for="r in REASONS" :key="r" type="button" class="c-btn small" @click="addReason(r)">{{ r }}</button></div>
       <CharCounter :value="form.feedback" :max="2000" />
       <span class="error" data-error-for="feedback">{{ errors.feedback }}</span>
     </div>
-    <p class="fine">Before you approve, check that this project isn’t in the Unified YSWS database’s list of unique URLs already, and look at the maker’s time in <a :href="TELESCREEN" rel="noopener" target="_blank">Telescreen</a>.</p>
+    <fieldset class="checks">
+      <legend>Before you approve</legend>
+      <label v-for="c in CHECKS" :key="c.key" class="check"><input v-model="checked[c.key]" type="checkbox" :name="`check-${c.key}`"><span>{{ c.text }}<template v-if="c.link"> <a :href="TELESCREEN" rel="noopener" target="_blank">Open Telescreen</a></template></span></label>
+    </fieldset>
     <p ref="formError" class="error" data-error-for="form">{{ errors.form }}</p>
     <div class="decide-actions">
-      <button ref="approveEl" type="submit" :class="['c-btn', 'green', 'big', 'cta', { busy: approving }]" value="approve" :disabled="approving"><span v-if="approving" class="spinner" aria-hidden="true" /><Icon name="check" :size="18" />Approve</button>
+      <button ref="approveEl" type="submit" :class="['c-btn', 'green', 'big', 'cta', { busy: approving }]" value="approve" :disabled="approving" :aria-disabled="!allChecked" :title="allChecked ? '' : 'Tick each check first'"><span v-if="approving" class="spinner" aria-hidden="true" /><Icon name="check" :size="18" />Approve</button>
       <button type="button" :class="['c-btn', 'danger', 'big', { busy: rejecting }]" :disabled="rejecting" @click="reject"><span v-if="rejecting" class="spinner" aria-hidden="true" /><Icon name="x" :size="18" />Needs changes</button>
     </div>
   </form>

@@ -23,6 +23,7 @@
 import { HttpError, json, readJson, readOptionalJson, withPublicCors } from './http.js';
 import { db, isUniqueViolation, nextId, rateLimit } from './db.js';
 import { hasRole, isEligible, requireRole, verificationOf } from './auth.js';
+import { requireNda } from './nda.js';
 import { getRow, isOwner, isStaff, ownedRow, publicGame, slug, visibleRow } from './games.js';
 import { fetchGameHours, projectsOf, trustLevel } from './hackatime.js';
 import { fetchIdentity } from './hackclub.js';
@@ -272,7 +273,7 @@ function claimHolder(ship, now = Date.now()) {
 
 /** GET /api/review/queue: waiting ships, oldest first, and the latest decisions. */
 export async function reviewQueue(ctx) {
-  const { user } = requireRole(ctx, 'reviewer');
+  const { user } = await requireReviewer(ctx);
   const now = Date.now();
   const waiting = await db.all(`SELECT s.*, g.has_thumbnail, g.version, u.username, u.display_name, c.display_name AS claimer
     FROM ships s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = s.user_id LEFT JOIN users c ON c.id = s.claimed_by
@@ -316,7 +317,7 @@ async function reviewShipRow(id) {
 /** GET /api/review/ships/<id>: everything a reviewer needs about a ship. Fresh hours when Hackatime answers. */
 export async function reviewShip(ctx, id) {
   const { config } = ctx;
-  const { user } = requireRole(ctx, 'reviewer');
+  const { user } = await requireReviewer(ctx);
   const ship = await reviewShipRow(id);
   const game = await getRow(ship.game_id);
   const owner = await db.get('SELECT * FROM users WHERE id = $1', ship.user_id);
@@ -420,7 +421,7 @@ async function whyNot(id, user) {
 
 /** POST /api/review/ships/<id>/claim: hold it for REVIEW_CLAIM_MINUTES. */
 export async function claimShip(ctx, id) {
-  const { user } = requireRole(ctx, 'reviewer');
+  const { user } = await requireReviewer(ctx);
   if (!user) throw new HttpError(400, 'Only reviewers who are signed in on the site can claim ships.');
   const ship = await reviewShipRow(id);
   checkCanDecide(ship, user);
@@ -436,7 +437,7 @@ export async function claimShip(ctx, id) {
 
 /** POST /api/review/ships/<id>/release */
 export async function releaseShip(ctx, id) {
-  const { user } = requireRole(ctx, 'reviewer');
+  const { user } = await requireReviewer(ctx);
   const ship = await reviewShipRow(id);
   if (user) await db.run('UPDATE ships SET claimed_by = NULL, claimed_until = NULL WHERE id = $1 AND claimed_by = $2', ship.id, user.id);
   return json({ released: true });
@@ -448,7 +449,7 @@ export async function releaseShip(ctx, id) {
  */
 export async function approveShip(ctx, id) {
   const { config } = ctx;
-  const { user, actor } = requireRole(ctx, 'reviewer');
+  const { user, actor } = await requireReviewer(ctx);
   const body = await readJson(ctx.request);
   const ship = await reviewShipRow(id);
   checkCanDecide(ship, user);
@@ -504,7 +505,7 @@ export async function approveShip(ctx, id) {
 
 /** POST /api/review/ships/<id>/reject {feedback}: feedback is required, so the owner knows what to fix. */
 export async function rejectShip(ctx, id) {
-  const { user, actor } = requireRole(ctx, 'reviewer');
+  const { user, actor } = await requireReviewer(ctx);
   const body = await readJson(ctx.request);
   const ship = await reviewShipRow(id);
   checkCanDecide(ship, user);
@@ -529,4 +530,11 @@ export async function shipsOf(userId, origin, limit = 100) {
 
 /** Whether a signed-in user may see the review page (for the header). */
 export const canReview = (user) => hasRole(user, 'reviewer');
+
+/** A reviewer (or admin) who may review: with a signed Hack Club NDA (nda.js). */
+async function requireReviewer(ctx) {
+  const who = requireRole(ctx, 'reviewer');
+  if (who.user) await requireNda(ctx.config, who.user);
+  return who;
+}
 

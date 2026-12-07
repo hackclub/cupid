@@ -21,6 +21,8 @@ const signInUrl = useSignInUrl();
 const queue = ref<any>(null);
 const notice = ref<{ kind: 'bad' | 'warn'; text: string } | null>(null);
 const denied = ref(false);
+// Reviewing needs a signed Hack Club NDA (src/nda.js): the queue says so with code 'nda'.
+const needsNda = ref('');
 const currentId = ref<number | null>(null);
 // What the right side shows: the hint to pick a ship, a ship loading, an
 // error, a ship, or that no other ships are waiting.
@@ -33,6 +35,7 @@ async function loadQueue() {
     queue.value = await api('/api/review/queue');
   } catch (e: any) {
     if (e.status === 401) navigateTo(signInUrl.value, { replace: true });
+    else if (e.data?.code === 'nda') needsNda.value = e.message;
     else notice.value = { kind: 'bad', text: e.message };
     return;
   }
@@ -163,7 +166,13 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
     </div>
     <div id="review-notice"><div v-if="notice" :class="['notice', notice.kind]">{{ notice.text }}</div></div>
     <div class="review-layout mt-16">
-      <div :hidden="denied">
+      <div v-if="needsNda" class="empty">
+        <h3>Sign the Hack Club NDA to review</h3>
+        <p class="muted">{{ needsNda }}</p>
+        <p class="mt-16"><a class="c-btn primary" href="https://nda.hackclub.com" rel="noopener" target="_blank">Sign it at nda.hackclub.com</a></p>
+        <p class="fine mt-16">Signed already? It can take a minute to show up. <a href="/review">Reload this page</a>.</p>
+      </div>
+      <div :hidden="denied || Boolean(needsNda)">
         <div class="c-label mb-8">Waiting, oldest first</div>
         <div id="queue" class="queue">
           <template v-if="queue">

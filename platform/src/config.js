@@ -93,6 +93,10 @@ export function loadConfig(env = null) {
     adminToken: env.ADMIN_TOKEN || '',
     // Slack ids of people who become admins when they sign in.
     adminSlackIds: list(env.ADMIN_SLACK_IDS),
+    // Hack Club's NDA service (src/nda.js): reviewers must have signed it.
+    // On in production; NDA_API_BASE=off turns it off, or points elsewhere.
+    ndaApiBase: /^(0|false|no|off)$/i.test(String(env.NDA_API_BASE ?? ''))
+      ? '' : (env.NDA_API_BASE || (production ? 'https://nda.hackclub.com' : '')).replace(/\/+$/, ''),
     // Cupid's Slack bot (src/slack.js): off without a token. The channels
     // are ids or links; each is optional.
     slack: env.SLACK_BOT_TOKEN?.trim() ? {

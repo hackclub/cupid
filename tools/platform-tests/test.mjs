@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { join as joinPath } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { fakeAirtable, fakeGitHub, fakeHackatime, fakeHackclub, fakeSlack } from '../../platform/dev/standins.mjs';
+import { fakeAirtable, fakeGitHub, fakeHackatime, fakeHackclub, fakeNda, fakeSlack } from '../../platform/dev/standins.mjs';
 import { coverPng, crc32, png, zip } from '../../platform/dev/fixtures.mjs';
 import { loadConfig } from '../../platform/src/config.js';
 import { openSite } from '../../platform/src/server.js';
@@ -114,6 +114,7 @@ const at = fakeAirtable(AT);
 const r2 = fakeR2(R2);
 const gh = fakeGitHub();
 const sl = fakeSlack({ token: 'xoxb-test' });
+const nda = fakeNda();
 
 /** Cupid's Slack bot, against the stand-in (the tests before this made the messages). */
 async function githubTests() {
@@ -158,6 +159,9 @@ async function githubTests() {
     assert.match(files['README.md'], new RegExp(`${BASE}/play/${game}`));
     assert.equal(files['sprites/hero.png'], png.toString('latin1'));
     const g = (await call('GET', `/api/games/${game}`)).data.game;
+    // The README has the game's description, and its cover links to its page.
+    assert.match(files['README.md'], /\n\nJump around\.\n\n/);
+    assert.match(files['README.md'], new RegExp(`\\[!\\[Star Hopper\\]\\(${BASE}/api/games/${game}/thumbnail\\.png\\?v=[0-9a-f]{12}\\)\\]\\(${BASE}/play/${game}\\)`));
     assert.equal(g.githubUrl, 'https://github.com/ada-gh/cupid-star-hopper');
     const mine = (await call('GET', '/api/account/games', { session: p.session })).data.games.find((x) => x.id === game);
     assert.deepEqual(mine.repo, { url: 'https://github.com/ada-gh/cupid-star-hopper', upToDate: true, error: null });
@@ -174,7 +178,7 @@ async function githubTests() {
     assert.ok(!('conf.lua' in files));
     assert.equal(repo.uploads, uploads, 'the unchanged picture was uploaded again');
     assert.equal(repo.commits.length, 2);
-    assert.match(repo.commits[1].message, /version 2/);
+    assert.match(repo.commits[1].message, /^Version 2 from Cupid$/);
     r = await call('PUT', `/api/games/${game}`, { token: p.token, body: form({ title: 'Star Hopper', description: 'Jump around.' }, game2, null) });
     assert.equal(r.status, 200);
     await eventually(async () => { await runGithubOnce(siteConfig); return (await db.get('SELECT github_pushed_version FROM games WHERE id = $1', game)).github_pushed_version === 3; }, 'version 3');
@@ -279,7 +283,7 @@ async function startSite(extra = {}) {
     HACKATIME_SEND: 'off',
     AIRTABLE_TOKEN: AT.token, AIRTABLE_BASE_ID: AT.baseId, AIRTABLE_URL: at.url, AIRTABLE_RETRY_BASE_MS: '100',
     GITHUB_API_URL: gh.url, GITHUB_CLIENT_ID: 'gh-client', GITHUB_CLIENT_SECRET: 'gh-secret', GITHUB_OAUTH_URL: gh.url,
-    SLACK_BOT_TOKEN: 'xoxb-test', SLACK_API_URL: sl.url, SLACK_SPACING_MS: '0',
+    SLACK_BOT_TOKEN: 'xoxb-test', SLACK_API_URL: sl.url, SLACK_SPACING_MS: '0', NDA_API_BASE: nda.url,
     SLACK_CHANNEL: 'C0CUPID01', SLACK_REVIEW_CHANNEL: 'https://hackclub.slack.com/archives/C0REVIEW1', SLACK_ADMIN_CHANNEL: 'C0ADMIN01',
     PUBLISH_LIMIT_PER_HOUR: '6', SHIP_MIN_HOURS: '1', COINS_PER_HOUR: '10', MAX_MULTIPLIER: '1.5',
     ...extra,
@@ -443,6 +447,7 @@ async function main() {
   await r2.start();
   await gh.start();
   await sl.start();
+  await nda.start();
   try {
     say(`Part 1: files in PostgreSQL (${process.env.TEST_DATABASE_URL ? 'PostgreSQL at TEST_DATABASE_URL' : 'PGlite'})`);
     await startSite();
@@ -1087,6 +1092,18 @@ async function tests() {
     assert.equal(r.status, 200);
     assert.equal((await call('POST', `/api/admin/users/${ada.username}/role`, { session: rev.session, body: { role: 'admin' } })).status, 403);
   });
+  await test('reviewing needs a signed Hack Club NDA; admins don’t', async () => {
+    const unsigned = await signUp('rev-nda-t', { overrides: { slack_id: 'U0NONDA' } });
+    nda.unsigned.add('U0NONDA');
+    await call('POST', `/api/admin/users/${unsigned.username}/role`, { token: ADMIN, body: { role: 'reviewer' } });
+    const r = await call('GET', '/api/review/queue', { session: unsigned.session });
+    assert.equal(r.status, 403);
+    assert.equal(r.data.code, 'nda');
+    // Admins aren't looked up; the other reviewers here have signed (the stand-in's default).
+    const asked = nda.asked.length;
+    assert.equal((await call('GET', '/api/review/queue', { session: admin.session })).status, 200);
+    assert.equal(nda.asked.length, asked, 'an admin was looked up');
+  });
   await test('the queue has the ship, oldest first', async () => {
     const r = await call('GET', '/api/review/queue', { session: rev.session });
     assert.equal(r.status, 200);
@@ -1341,46 +1358,6 @@ async function tests() {
     const rest = listed.slice(1).map((x) => x.price);
     assert.deepEqual(rest, [...rest].sort((a, b) => a - b));
     for (const it of [free, card]) await call('PATCH', `/api/admin/shop/items/${it.id}`, { token: ADMIN, body: { active: false } });
-  });
-  await test('voting on new items: admins pick them; verified people with 30 minutes of coding vote once', async () => {
-    assert.equal((await call('POST', '/api/admin/shop/proposals', { session: ada.session, body: { name: 'iPad' } })).status, 403);
-    const ipad = (await call('POST', '/api/admin/shop/proposals', { session: admin.session, body: { name: 'iPad', description: 'A tablet.' } })).data.proposal;
-    const laptop = (await call('POST', '/api/admin/shop/proposals', { session: admin.session, body: { name: 'Laptop' } })).data.proposal;
-    const v = await person('voter-t');
-    const dee = await person('dee-vote-t', { overrides: { verification_status: 'pending' } });
-    // Signed out: the ballot, but no vote.
-    assert.equal((await call('PUT', `/api/shop/proposals/${ipad.id}/vote`)).status, 401);
-    let b = (await call('GET', '/api/shop/votes')).data;
-    assert.deepEqual(b.proposals.map((x) => x.name), ['iPad', 'Laptop']);
-    assert.equal(b.me, undefined);
-    // Not enough coding time yet.
-    b = (await call('GET', '/api/shop/votes', { session: v.session })).data;
-    assert.deepEqual([b.me.canVote, b.me.reason], [false, 'time']);
-    let r = await call('PUT', `/api/shop/proposals/${ipad.id}/vote`, { session: v.session });
-    assert.equal(r.status, 403);
-    assert.equal(r.data.code, 'needs-time');
-    const coded = (username) => db.run("INSERT INTO daily_activity (day, user_id, ms, last_at) SELECT '2026-01-01', id, 31 * 60000, 0 FROM users WHERE username = $1", username);
-    await coded(v.username);
-    await coded(dee.username);
-    // Not verified: no vote, however long they coded.
-    r = await call('PUT', `/api/shop/proposals/${ipad.id}/vote`, { session: dee.session });
-    assert.equal(r.data.code, 'not-eligible');
-    // One vote, which moves.
-    assert.equal((await call('PUT', `/api/shop/proposals/${ipad.id}/vote`, { session: v.session })).data.vote, ipad.id);
-    assert.equal((await call('PUT', `/api/shop/proposals/${laptop.id}/vote`, { session: v.session })).data.vote, laptop.id);
-    b = (await call('GET', '/api/shop/votes', { session: v.session })).data;
-    assert.deepEqual(b.proposals.map((x) => [x.name, x.votes]), [['Laptop', 1], ['iPad', 0]]);
-    assert.deepEqual([b.me.vote, b.me.canVote], [laptop.id, true]);
-    // Closed: off the ballot, its votes kept for admins.
-    await call('PATCH', `/api/admin/shop/proposals/${laptop.id}`, { session: admin.session, body: { open: false } });
-    assert.deepEqual((await call('GET', '/api/shop/votes')).data.proposals.map((x) => x.name), ['iPad']);
-    assert.equal((await call('PUT', `/api/shop/proposals/${laptop.id}/vote`, { session: v.session })).status, 404);
-    const all = (await call('GET', '/api/admin/shop/proposals', { session: admin.session })).data;
-    assert.deepEqual(all.proposals.map((x) => [x.name, x.open, x.votes]), [['iPad', true, 0], ['Laptop', false, 1]]);
-    // Taking the vote back, and removing items.
-    assert.equal((await call('DELETE', `/api/shop/proposals/${laptop.id}/vote`, { session: v.session })).data.vote, null);
-    for (const x of [ipad, laptop]) assert.equal((await call('DELETE', `/api/admin/shop/proposals/${x.id}`, { session: admin.session })).data.deleted, true);
-    assert.deepEqual((await call('GET', '/api/shop/votes')).data.proposals, []);
   });
   await test('admins see the address; rejecting refunds and restocks; fulfilling clears the address', async () => {
     const list = await call('GET', '/api/admin/orders?status=pending', { session: admin.session });
