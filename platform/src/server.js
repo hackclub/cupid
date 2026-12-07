@@ -45,8 +45,8 @@ import { listComments, postComment, deleteComment, reportComment } from './comme
 import { listGameDevlogs, listDevlogs, postDevlog, deleteDevlog, getDevlogImage } from './devlogs.js';
 import { shipGame, listGameShips, getShipFile, reviewQueue, reviewShip, claimShip, releaseShip, approveShip, rejectShip } from './ships.js';
 import {
-  listShop, getItemImage, orderItem, pinItem, listVotes, voteProposal,
-  adminProposals, adminCreateProposal, adminUpdateProposal, adminDeleteProposal, adminShop, adminCreateItem, adminUpdateItem, adminItemImage, adminDeleteItem,
+  listShop, getItemImage, orderItem, pinItem,
+  adminShop, adminCreateItem, adminUpdateItem, adminItemImage, adminDeleteItem,
   adminOrders, adminOrdersCsv, adminOrder, adminFulfilOrder, adminRejectOrder,
 } from './shop.js';
 import {
@@ -113,9 +113,6 @@ const API = [
   ['POST', new RegExp(`^/api/shop/items/${NUM}/order$`), orderItem],
   ['PUT', new RegExp(`^/api/shop/items/${NUM}/pin$`), pinItem],
   ['DELETE', new RegExp(`^/api/shop/items/${NUM}/pin$`), pinItem],
-  ['GET', /^\/api\/shop\/votes$/, listVotes],
-  ['PUT', new RegExp(`^/api/shop/proposals/${NUM}/vote$`), voteProposal],
-  ['DELETE', new RegExp(`^/api/shop/proposals/${NUM}/vote$`), voteProposal],
 
   ['GET', /^\/api\/auth\/signup$/, hackclub.signupState],
   ['POST', /^\/api\/auth\/signup$/, hackclub.signUp],
@@ -175,10 +172,6 @@ const API = [
   ['PATCH', new RegExp(`^/api/admin/shop/items/${NUM}$`), adminUpdateItem],
   ['PUT', new RegExp(`^/api/admin/shop/items/${NUM}/image$`), adminItemImage],
   ['DELETE', new RegExp(`^/api/admin/shop/items/${NUM}$`), adminDeleteItem],
-  ['GET', /^\/api\/admin\/shop\/proposals$/, adminProposals],
-  ['POST', /^\/api\/admin\/shop\/proposals$/, adminCreateProposal],
-  ['PATCH', new RegExp(`^/api/admin/shop/proposals/${NUM}$`), adminUpdateProposal],
-  ['DELETE', new RegExp(`^/api/admin/shop/proposals/${NUM}$`), adminDeleteProposal],
   ['GET', /^\/api\/admin\/orders$/, adminOrders],
   ['GET', /^\/api\/admin\/orders\.csv$/, adminOrdersCsv],
   ['GET', new RegExp(`^/api/admin/orders/${NUM}$`), adminOrder],

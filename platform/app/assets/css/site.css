@@ -219,17 +219,6 @@ button.text-link:hover { color: var(--link-hover); text-decoration: underline so
 .page > .band + * { margin-top: 0; }
 .band > :is(.section-title, .game-head) { margin-bottom: 12px; padding-bottom: 0; border-bottom: 0; }
 .band > :last-child { margin-bottom: 0; }
-/* Folder tabs on the band's bottom edge: the one you're on opens onto the
-   gray zone below. */
-.band:has(> .page-tabs)::after { margin-top: 0; }
-.page-tabs { display: flex; gap: 4px; margin-top: 6px; }
-.page-tabs a {
-  padding: 0 14px; border: 1px solid var(--strip-line); border-bottom: 0; border-radius: 4px 4px 0 0;
-  font: bold 12px/28px var(--font-ui); color: var(--fg-muted); text-decoration: none; background: var(--surface-2);
-}
-.page-tabs a::after { content: none; }
-.page-tabs a:hover { color: var(--fg); text-decoration: none; background: var(--hover-row); }
-.page-tabs a[aria-current="page"] { color: var(--title); background: var(--zone); }
 #account-flash:empty { display: none; }
 /* A hatched strip between two rows of the zone. */
 .hatch-rule { height: 10px; margin: 28px -16px 24px; background: var(--hatch-strip) repeat-x; }
@@ -940,6 +929,12 @@ table.data tr:hover td { background: var(--hover-row); }
 .queue-item .m { font-size: 11px; opacity: 0.8; }
 .decide { display: grid; gap: 12px; }
 .decide-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.decide .reasons { gap: 6px; margin-top: 6px; }
+.decide .checks { margin: 0; padding: 10px 12px; border: 1px solid var(--strip-line); background: var(--surface-2); display: grid; gap: 6px; }
+.decide .checks legend { padding: 0 4px; font-weight: bold; }
+.decide .check { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.decide .check input { margin: 2px 0 0; }
+.decide button[aria-disabled="true"] { opacity: .6; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 12px; }
 .kv dt { font-weight: bold; color: var(--fg-muted); }
 .kv dd { margin: 0; overflow-wrap: anywhere; }

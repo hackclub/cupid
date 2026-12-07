@@ -1,7 +1,6 @@
 <script setup lang="ts">
 // The shop: items, your coins, and ordering (which takes the coins right
-// away; an admin then sends it, or refunds it). The Vote tab (#vote) is
-// where people vote on which item an admin should add next.
+// away; an admin then sends it, or refunds it).
 const DESCRIPTION = 'Spend coins earned from your shipped Cupid games on stickers, Steam games, hardware and grants.';
 useSeoMeta({ title: 'Shop', description: DESCRIPTION, ogTitle: 'Shop', ogDescription: DESCRIPTION });
 
@@ -11,7 +10,6 @@ const hoursFor = (price: number) => hoursRange(price, config.value?.ysws.coinsPe
 const editorUrl = useEditorUrl();
 const signInUrl = useSignInUrl();
 const router = useRouter();
-const route = useRoute();
 
 const state = ref<'loading' | 'items' | 'error'>('loading');
 const loaded = ref(false);
@@ -42,62 +40,6 @@ onMounted(load);
 // Which items to show: all, or the ones you can get now.
 const filter = ref<'all' | 'afford'>('all');
 const FILTERS = computed(() => [['all', 'All'], ...(me.value ? [['afford', 'Can afford']] : [])] as const);
-
-// The page's two tabs, in the band: the items, and the vote on new items (#vote).
-const view = ref<'items' | 'vote'>('items');
-// Read after mounting: the server never sees the #vote.
-onMounted(() => { if (route.hash === '#vote') view.value = 'vote'; });
-watch(() => route.hash, (h) => { view.value = h === '#vote' ? 'vote' : 'items'; });
-
-// The vote: an admin puts items on the ballot, and each person who can vote
-// has one vote, which they can move.
-const ballot = ref<any>(null);
-const ballotError = ref('');
-const voteBusy = ref(false);
-async function loadBallot() {
-  try {
-    ballot.value = await api('/api/shop/votes');
-    ballotError.value = '';
-  } catch (e: any) {
-    ballotError.value = e.message;
-  }
-}
-watch(view, (v) => { if (v === 'vote' && !ballot.value) loadBallot(); });
-const voteNote = computed(() => {
-  const b = ballot.value;
-  if (!b) return '';
-  if (!b.me) return 'Sign in to vote.';
-  if (b.me.reason === 'verify') return b.me.verification === 'pending' ? 'Hack Club is still checking your identity. You can vote once you’re verified.' : 'Verify your identity with Hack Club to vote.';
-  if (b.me.reason === 'banned') return 'Hackatime has banned your account, so you can’t vote.';
-  if (b.me.reason === 'time') return `You can vote once you’ve coded for ${b.minMinutes} minutes.`;
-  return '';
-});
-async function vote(p: any) {
-  const b = ballot.value;
-  if (!b?.me) {
-    router.push(signInUrl.value);
-    return;
-  }
-  if (voteBusy.value) return;
-  const mine = b.me.vote === p.id;
-  const before = { vote: b.me.vote, counts: b.proposals.map((x: any) => x.votes) };
-  // Shown right away; put back if it fails.
-  for (const x of b.proposals) {
-    if (x.id === b.me.vote) x.votes--;
-    if (!mine && x.id === p.id) x.votes++;
-  }
-  b.me.vote = mine ? null : p.id;
-  voteBusy.value = true;
-  try {
-    await send(`/api/shop/proposals/${p.id}/vote`, undefined, mine ? 'DELETE' : 'PUT');
-  } catch (err: any) {
-    b.me.vote = before.vote;
-    b.proposals.forEach((x: any, i: number) => { x.votes = before.counts[i]; });
-    toast(err?.message || String(err), 'bad');
-  } finally {
-    voteBusy.value = false;
-  }
-}
 
 /**
  * Each item with its button and notes for the person looking. The items you
@@ -225,12 +167,7 @@ async function confirmOrder() {
           <div v-if="me" class="shop-balance"><span class="label">Your coins</span><span class="amount"><span class="coin" aria-hidden="true" />{{ formatCount(shownCoins) }}</span></div>
         </div>
       </div>
-      <nav class="page-tabs" aria-label="Shop">
-        <NuxtLink to="/shop" :aria-current="view === 'items' ? 'page' : undefined">Items</NuxtLink>
-        <NuxtLink to="/shop#vote" :aria-current="view === 'vote' ? 'page' : undefined">Vote on new items</NuxtLink>
-      </nav>
     </div>
-    <template v-if="view === 'items'">
     <p v-if="loaded && (!me || !me.shipped)" class="shop-rule">Ship projects to get cool stuff from our shop!</p>
     <div id="shop-notice">
       <template v-if="me">
@@ -245,36 +182,7 @@ async function confirmOrder() {
     <div v-if="items.length && FILTERS.length > 1" class="tabs mb-16" role="group" aria-label="Show">
       <button v-for="[key, text] in FILTERS" :key="key" type="button" :aria-pressed="filter === key" @click="filter = key">{{ text }}</button>
     </div>
-    </template>
-    <div v-if="view === 'vote'" id="vote">
-      <p class="shop-rule">Vote for an item to be added to the shop every week!</p>
-      <div v-if="voteNote" class="notice warn mb-24">
-        <NuxtLink v-if="!ballot.me" :to="signInUrl">{{ voteNote }}</NuxtLink>
-        <template v-else>{{ voteNote }}</template>
-      </div>
-      <div class="shop-grid">
-        <div v-if="ballotError" class="notice bad">{{ ballotError }}</div>
-        <template v-else-if="ballot">
-          <p v-if="!ballot.proposals.length" class="muted">Nothing to vote on right now.</p>
-          <article v-for="p in ballot.proposals" :key="p.id" :class="['item', { mine: ballot.me?.vote === p.id }]">
-            <div :class="['pic', p.image ? 'showcase' : 'plain', 'blue']">
-              <img v-if="p.image" :src="p.image" alt="" loading="lazy">
-              <span v-else class="glyph" aria-hidden="true">{{ initialOf(p.name).toUpperCase() }}</span>
-            </div>
-            <div class="item-body">
-              <h3>{{ p.name }}</h3>
-              <p v-if="p.description" class="desc">{{ p.description }}</p>
-            </div>
-            <div class="item-foot">
-              <span class="price"><b>{{ p.votes }}</b> {{ p.votes === 1 ? 'vote' : 'votes' }}</span>
-              <button v-if="ballot.me?.vote === p.id" type="button" class="c-btn" :aria-pressed="true" title="Take your vote back" :disabled="voteBusy" @click="vote(p)">Your vote</button>
-              <button v-else type="button" class="c-btn primary" :disabled="voteBusy || (ballot.me && !ballot.me.canVote)" @click="vote(p)">{{ ballot.me?.vote ? 'Move vote here' : 'Vote' }}</button>
-            </div>
-          </article>
-        </template>
-      </div>
-    </div>
-    <div v-else id="items" class="shop-grid stagger">
+    <div id="items" class="shop-grid stagger">
       <div v-if="state === 'error'" class="notice bad">{{ errorText }}</div>
       <template v-else-if="state === 'items'">
         <div v-if="!items.length" class="empty">

@@ -29,7 +29,7 @@ const viewKey = ref(0);
 const LOADERS: Record<string, () => Promise<any>> = {
   overview: () => api('/api/admin/stats'),
   users: () => api(`/api/admin/users?${new URLSearchParams({ q: '', role: '' })}`),
-  shop: async () => ({ ...(await api('/api/admin/shop')), ballot: await api('/api/admin/shop/proposals') }),
+  shop: () => api('/api/admin/shop'),
   orders: () => api(`/api/admin/orders?status=${orderStatus.value}`),
   reports: () => api('/api/admin/reports'),
   sync: () => api('/api/admin/sync'),
@@ -126,28 +126,6 @@ async function togglePin(it: any) {
 async function removeItem(it: any) {
   const r = await send(`/api/admin/shop/items/${it.id}`, undefined, 'DELETE').catch((x) => toast(x.message, 'bad'));
   if (r) toast(r.deleted ? 'Removed.' : 'It has orders, so it was taken off sale instead.');
-  render();
-}
-
-// The vote on new items: what's on the ballot, and its votes.
-const proposal = reactive({ name: '', description: '', imageUrl: '', busy: false });
-async function addProposal() {
-  if (proposal.busy) return;
-  proposal.busy = true;
-  try {
-    await send('/api/admin/shop/proposals', { name: proposal.name, description: proposal.description, imageUrl: proposal.imageUrl });
-    Object.assign(proposal, { name: '', description: '', imageUrl: '' });
-    toast('Added to the vote.', 'good');
-    render();
-  } catch (e: any) {
-    toast(e.message, 'bad');
-  } finally {
-    proposal.busy = false;
-  }
-}
-async function setProposalOpen(p: any, open: boolean) {
-  const r = await send(`/api/admin/shop/proposals/${p.id}`, { open }, 'PATCH').catch((x) => toast(x.message, 'bad'));
-  if (r) toast(open ? 'Voting on it is open again.' : 'Voting on it is closed.');
   render();
 }
 
@@ -273,35 +251,6 @@ const TABS: [string, string][] = [['overview', 'Overview'], ['users', 'People'],
           </div>
           <div v-else class="empty"><h3>No items yet</h3><p class="muted">Add the first thing that people can get.</p></div>
 
-          <section class="box mt-24">
-            <h2>Vote on new items</h2>
-            <p class="fine mb-16">Shown on the shop’s Vote tab. Verified people with 30 minutes of coding time have one vote each. {{ view.data.ballot.voters }} {{ view.data.ballot.voters === 1 ? 'person has' : 'people have' }} voted.</p>
-            <form class="mb-16" @submit.prevent="addProposal">
-              <div class="field"><label>Name</label><input v-model="proposal.name" class="c-input wide" name="name" aria-label="Name" maxlength="80" required></div>
-              <div class="field"><label>Description</label><input v-model="proposal.description" class="c-input wide" name="description" aria-label="Description" maxlength="1000"></div>
-              <div class="field"><label>Picture link (https)</label><input v-model="proposal.imageUrl" class="c-input wide" name="imageUrl" aria-label="Picture link (https)" type="url"></div>
-              <button type="submit" :class="['c-btn', 'primary', { busy: proposal.busy }]" :disabled="proposal.busy">Add to the vote</button>
-            </form>
-            <div v-if="view.data.ballot.proposals.length" class="table-wrap">
-              <table class="data">
-                <thead><tr><th>Item</th><th>Votes</th><th>State</th><th /></tr></thead>
-                <tbody>
-                  <tr v-for="p in view.data.ballot.proposals" :key="p.id">
-                    <td><b>{{ p.name }}</b><div v-if="p.description" class="fine">{{ p.description }}</div></td>
-                    <td>{{ String(p.votes) }}</td>
-                    <td><span v-if="p.open" class="c-chip green">Open</span><span v-else class="c-chip">Closed</span></td>
-                    <td>
-                      <div class="row">
-                        <button type="button" class="c-btn small" @click="setProposalOpen(p, !p.open)">{{ p.open ? 'Close voting' : 'Reopen' }}</button>
-                        <AdminAction label="Remove" :path="`/api/admin/shop/proposals/${p.id}`" method="DELETE" cls="danger" @done="render" />
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <p v-else class="muted">Nothing on the ballot yet.</p>
-          </section>
         </template>
 
         <template v-else-if="view.tab === 'orders'">
