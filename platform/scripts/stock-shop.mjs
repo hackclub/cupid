@@ -76,7 +76,6 @@ const ITEMS = [
   ['$20 game asset grant', 'For sprites, audio or fonts from itch.io or anywhere else.', 20, null, { color: 'orange', picture: 'game-asset-grant', formerly: 'Game asset grant' }],
   ['Steam publishing grant', 'Covers the $100 Steam Direct fee.', 100, null, { maxPerUser: 1, color: 'orange' }],
   ['$10 hardware stipend', 'For electronics: PCBs, parts, sensors, boards and tools.', 10, null, { color: 'green', picture: 'hardware-stipend' }],
-  ['$25 hardware stipend', 'For electronics: PCBs, parts, sensors, boards and tools.', 25, null, { color: 'green', picture: 'hardware-stipend' }],
 
   ['Raspberry Pi Pico 2', 'A small microcontroller board.', 5, 'parcel', { color: 'green' }],
   ['Raspberry Pi Zero 2 W', 'A tiny Linux computer with Wi-Fi.', 15, 'parcel', { color: 'green' }],
