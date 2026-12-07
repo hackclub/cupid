@@ -78,7 +78,7 @@ const ITEMS = [
   ['Steam publishing grant', 'Covers the $100 Steam Direct fee.', 100, null, { maxPerUser: 1, color: 'orange' }],
   ['$10 hardware stipend', 'For electronics: PCBs, parts, sensors, boards and tools.', 10, null, { color: 'green', picture: 'hardware-stipend' }],
   ['$100 laptop stipend', 'For a laptop of your choice, new or refurbished.', 100, null, { color: 'blue', picture: 'laptop-stipend' }],
-  ['$50 tablet stipend', 'For a tablet: an iPad, an Android tablet or a pen display.', 50, null, { color: 'violet', picture: 'tablet-stipend' }],
+  ['$50 tablet stipend', 'For a tablet to draw on, take notes on or test your games.', 50, null, { color: 'violet', picture: 'tablet-stipend' }],
 
   ['Raspberry Pi Pico 2', 'A small microcontroller board.', 5, 'parcel', { color: 'green' }],
   ['Raspberry Pi Zero 2 W', 'A tiny Linux computer with Wi-Fi.', 15, 'parcel', { color: 'green' }],
