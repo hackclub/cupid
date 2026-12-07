@@ -22,6 +22,3 @@ export function cappedSeconds(total, { designing = 0, ai = 0 } = {}) {
 
 /** Hours with one decimal, rounded. */
 export const hoursOf = (seconds) => Math.round(((seconds || 0) / 3600) * 10) / 10;
-
-/** Hours with one decimal, rounded down (a suggestion never goes over a cap). */
-export const hoursDown = (seconds) => Math.floor(((seconds || 0) / 3600) * 10 + 1e-9) / 10;

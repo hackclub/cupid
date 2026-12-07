@@ -30,6 +30,7 @@ import { db } from '../../platform/src/db.js';
 import { signRequest, EMPTY_SHA256 } from '../../platform/src/r2.js';
 import { justificationFor, startSyncWorker, stopSyncWorker, syncDue } from '../../platform/src/airtable.js';
 import { cappedSeconds } from '../../platform/src/hours.js';
+import { suggestedHours } from '../../platform/src/ships.js';
 import { purgeHeartbeats, sendOnce } from '../../platform/src/heartbeats.js';
 import { runSlackOnce } from '../../platform/src/slack.js';
 import { runGithubOnce } from '../../platform/src/githubrepos.js';
@@ -2206,6 +2207,8 @@ async function socialTests() {
     assert.equal(ok.status, 201, JSON.stringify(ok.data));
     const v = await call('GET', `/api/review/ships/${ok.data.ship.id}`, { token: ADMIN });
     assert.equal(v.data.ship.suggestedHours, 1.5);
+    // The allowed hours round like the tracked hours: 6.68 h is 6.7 both times.
+    assert.equal(suggestedHours({ new_seconds: 24038, capped_seconds: 24038 }), 6.7);
   });
   section('Likes');
   const owner = await person(uniqueName('liked'));

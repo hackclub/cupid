@@ -36,7 +36,7 @@ import { dmUser, esc, post, quote } from './slack.js';
 import { checkRepo, fewCommits, githubRepo } from './github.js';
 import { hasDevlogSinceShip } from './devlogs.js';
 import { ensureGamePushed } from './githubrepos.js';
-import { AI_SHARE, cappedSeconds, hoursDown, hoursOf as hours } from './hours.js';
+import { AI_SHARE, cappedSeconds, hoursOf as hours } from './hours.js';
 
 const SURVEY_MAX = 500;
 const FEATURES_MAX = 1000;
@@ -51,8 +51,12 @@ function parse(text, fallback) {
 
 const hoursOfEach = (obj) => Object.fromEntries(Object.entries(obj || {}).map(([k, v]) => [k, hours(v)]));
 
-/** The hours a reviewer starts from: the tracked new time with the caps applied, rounded down to a tenth. */
-export const suggestedHours = (s) => hoursDown(s.capped_seconds ?? s.new_seconds);
+/**
+ * The hours a reviewer starts from: the tracked new time with the caps
+ * applied, rounded to a tenth like every other figure on the page and in the
+ * YSWS record (rounding down made 6.68 h show as 6.7 tracked but 6.6 allowed).
+ */
+export const suggestedHours = (s) => hours(s.capped_seconds ?? s.new_seconds);
 
 /** A ship as its owner and reviewers see it. full: everything a reviewer sees. */
 export function shipView(s, origin, { full = false } = {}) {
@@ -378,7 +382,7 @@ export async function reviewShip(ctx, id) {
       sinceLastApproved: hours(live.seconds),
       breakdown: hoursOfEach(live.projects),
       categories: hoursOfEach(live.categories),
-      suggested: hoursDown(cappedSeconds(live.seconds, live.categories)),
+      suggested: hours(cappedSeconds(live.seconds, live.categories)),
     } : null,
     hoursError: liveError,
     devlogCount,
