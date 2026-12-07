@@ -41,6 +41,8 @@ import { describeMatch, findDuplicates } from './duplicates.js';
 
 const SURVEY_MAX = 500;
 const FEATURES_MAX = 1000;
+// Characters of justification notes an approval needs, as in Ari.
+const AUDIT_MIN = 100;
 
 function parse(text, fallback) {
   try {
@@ -85,7 +87,7 @@ export function shipView(s, origin, { full = false } = {}) {
     out.nps = s.nps ?? null;
     out.justification = s.justification || null;
     out.features = s.features || null;
-    out.additional = s.additional || null;
+    out.auditNote = s.audit_note || null;
     out.flag = s.flag || null;
     out.hold = s.hold ? { kind: s.hold, note: s.hold_note || '', by: s.hold_by || null, at: s.hold_at || null } : null;
     // An admin's note for the reviewers, with why the ship was held (Terra shows both).
@@ -518,7 +520,7 @@ export async function releaseShip(ctx, id) {
 }
 
 /**
- * POST /api/review/ships/<id>/approve {hours, justification, multiplier, feedback}.
+ * POST /api/review/ships/<id>/approve {hours, justification, multiplier, features, auditNote, feedback}.
  * hours defaults to the tracked new time; anything else needs a justification.
  */
 export async function approveShip(ctx, id) {
@@ -549,7 +551,10 @@ export async function approveShip(ctx, id) {
   if ([...features].length < 12) {
     throw new HttpError(422, 'Name the specific technical features that you saw, for example: realtime multiplayer, procedurally generated levels, save files.', { field: 'features' });
   }
-  const additional = cleanText('additional', body.additional, LIMITS.feedback, { label: 'additional justification', words: false });
+  const auditNote = cleanAudit(body);
+  if ([...auditNote].length < AUDIT_MIN) {
+    throw new HttpError(422, `Approving needs ${AUDIT_MIN} characters or more of justification notes: what you checked, and why the hours fit the work.`, { field: 'auditNote' });
+  }
   const feedback = cleanText('feedback', body.feedback, LIMITS.feedback, { label: 'feedback', words: false });
   const duplicateJustification = await duplicateGate(config, ship, user, body);
   const fromHours = Math.round(approvedHours * config.ysws.coinsPerHour);
@@ -561,10 +566,10 @@ export async function approveShip(ctx, id) {
   // the YSWS job and the log, all or nothing, once.
   const decided = await db.tx(async () => {
     const row = await db.get(`UPDATE ships SET status = 'approved', reviewer_id = $1, reviewer_name = $2, reviewed_at = $3, approved_seconds = $4,
-        justification = $5, feedback = $6, coins = $7, bonus_coins = $8, features = $10, additional = $11, dup_justification = $12,
+        justification = $5, feedback = $6, coins = $7, bonus_coins = $8, features = $10, audit_note = $11, dup_justification = $12,
         claimed_by = NULL, claimed_until = NULL, hold = NULL
       WHERE id = $9 AND ${decidable(1, now, isAdmin(user))} RETURNING *`,
-    user?.id ?? null, nameOf(user), now, approvedSeconds, justification || null, feedback || null, total, bonus, ship.id, features, additional || null,
+    user?.id ?? null, nameOf(user), now, approvedSeconds, justification || null, feedback || null, total, bonus, ship.id, features, auditNote,
     duplicateJustification);
     if (!row) throw await whyNot(ship.id, user);
     await db.run('UPDATE games SET shipped_seconds = GREATEST(shipped_seconds, $1), approved_seconds = approved_seconds + $2 WHERE id = $3',
@@ -578,6 +583,13 @@ export async function approveShip(ctx, id) {
   });
   return json({ ship: shipView(decided, ctx.origin, { full: true }), coins: total });
 }
+
+/**
+ * The reviewer's justification notes, as Ari asks for them: internal (the
+ * maker never sees them) and required on every decision. An approval's go
+ * to the YSWS record as its additional justification (src/airtable.js).
+ */
+const cleanAudit = (body) => cleanText('auditNote', body.auditNote, LIMITS.feedback, { label: 'justification notes', required: true, words: false });
 
 /**
  * Before an approval: the duplicate check again, fresh. A database that
@@ -656,18 +668,19 @@ export async function unholdShip(ctx, id) {
   return json({ ship: shipView(row, ctx.origin, { full: true }) });
 }
 
-/** POST /api/review/ships/<id>/reject {feedback}: feedback is required, so the owner knows what to fix. */
+/** POST /api/review/ships/<id>/reject {feedback, auditNote}: feedback is required, so the owner knows what to fix; so are the notes. */
 export async function rejectShip(ctx, id) {
   const { user, actor } = await requireReviewer(ctx);
   const body = await readJson(ctx.request);
   const ship = await reviewShipRow(id);
   checkCanDecide(ship, user);
   const feedback = cleanText('feedback', body.feedback, LIMITS.feedback, { label: 'feedback', required: true, words: false });
+  const auditNote = cleanAudit(body);
   const now = Date.now();
   const decided = await db.tx(async () => {
     const row = await db.get(`UPDATE ships SET status = 'rejected', reviewer_id = $1, reviewer_name = $2, reviewed_at = $3, feedback = $4,
-        claimed_by = NULL, claimed_until = NULL, hold = NULL
-      WHERE id = $5 AND ${decidable(1, now, isAdmin(user))} RETURNING *`, user?.id ?? null, nameOf(user), now, feedback, ship.id);
+        audit_note = $6, claimed_by = NULL, claimed_until = NULL, hold = NULL
+      WHERE id = $5 AND ${decidable(1, now, isAdmin(user))} RETURNING *`, user?.id ?? null, nameOf(user), now, feedback, ship.id, auditNote);
     if (!row) throw await whyNot(ship.id, user);
     await dmUser(ctx.config, row.user_id, `A reviewer sent “${esc(row.title)}” back. What to change:\n${quote(feedback)}\nFix it, post a devlog from the editor and ship it again: ${ctx.config.publicOrigin}/play/${row.game_id}`);
     await logAction(actor, 'reject', `ship:${row.id}`, feedback.slice(0, 200));

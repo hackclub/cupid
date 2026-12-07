@@ -117,17 +117,17 @@ To try running the player on its own host (described below), add
   counts that project's time. The owner can link more projects, for example
   for time tracked in a desktop editor. Each project counts for only one game.
 - **Review:** reviewers see the game running, its code link with its
-  number of commits, its devlogs, the time for each project and for coding,
-  art and sound, and AI coding (when it was shipped and now), the maker's
-  verification status, the trust level that Hackatime gives the maker, the
-  maker's Hackatime ID with a link to Telescreen, earlier ships, and a
-  reminder to check the Unified YSWS database for the same project. To
-  **approve** a ship, a reviewer enters the hours, an optional bonus multiplier, the
-  game's specific technical features, an optional additional justification
-  (the last three go to the YSWS database only), and feedback for the maker.
-  The hours start at what the caps allow; fewer hours need a deflation
-  justification, and more hours need a reason. To mark a ship as **Needs
-  changes**, the reviewer must write feedback. Nobody can review their own
+  number of commits, its devlogs, the time for each Hackatime project (when
+  it was shipped and now), the maker's verification status, the trust level
+  that Hackatime gives the maker, the maker's Hackatime ID, earlier ships,
+  and what the duplicate check found. To **approve** a ship, a reviewer
+  enters the hours, an optional bonus multiplier, the game's specific
+  technical features, justification notes of 100 characters or more (the
+  last three go to the YSWS database only, the notes as its additional
+  justification), and feedback for the maker. The hours start at what
+  Hackatime tracked; fewer hours need a deflation justification, and more
+  hours need a reason. To mark a ship as **Needs changes**, the reviewer
+  must write feedback and justification notes. Nobody can review their own
   ship.
 - **Hackatime's trust level** is kept on the account each time Hackatime
   answers. When Hackatime bans an account, its waiting ships leave the queue
@@ -328,7 +328,8 @@ fields of the "YSWS Project Submission" table from the YSWS template:
 | Address (Line 1), Address (Line 2), City, State / Province, ZIP / Postal Code, Country | The primary address on the person's Hack Club account |
 | GitHub Username | Taken from the Code URL, when it's on github.com |
 | Optional - Override Hours Spent | All approved hours for the game (rounded to one decimal place; whole numbers are sent as integers) |
-| Optional - Override Hours Spent Justification | The evidence for every approval, newest first (the maker never sees it): the hours, the date and the reviewer; the Hackatime projects with their dates; the maker's Hackatime ID; the tracked time by category and the caps; the specific technical features; the deflation justification; for a later ship, what it updates and the hours approved before; and any additional justification, with the game's page and its number of devlogs |
+| Optional - Override Hours Spent Justification | The evidence for every approval, newest first (the maker never sees it): the hours, the date and the reviewer; the Hackatime projects with their dates; the maker's Hackatime ID; the time Hackatime tracked; the specific technical features; the deflation justification; for a later ship, what it updates and the hours approved before; and the reviewer's justification notes as the additional justification, with the game's page and its number of devlogs |
+| Optional - Override Duplicate Justification | When the duplicate check found the game's code elsewhere: why it isn't a duplicate, from the admin who let it through or approved it |
 | How did you hear about this?, What are we doing well?, How can we improve? | Optional questions that people answer when they ship |
 
 `AIRTABLE_FIELDS=unified` writes straight into the unified database instead.

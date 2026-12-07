@@ -79,7 +79,8 @@ function deflationOf(s) {
  * Hackatime projects with their dates, the maker's Hackatime user ID, the
  * tracked time, the specific technical features, the
  * deflation justification, for a re-ship what it updates, and any
- * additional justification with the game's page and number of devlogs.
+ * reviewer's justification notes (as the additional justification) with the
+ * game's page and number of devlogs.
  */
 export async function justificationFor(gameId, uptoShipId, origin = '') {
   const approved = await db.all(`SELECT s.*, (SELECT COUNT(*) FROM devlogs d WHERE d.game_id = s.game_id AND d.created_at <= s.created_at) AS devlog_count
@@ -106,7 +107,7 @@ export async function justificationFor(gameId, uptoShipId, origin = '') {
     if (i > 0) {
       lines.push(`This updates a project that was submitted to this program before, with ${airtableHours(before)} hours approved then. What the update consists of, from the maker: ${s.note || 'no note.'}`);
     }
-    lines.push(`Additional justification: ${s.additional || 'none.'} Game page: ${origin}/play/${gameId}. Devlogs: ${s.devlog_count}.`);
+    lines.push(`Additional justification: ${s.audit_note || 'none.'} Game page: ${origin}/play/${gameId}. Devlogs: ${s.devlog_count}.`);
     return lines.join('\n');
   }).reverse();
   const head = approved.length > 1 ? `${airtableHours(total)}h total tracked via Hackatime. ${approved.length} updates submitted.\n---\n` : '';

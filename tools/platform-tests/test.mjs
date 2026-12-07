@@ -427,6 +427,8 @@ async function publish(p, meta = {}, game, thumbnail) {
 
 // What a reviewer writes about a game for the YSWS record (required to approve).
 const FEATURES = 'Save files, a level editor and gamepad support.';
+// The reviewer's justification notes, as Ari asks for them: an approval needs 100 characters.
+const AUDIT = 'Played it through twice, read every devlog and the commits: the levels, the editor and the saves fit the hours.';
 
 /** A devlog on a game from the site's endpoint (uploads post their own). */
 async function postLog(p, gameId, body = 'More work on it.') {
@@ -1165,7 +1167,7 @@ async function tests() {
     }
   });
   await test('approving credits coins: hours × rate, and the quality bonus multiplies them', async () => {
-    const r = await call('POST', `/api/review/ships/${ship.id}/approve`, { session: rev.session, body: { hours: 3, justification: 'Not counting the desktop project.', multiplier: 1.2, feedback: 'Fun!', features: FEATURES } });
+    const r = await call('POST', `/api/review/ships/${ship.id}/approve`, { session: rev.session, body: { hours: 3, justification: 'Not counting the desktop project.', multiplier: 1.2, feedback: 'Fun!', features: FEATURES, auditNote: AUDIT } });
     assert.equal(r.status, 200, JSON.stringify(r.data));
     assert.equal(r.data.coins, 36);
     const l = await call('GET', '/api/account/ledger', { session: ada.session });
@@ -1246,16 +1248,23 @@ async function tests() {
     let r = await call('POST', `/api/review/ships/${ship.id}/reject`, { session: rev2.session, body: { feedback: '' } });
     assert.equal(r.status, 422);
     r = await call('POST', `/api/review/ships/${ship.id}/reject`, { session: rev2.session, body: { feedback: 'The game crashes on level 2.' } });
+    assert.equal(r.status, 422);
+    assert.equal(r.data.field, 'auditNote');
+    r = await call('POST', `/api/review/ships/${ship.id}/reject`, { session: rev2.session, body: { feedback: 'The game crashes on level 2.', auditNote: 'Crashed twice on level 2.' } });
     assert.equal(r.status, 200);
+    assert.equal(r.data.ship.auditNote, 'Crashed twice on level 2.');
     const mine = await call('GET', `/api/games/${game.id}/ships`, { session: ada.session });
     assert.equal(mine.data.ships[0].feedback, 'The game crashes on level 2.');
+    // The notes are internal: the maker never sees them.
+    assert.equal(mine.data.ships[0].auditNote, undefined);
+    assert.ok(!JSON.stringify(mine.data).includes('Crashed twice'));
     r = await call('POST', `/api/games/${game.id}/ships`, { session: ada.session, body: {} });
     assert.equal(r.status, 201);
     ship = r.data.ship;
   });
   await test('a second approval updates the same record: total hours, two entries', async () => {
     at.failNext = 1;
-    const r = await call('POST', `/api/review/ships/${ship.id}/approve`, { session: rev2.session, body: { feedback: 'Fixed, nice.', features: FEATURES } });
+    const r = await call('POST', `/api/review/ships/${ship.id}/approve`, { session: rev2.session, body: { feedback: 'Fixed, nice.', features: FEATURES, auditNote: AUDIT } });
     assert.equal(r.status, 200, JSON.stringify(r.data));
     const rec = await eventually(() => {
       const x = [...at.records.values()][0];
@@ -1572,12 +1581,12 @@ async function raceTests() {
     assert.deepEqual(statuses(rs), [200, 409], JSON.stringify(rs.map((r) => r.data)));
     const holder = reviewers[rs.findIndex((r) => r.status === 200)];
     const other = reviewers.find((r) => r !== holder);
-    const r = await call('POST', `/api/review/ships/${raceShip.id}/approve`, { session: other.session, body: { features: FEATURES } });
+    const r = await call('POST', `/api/review/ships/${raceShip.id}/approve`, { session: other.session, body: { features: FEATURES, auditNote: AUDIT } });
     assert.equal(r.data.code, 'claimed');
     assert.equal((await call('POST', `/api/review/ships/${raceShip.id}/release`, { session: holder.session })).status, 200);
   });
   await test('two reviewers approving one ship at once: approved once, coins and the YSWS job once', async () => {
-    const rs = await Promise.all(reviewers.map((r) => call('POST', `/api/review/ships/${raceShip.id}/approve`, { session: r.session, body: { features: FEATURES } })));
+    const rs = await Promise.all(reviewers.map((r) => call('POST', `/api/review/ships/${raceShip.id}/approve`, { session: r.session, body: { features: FEATURES, auditNote: AUDIT } })));
     assert.deepEqual(statuses(rs), [200, 409], JSON.stringify(rs.map((r) => r.data)));
     assert.equal(rs.find((r) => r.status === 409).data.code, 'decided');
     assert.equal((await db.get("SELECT COUNT(*) AS n FROM ledger WHERE ref = $1 AND reason = 'ship'", `ship:${raceShip.id}`)).n, 1);
@@ -1602,7 +1611,7 @@ async function raceTests() {
         ht.user(racer.hackatimeId).projects[project] = 2 * 3600;
         const s = await call('POST', `/api/games/${g.data.id}/ships`, { session: racer.session, body: {} });
         assert.equal(s.status, 201, JSON.stringify(s.data));
-        assert.equal((await call('POST', `/api/review/ships/${s.data.ship.id}/approve`, { token: ADMIN, body: { features: FEATURES } })).status, 200);
+        assert.equal((await call('POST', `/api/review/ships/${s.data.ship.id}/approve`, { token: ADMIN, body: { features: FEATURES, auditNote: AUDIT } })).status, 200);
         games.push(g.data.id);
       }
       const posts = () => at.requests.filter((q) => q.method === 'POST').length;
@@ -1855,7 +1864,7 @@ async function holdTests() {
     await eventually(async () => (await db.get('SELECT dup_checked_at FROM ships WHERE id = $1', r.data.ship.id)).dup_checked_at, 'the duplicate check');
     return r.data.ship;
   };
-  const ok = { feedback: 'Nice game.', features: FEATURES };
+  const ok = { feedback: 'Nice game.', features: FEATURES, auditNote: AUDIT };
 
   await test('one repository, however it’s spelled, is one project; formulas take no quotes', () => {
     assert.equal(canonicalUrl('https://www.GitHub.com/Ada/Game.git/'), 'github.com/ada/game');
@@ -1991,7 +2000,7 @@ async function holdTests() {
     const v = (await call('GET', `/api/review/ships/${s.id}`, asReviewer)).data;
     assert.equal(v.ship.release.heldFor, reason);
     assert.equal(v.ship.release.note, 'Checked the heartbeats: they’re fine.');
-    r = await act(asReviewer, s.id, 'reject', { feedback: 'Please add more to it.' });
+    r = await act(asReviewer, s.id, 'reject', { feedback: 'Please add more to it.', auditNote: 'Admin checked it; it is small.' });
     assert.equal(r.status, 200, JSON.stringify(r.data));
   });
 }
@@ -2035,18 +2044,26 @@ async function ruleTests() {
     assert.equal(v.data.owner.hackatimeId, caps.p.hackatimeId);
     assert.ok(v.data.ship.ranges[caps.project].to);
   });
-  await test('approving more than Hackatime tracked takes a reason; less takes one too; the features are required', async () => {
-    let r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { hours: 14, features: FEATURES } });
+  const CAPS_NOTES = 'Played all five levels and read every devlog. The commits match them, but half of the levels are the tutorial’s.';
+  await test('approving more than Hackatime tracked takes a reason; less takes one too; the features and 100 characters of notes are required', async () => {
+    let r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { hours: 14, features: FEATURES, auditNote: AUDIT } });
     assert.equal(r.status, 422);
     assert.equal(r.data.field, 'justification');
     assert.match(r.data.error, /more than the 13 h that Hackatime tracked/);
-    r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { hours: 7, features: FEATURES } });
+    r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { hours: 7, features: FEATURES, auditNote: AUDIT } });
     assert.equal(r.data.field, 'justification');
     r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: {} });
     assert.equal(r.data.field, 'features');
     r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { features: 'fun game' } });
     assert.equal(r.data.field, 'features');
-    r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { hours: 7, justification: 'Half of the levels are the tutorial’s.', features: 'Procedurally generated levels and save files.', additional: 'Played all five levels.' } });
+    const deflated = { hours: 7, justification: 'Half of the levels are the tutorial’s.', features: 'Procedurally generated levels and save files.' };
+    r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: deflated });
+    assert.equal(r.data.field, 'auditNote');
+    r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { ...deflated, auditNote: 'Played all five levels.' } });
+    assert.equal(r.status, 422);
+    assert.equal(r.data.field, 'auditNote');
+    assert.match(r.data.error, /100 characters or more of justification notes/);
+    r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { ...deflated, auditNote: CAPS_NOTES } });
     assert.equal(r.status, 200, JSON.stringify(r.data));
     assert.equal(r.data.ship.approvedHours, 7);
     assert.equal(r.data.coins, 70);
@@ -2067,7 +2084,7 @@ async function ruleTests() {
     assert.doesNotMatch(text, /designing|AI coding|the caps/);
     assert.match(text, /Specific technical features: Procedurally generated levels and save files\./);
     assert.match(text, /Deflation justification: Deflated to 7 hours from 13 hours tracked\. Reviewer: Half of the levels are the tutorial’s\./);
-    assert.ok(text.includes(`Additional justification: Played all five levels. Game page: ${BASE}/play/${caps.id}. Devlogs: 1.`), text);
+    assert.ok(text.includes(`Additional justification: ${CAPS_NOTES} Game page: ${BASE}/play/${caps.id}. Devlogs: 1.`), text);
     assert.ok(!text.includes('This updates a project'));
   });
   await test('a re-ship counts only the time since the last approved ship, and its record says what it updates', async () => {
@@ -2078,7 +2095,7 @@ async function ruleTests() {
     assert.equal(r.data.ship.hours, 2);
     const q = ht.statsQueries.filter((x) => x.features === 'projects').at(-1);
     assert.ok(q.start_date, 'no start date for a re-ship');
-    const a = await call('POST', `/api/review/ships/${r.data.ship.id}/approve`, { token: ADMIN, body: { features: 'A boss fight with three phases.' } });
+    const a = await call('POST', `/api/review/ships/${r.data.ship.id}/approve`, { token: ADMIN, body: { features: 'A boss fight with three phases.', auditNote: AUDIT } });
     assert.equal(a.status, 200, JSON.stringify(a.data));
     const rec = await eventually(async () => {
       const g = await db.get('SELECT airtable_record_id FROM games WHERE id = $1', caps.id);

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // The decision on a waiting ship: approving it (hours, a bonus multiplier, the evidence
-// for the YSWS database, feedback) or sending it back with feedback. A
+// for the YSWS database, feedback) or sending it back with feedback. Both
+// need justification notes, as in Ari: internal, and 100 characters or more
+// to approve. A
 // reviewer can also send it to an admin, or report it as possible fraud,
 // with a reason (as in Terra). Emits done once it's decided or sent.
 const props = defineProps<{ data: any }>();
@@ -16,12 +18,16 @@ const matches: any[] = dup.matches || [];
 const allCleared = matches.every((m) => (dup.cleared || []).includes(`${m.source}:${m.id}`));
 
 const form = reactive<Record<string, any>>({
-  hours: String(suggested), multiplier: '1', justification: '', features: '', additional: '', feedback: '',
+  hours: String(suggested), multiplier: '1', justification: '', features: '', auditNote: '', feedback: '',
   duplicateJustification: allCleared ? dup.justification || '' : '', reason: '',
 });
 const errors = reactive<Record<string, string>>({
-  hours: '', multiplier: '', justification: '', features: '', additional: '', feedback: '', duplicateJustification: '', reason: '', kind: '', form: '',
+  hours: '', multiplier: '', justification: '', features: '', auditNote: '', feedback: '', duplicateJustification: '', reason: '', kind: '', form: '',
 });
+
+// Characters of justification notes an approval needs (src/ships.js).
+const AUDIT_MIN = 100;
+const auditLength = computed(() => [...form.auditNote.trim()].length);
 
 const hrs = computed(() => Number(form.hours) || 0);
 const fromHours = computed(() => Math.round(hrs.value * props.data.coinsPerHour));
@@ -92,7 +98,7 @@ async function approve() {
   }
   try {
     const r = await busy(approving, () => send(`/api/review/ships/${ship.id}/approve`, {
-      hours: form.hours, multiplier: form.multiplier, justification: form.justification, features: form.features, additional: form.additional, feedback: form.feedback,
+      hours: form.hours, multiplier: form.multiplier, justification: form.justification, features: form.features, auditNote: form.auditNote, feedback: form.feedback,
       duplicateJustification: matches.length ? form.duplicateJustification : undefined,
     }));
     burst(approveEl.value, 24);
@@ -116,7 +122,7 @@ async function hold() {
 
 async function reject() {
   try {
-    await busy(rejecting, () => send(`/api/review/ships/${ship.id}/reject`, { feedback: form.feedback }));
+    await busy(rejecting, () => send(`/api/review/ships/${ship.id}/reject`, { feedback: form.feedback, auditNote: form.auditNote }));
     toast('The ship was sent back with your feedback.');
     emit('done');
   } catch (err) {
@@ -155,9 +161,11 @@ async function reject() {
       <span class="error" data-error-for="features">{{ errors.features }}</span>
     </div>
     <div class="field">
-      <label>Additional justification <span class="subtle">(optional, for the YSWS database)</span></label>
-      <textarea v-model="form.additional" class="c-input area wide" name="additional" maxlength="2000" />
-      <span class="error" data-error-for="additional">{{ errors.additional }}</span>
+      <label>Justification notes</label>
+      <span class="hint">Internal: the maker never sees them. What you checked, and why the hours fit the work. An approval needs {{ AUDIT_MIN }} characters; they go to the YSWS database as the additional justification.</span>
+      <textarea v-model="form.auditNote" class="c-input area wide" name="auditNote" maxlength="2000" required />
+      <div class="counter" aria-live="polite">{{ auditLength }} / {{ AUDIT_MIN }} to approve</div>
+      <span class="error" data-error-for="auditNote">{{ errors.auditNote }}</span>
     </div>
     <div class="field">
       <label>Feedback for the maker</label>

@@ -365,7 +365,7 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
             <p v-if="data.ship.feedback" class="prose mt-8">{{ data.ship.feedback }}</p>
             <p v-if="data.ship.features" class="fine mt-8">Specific technical features: {{ data.ship.features }}</p>
             <p v-if="data.ship.justification" class="fine mt-8">Justification: {{ data.ship.justification }}</p>
-            <p v-if="data.ship.additional" class="fine mt-8">Additional justification: {{ data.ship.additional }}</p>
+            <p v-if="data.ship.auditNote" class="fine mt-8">Justification notes: {{ data.ship.auditNote }}</p>
             <p v-if="data.ship.duplicates?.justification" class="fine mt-8">Duplicate justification: {{ data.ship.duplicates.justification }}</p>
             <p v-if="data.sync" class="fine mt-8">Sync to the YSWS database: {{ data.sync.status }}{{ data.sync.error ? ` (${data.sync.error})` : '' }}</p>
           </div>
