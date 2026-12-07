@@ -138,9 +138,9 @@ const DESCRIPTION = 'Make a game in your browser, ship it, and get real things f
     </template>
     <template v-else-if="view.kind === 'ask'">
       <h1>Let the editor sign in as you?</h1>
-      <p class="lead">If you allow this, the Cupid editor at <strong>{{ host(origin) }}</strong> can publish games as <strong>{{ view.user.displayName }}</strong>{{ ` (@${view.user.username}).` }}</p>
+      <p class="lead">If you allow this, the Cupid editor at <strong>{{ host(origin) }}</strong> can post devlogs and games as <strong>{{ view.user.displayName }}</strong>{{ ` (@${view.user.username}).` }}</p>
       <ul>
-        <li>It can publish, update and remove your games, and post devlogs.</li>
+        <li>It can post devlogs (each one saves your game) and remove your games.</li>
         <li>It can see your coins and your ships.</li>
         <li>It can't ship, spend coins or change your account.</li>
         <li>You can sign it out any time on your account page.</li>

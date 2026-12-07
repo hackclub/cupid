@@ -26,7 +26,7 @@ async function start() {
 
 <template>
   <div class="signin-card">
-    <p>Your games are kept on {{ host }}, under your account. Sign in with your Hack Club account to publish your game, post devlogs and ship your game for coins.</p>
+    <p>Your games are kept on {{ host }}, under your account. Sign in with your Hack Club account to post devlogs and ship your game for coins.</p>
     <button type="button" class="btn hc-btn" @click="start"><EditorIcon name="heart" />Sign in with Hack Club</button>
     <p style="font-size: 12px">Don't have an account yet? You can make one in the window that opens. It's free.</p>
     <div class="field-error" role="alert">{{ error }}</div>

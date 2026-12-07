@@ -6,8 +6,9 @@
 // Rules (README.md, "The rules"): signed in on the site, verified and
 // YSWS-eligible with Hack Club, not banned by Hackatime, the game public
 // with a thumbnail, a description and a public code repository (with a
-// README), at least SHIP_MIN_HOURS of new coding time, and no other ship of
-// the game waiting.
+// README), a devlog since the last approved ship, at least SHIP_MIN_HOURS
+// of new coding time, and no other ship of the game waiting. Shipping lists
+// the game: in the gallery and on its owner's profile.
 //
 // Reviewers (and admins) work through the queue oldest first. Opening a
 // ship claims it for REVIEW_CLAIM_MINUTES so two reviewers don't do the
@@ -32,6 +33,7 @@ import { LIMITS, cleanText } from './validate.js';
 import { syncStatusOf } from './airtable.js';
 import { dmUser, esc, post, quote } from './slack.js';
 import { checkRepo, fewCommits, githubRepo } from './github.js';
+import { hasDevlogSinceShip } from './devlogs.js';
 import { ensureGamePushed } from './githubrepos.js';
 import { AI_SHARE, cappedSeconds, hoursDown, hoursOf as hours } from './hours.js';
 
@@ -136,6 +138,7 @@ export async function shipGame(ctx, id) {
   if (row.status !== 'public') throw new HttpError(409, 'This game is hidden right now, so it can’t be shipped.', { code: 'hidden' });
   if (!row.has_thumbnail) throw new HttpError(409, 'Give the game a thumbnail first. To add one, publish the game again from the editor with a thumbnail.', { code: 'no-thumbnail' });
   if (!row.description.trim()) throw new HttpError(409, 'Give the game a description first. Say what it is and how to play it.', { code: 'no-description' });
+  if (!await hasDevlogSinceShip(row.id)) throw new HttpError(409, 'Post a devlog from the editor first: say what you made since your last ship, with a screenshot.', { code: 'no-devlog' });
   const waiting = () => new HttpError(409, 'This game already has a ship waiting for review.', { code: 'pending' });
   if (await db.get("SELECT 1 FROM ships WHERE game_id = $1 AND status = 'pending'", id)) throw waiting();
   await rateLimit(`ship:u:${user.id}`, config.shipLimit, 'shipped');
@@ -218,6 +221,7 @@ export async function shipGame(ctx, id) {
       stats.since, JSON.stringify(categories), JSON.stringify(stats.perProject || {}), counted,
       JSON.stringify(projectRanges(stats, now)), fresh.hackatime_id, game.github_url, repo.checked ? repo.commits : null, now);
       await save(copy);
+      await db.run('UPDATE games SET listed = true WHERE id = $1', id);
       await post(ctx.config, 'reviewChannel', `A ship is waiting for review: “${esc(game.title)}” by ${esc(user.display_name)}. ${ctx.config.publicOrigin}/review`);
       return s;
     });
@@ -511,7 +515,7 @@ export async function rejectShip(ctx, id) {
         claimed_by = NULL, claimed_until = NULL
       WHERE id = $5 AND ${decidable(1, now)} RETURNING *`, user?.id ?? null, nameOf(user), now, feedback, ship.id);
     if (!row) throw await whyNot(ship.id, user);
-    await dmUser(ctx.config, row.user_id, `A reviewer sent “${esc(row.title)}” back. What to change:\n${quote(feedback)}\nFix it, publish it again and ship it: ${ctx.config.publicOrigin}/play/${row.game_id}`);
+    await dmUser(ctx.config, row.user_id, `A reviewer sent “${esc(row.title)}” back. What to change:\n${quote(feedback)}\nFix it, post a devlog from the editor and ship it again: ${ctx.config.publicOrigin}/play/${row.game_id}`);
     await logAction(actor, 'reject', `ship:${row.id}`, feedback.slice(0, 200));
     return row;
   });

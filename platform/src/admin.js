@@ -188,6 +188,19 @@ export async function adminHide(ctx, id) {
   return json({ id, status: 'hidden' });
 }
 
+/**
+ * POST /api/admin/games/<id>/listed {listed}: lists a game (in the gallery
+ * and on its owner's profile) or unlists it. Shipping lists a game by itself.
+ */
+export async function adminListGame(ctx, id) {
+  const { actor } = requireAdmin(ctx);
+  await requireGame(id);
+  const listed = (await readOptionalJson(ctx.request)).listed !== false;
+  await db.run('UPDATE games SET listed = $1 WHERE id = $2', listed, id);
+  await logAction(actor, listed ? 'list' : 'unlist', `game:${id}`);
+  return json({ id, listed });
+}
+
 /** Makes a game public again and closes its open reports. */
 export async function adminRestore(ctx, id) {
   const { actor } = requireAdmin(ctx);

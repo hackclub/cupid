@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Shipping, for the game's owner: the ship that waits for review (or what
 // the last one got), the new time against what a ship needs, what's still
-// missing, and the ship dialog (a note for the reviewer and a short survey).
+// missing (a devlog since the last approved ship, among others), and the
+// ship dialog (a short survey). Shipping lists the game in the gallery.
 const props = defineProps<{ game: any; config: any }>();
 const emit = defineEmits<{ shipped: [] }>();
 const route = useRoute();
@@ -22,6 +23,7 @@ const newH = computed(() => (props.game.newSeconds ?? Math.max(0, (props.game.tr
 const hackatimeUrl = computed(() => `/auth/hackatime?next=${encodeURIComponent(route.path)}`);
 const githubOn = computed(() => Boolean(props.config?.accounts?.github));
 const githubUrl = computed(() => `/auth/github?next=${encodeURIComponent(route.path)}`);
+const editorUrl = useEditorUrl();
 
 /** What a ship still needs: a line each (verify, hackatime and github are lines with links). */
 const missing = computed(() => {
@@ -32,9 +34,10 @@ const missing = computed(() => {
   if (!u.hackatime) list.push({ key: 'hackatime-link' });
   if (githubOn.value && !u.github) list.push({ key: 'github-link' });
   else if (!githubOn.value && !g.githubUrl) list.push({ key: 'repo', text: 'Waiting for a GitHub repository' });
-  if (!(g.hackatimeProjects || []).length) list.push({ key: 'projects', text: 'Publish it from the editor, which links its Hackatime project' });
-  if (!g.thumbnail) list.push({ key: 'thumbnail', text: 'Add a thumbnail (re-publish from the editor)' });
-  if (!g.description) list.push({ key: 'description', text: 'Add a description (re-publish from the editor)' });
+  if (!(g.hackatimeProjects || []).length) list.push({ key: 'projects', text: 'Post a devlog from the editor to link your Hackatime project' });
+  else if (!g.devlogSinceShip) list.push({ key: 'devlog-link' });
+  if (!g.thumbnail) list.push({ key: 'thumbnail', text: 'Add a cover: check “Also use it as the game’s cover” when you post a devlog' });
+  if (!g.description) list.push({ key: 'description', text: 'Add a description in Settings below' });
   if (!(newH.value >= min.value)) list.push({ key: 'hours', text: `Track at least ${min.value} h of new coding time` });
   return list;
 });
@@ -75,8 +78,8 @@ const shipOpen = ref(false);
 const shipBusy = ref(false);
 const surveyKey = ref(0);
 const dlg = ref<{ $el: HTMLElement } | null>(null);
-const form = reactive({ note: '', heard: '', doingWell: '', improve: '', nps: '' });
-const errors = reactive<Record<string, string>>({ note: '', nps: '', form: '' });
+const form = reactive({ heard: '', doingWell: '', improve: '', nps: '' });
+const errors = reactive<Record<string, string>>({ nps: '', form: '' });
 
 /** "How likely are you to recommend Cupid to a friend?", 10 down to 0. */
 const NPS = Array.from({ length: 11 }, (_, n) => ({ value: String(10 - n), label: n === 0 ? '10: very likely' : n === 10 ? '0: not likely' : String(10 - n) }));
@@ -84,7 +87,7 @@ const NPS = Array.from({ length: 11 }, (_, n) => ({ value: String(10 - n), label
 /** The API's message by its field (err.data.field) or in the form's error line, and a wiggle. */
 
 function openShip() {
-  Object.assign(form, { note: '', heard: '', doingWell: '', improve: '', nps: '' });
+  Object.assign(form, { heard: '', doingWell: '', improve: '', nps: '' });
   for (const k of Object.keys(errors)) errors[k] = '';
   surveyKey.value++;
   shipOpen.value = true;
@@ -95,7 +98,6 @@ async function ship() {
   shipBusy.value = true;
   try {
     await send(`/api/games/${props.game.id}/ships`, {
-      note: form.note,
       survey: { heard: form.heard, doingWell: form.doingWell, improve: form.improve },
       nps: form.nps,
     });
@@ -129,7 +131,7 @@ async function ship() {
         <div v-if="last?.status === 'rejected'" class="notice bad mt-8"><b>Your last ship needs changes: </b>{{ last.feedback || '' }}</div>
         <p v-else-if="last?.status === 'approved'" class="fine">Last ship approved: {{ hoursText(last.approvedHours) }}, {{ last.coins }} coins.</p>
         <div :class="['meter', { full: newH >= min }]" role="progressbar" aria-valuemin="0" :aria-valuemax="String(min)" :aria-valuenow="String(Math.round(newH * 10) / 10)"><i :style="{ width: meterWidth }" /></div>
-        <p class="fine">{{ hoursText(newH) }} / {{ min }} h coding time since last ship (art, sound and music tools don’t count).</p>
+        <p class="fine">{{ hoursText(newH) }} / {{ min }} h coding time since last ship.</p>
         <template v-if="missing.length">
           <p class="mt-8">Before you can ship:</p>
           <ul class="checklist">
@@ -137,6 +139,7 @@ async function ship() {
               <span v-if="c.key === 'verify-link'">Verify with Hack Club at <a href="https://auth.hackclub.com/" rel="noopener">auth.hackclub.com</a></span>
               <span v-else-if="c.key === 'hackatime-link'"><a :href="hackatimeUrl">Connect Hackatime</a></span>
               <span v-else-if="c.key === 'github-link'"><a :href="githubUrl">Connect GitHub</a> to create repositories automatically</span>
+              <span v-else-if="c.key === 'devlog-link'">Post a devlog from the <a :href="editorUrl">editor</a>{{ last?.status === 'approved' ? ' about what you worked on since your last ship' : '' }}</span>
               <template v-else>{{ c.text }}</template>
             </li>
           </ul>
@@ -146,13 +149,7 @@ async function ship() {
     </template>
 
     <AppDialog ref="dlg" v-model:open="shipOpen" title="Ship this version?" @submit="ship">
-      <p class="muted">A reviewer plays this exact version, reads your devlogs and checks your hours. You can keep working while you wait.</p>
-      <div class="field">
-        <label>Note for the reviewer <span class="subtle">(optional)</span></label>
-        <textarea v-model="form.note" class="c-input area wide" name="note" maxlength="2000" placeholder="What did you make? What should the reviewer try?" />
-        <CharCounter :value="form.note" :max="2000" />
-        <span class="error" data-error-for="note">{{ errors.note }}</span>
-      </div>
+      <p class="muted">A reviewer will play this exact version and read your devlogs when checking your hours. Shipping also lists your game in the gallery and on your profile. You can keep working while you wait.</p>
       <details :key="surveyKey" class="survey">
         <summary>Tell us about Cupid (optional)</summary>
         <div class="field"><label>How did you hear about Cupid?</label><input v-model="form.heard" class="c-input wide" name="heard" maxlength="500"></div>

@@ -154,7 +154,7 @@ async function publishGame() {
   const { code } = await (await fetch(`${base}/api/auth/editor/code`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, Cookie: cookie() }, body: JSON.stringify({ origin: 'http://localhost:8765', challenge }) })).json();
   const { token } = await (await fetch(`${base}/api/auth/editor/token`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:8765' }, body: JSON.stringify({ code, verifier }) })).json();
   const form = new FormData();
-  form.append('meta', JSON.stringify({ title: 'E2E', description: 'Prints, then draws pink.' }));
+  form.append('meta', JSON.stringify({ title: 'E2E', description: 'Prints, then draws pink.', devlog: 'First version.' }));
   form.append('game', new Blob([zip({
     'main.lua': `local t, said = 0, false
 function love.load() print("CUPID-E2E loaded " .. love.system.getOS()) end
@@ -162,6 +162,7 @@ function love.update(dt) t = t + dt; if t > 0.5 and not said then said = true; p
 function love.draw() love.graphics.clear(1, 0.24, 0.55) end`,
   })]), 'e2e.love');
   form.append('thumbnail', new Blob([coverPng(0)]), 't.png');
+  form.append('devlogImage', new Blob([coverPng(1)], { type: 'image/png' }), 'devlog.png');
   const res = await (await fetch(`${base}/api/games`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form })).json();
   if (!res.id) throw new Error(`Publishing failed: ${JSON.stringify(res)}`);
   return res.id;

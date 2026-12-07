@@ -398,11 +398,15 @@ async function connectHackatime(p, id = `ht-${p.username}`) {
 
 const love = (extra = {}) => zip({ 'main.lua': 'function love.draw() love.graphics.print("hi", 10, 10) end\n', 'conf.lua': 'function love.conf(t) t.window.title = "T" end\n', ...extra });
 
-function form(meta, game = love(), thumbnail = coverPng(1)) {
+// Every upload is a devlog too: meta.devlog (a default unless given; null for
+// none) and its screenshot (shot; null for none).
+function form(meta, game = love(), thumbnail = coverPng(1), shot = coverPng(2)) {
   const f = new FormData();
-  f.append('meta', typeof meta === 'string' ? meta : JSON.stringify(meta));
+  const m = typeof meta === 'string' ? meta : JSON.stringify(meta.devlog === null ? meta : { devlog: 'Worked on the game.', ...meta });
+  f.append('meta', m);
   if (game) f.append('game', new Blob([game]), 'game.love');
   if (thumbnail) f.append('thumbnail', new Blob([thumbnail], { type: 'image/png' }), 'thumbnail.png');
+  if (shot) f.append('devlogImage', new Blob([shot], { type: 'image/png' }), 'devlog.png');
   return f;
 }
 
@@ -412,6 +416,17 @@ async function publish(p, meta = {}, game, thumbnail) {
 
 // What a reviewer writes about a game for the YSWS record (required to approve).
 const FEATURES = 'Save files, a level editor and gamepad support.';
+
+/** A devlog on a game from the site's endpoint (uploads post their own). */
+async function postLog(p, gameId, body = 'More work on it.') {
+  const d = new FormData();
+  d.append('body', body);
+  d.append('image', new Blob([coverPng(3)], { type: 'image/png' }), 'shot.png');
+  return call('POST', `/api/games/${gameId}/devlogs`, { token: p.token, body: d });
+}
+
+/** Lists a game as an admin would (shipping lists it by itself). */
+const listGame = (id) => call('POST', `/api/admin/games/${id}/listed`, { token: ADMIN, body: { listed: true } });
 
 /** Sets a synced GitHub repository URL on a game in the DB (for ship/review tests). */
 async function giveRepo(p, gameId, url = `https://github.com/${p.username}/game-${gameId}`) {
@@ -682,6 +697,26 @@ async function tests() {
     // Games linked to a second project before linking was removed keep it; the hours tests below use one.
     await db.run('UPDATE games SET hackatime_projects = $1 WHERE id = $2', JSON.stringify(['jumpy', 'jumpy-desktop']), game.id);
   });
+  await test('every upload is a devlog: its text and a screenshot are required', async () => {
+    let r = await call('POST', '/api/games', { token: ada.token, body: form({ title: 'No log', devlog: null }) });
+    assert.equal(r.status, 422);
+    assert.equal(r.data.field, 'devlog');
+    r = await call('POST', '/api/games', { token: ada.token, body: form({ title: 'No shot' }, love(), coverPng(1), null) });
+    assert.equal(r.status, 422);
+    assert.equal(r.data.field, 'devlogImage');
+    r = await call('PUT', `/api/games/${game.id}`, { token: ada.token, body: form({ title: 'Jumpy', devlog: null }) });
+    assert.equal(r.status, 422);
+  });
+  await test('a game is unlisted until it ships: on its own page only', async () => {
+    assert.equal((await call('GET', `/api/games/${game.id}`)).data.game.listed, false);
+    assert.equal((await call('GET', `/api/games/${game.id}`)).status, 200);
+    assert.ok(!(await call('GET', '/api/games')).data.games.some((g) => g.id === game.id));
+    assert.ok(!(await call('GET', `/api/games?user=${ada.username}`)).data.games.some((g) => g.id === game.id));
+    assert.equal((await call('GET', `/api/users/${ada.username}`)).data.user.games, 0);
+    // Only admins list games by hand (shipping lists them: see the ship tests).
+    assert.equal((await call('POST', `/api/admin/games/${game.id}/listed`, { session: ada.session, body: { listed: true } })).status, 403);
+    assert.equal((await call('POST', `/api/admin/games/${game.id}/listed`, { token: ADMIN, body: { listed: true } })).data.listed, true);
+  });
   await test('the gallery lists, searches and filters by person; profiles count games', async () => {
     let r = await call('GET', '/api/games');
     assert.ok(r.data.games.some((g) => g.id === game.id));
@@ -748,8 +783,9 @@ async function tests() {
   });
   await test("devlogs show on the game, newest first, and in everyone's feed", async () => {
     const r = await call('GET', `/api/games/${game.id}/devlogs`);
-    assert.equal(r.data.devlogs.length, 2);
-    assert.equal(r.data.devlogs[0].body, 'New level art.');
+    // Each upload of the game posted one too.
+    assert.deepEqual(r.data.devlogs.slice(0, 2).map((d) => d.body), ['New level art.', 'Added double jump!']);
+    assert.ok(r.data.devlogs.slice(2).every((d) => d.body === 'Worked on the game.'));
     const feed = await call('GET', '/api/devlogs');
     assert.ok(feed.data.devlogs.some((d) => d.id === devlog.id && d.game.title === 'Jumpy'));
   });
@@ -991,14 +1027,16 @@ async function tests() {
     const bea = await signUp('bea3-t');
     assert.equal((await call('POST', `/api/games/${game.id}/ships`, { session: bea.session, body: {} })).status, 403);
   });
-  await test('ships the game with the hours since the last approved ship', async () => {
+  await test('ships the game with the hours since the last approved ship, and lists it', async () => {
     ht.user(ada.hackatimeId).projects.jumpy = 3 * 3600;
+    await call('POST', `/api/admin/games/${game.id}/listed`, { token: ADMIN, body: { listed: false } });
     const r = await call('POST', `/api/games/${game.id}/ships`, { session: ada.session, body: { note: 'Try the second level.', survey: { heard: 'A friend', improve: 'More examples' } } });
     assert.equal(r.status, 201, JSON.stringify(r.data));
     ship = r.data.ship;
     assert.equal(ship.status, 'pending');
     assert.equal(ship.hours, 3.3);
     assert.equal(ship.gameVersion, 2);
+    assert.equal((await call('GET', `/api/games/${game.id}`)).data.game.listed, true);
     const f = await call('GET', new URL(ship.fileUrl).pathname);
     assert.equal(f.status, 200);
     assert.equal(f.headers.get('access-control-allow-origin'), '*');
@@ -1059,7 +1097,7 @@ async function tests() {
     const r = await call('GET', `/api/review/ships/${ship.id}`, { session: rev.session });
     assert.equal(r.status, 200, JSON.stringify(r.data));
     assert.deepEqual(r.data.ship.breakdown, { jumpy: 3, 'jumpy-desktop': 0.3 });
-    assert.equal(r.data.devlogs.length, 2);
+    assert.ok(r.data.devlogs.some((d) => d.body === 'Added double jump!'));
     assert.equal(r.data.owner.username, ada.username);
     assert.equal(r.data.owner.verification, 'verified');
     assert.equal(r.data.owner.hackatimeTrust, 'blue');
@@ -1141,8 +1179,17 @@ async function tests() {
     assert.equal(r.status, 403);
     assert.equal(r.data.code, 'own-ship');
   });
-  await test('shipping again counts only time since the last approved ship', async () => {
+  await test('shipping again needs a devlog, and counts only time since the last approved ship', async () => {
     let r = await call('POST', `/api/games/${game.id}/ships`, { session: ada.session, body: {} });
+    assert.equal(r.status, 409);
+    assert.equal(r.data.code, 'no-devlog');
+    assert.equal((await call('GET', `/api/games/${game.id}`, { session: ada.session })).data.game.devlogSinceShip, false);
+    const d = new FormData();
+    d.append('body', 'Fixed the second level.');
+    d.append('image', new Blob([png(4, 4)], { type: 'image/png' }), 'fix.png');
+    assert.equal((await call('POST', `/api/games/${game.id}/devlogs`, { session: ada.session, body: d })).status, 201);
+    assert.equal((await call('GET', `/api/games/${game.id}`, { session: ada.session })).data.game.devlogSinceShip, true);
+    r = await call('POST', `/api/games/${game.id}/ships`, { session: ada.session, body: {} });
     assert.equal(r.status, 409);
     assert.equal(r.data.code, 'not-enough-hours');
     ht.user(ada.hackatimeId).projects.jumpy += 2 * 3600;
@@ -1864,11 +1911,12 @@ async function ruleTests() {
     assert.match(text, /Specific technical features: Procedurally generated levels and save files\./);
     assert.match(text, /Only coding counts: designing time \(art and sound\) is left out, and AI coding counts at a third, so the caps allow 7 hours\./);
     assert.match(text, /Deflation justification: Deflated to 7 hours from 13 hours tracked\. The caps allow 7 hours \(designing time not counted, AI coding counted at a third\)/);
-    assert.ok(text.includes(`Additional justification: Played all five levels. Game page: ${BASE}/play/${caps.id}. Devlogs: 0.`), text);
+    assert.ok(text.includes(`Additional justification: Played all five levels. Game page: ${BASE}/play/${caps.id}. Devlogs: 1.`), text);
     assert.ok(!text.includes('This updates a project'));
   });
   await test('a re-ship counts only the time since the last approved ship, and its record says what it updates', async () => {
     caps.ht.add(caps.project, 2 * HOUR);
+    assert.equal((await postLog(caps.p, caps.id, 'Added a boss fight.')).status, 201);
     const r = await ship(caps, { note: 'Added a boss fight.' });
     assert.equal(r.status, 201, JSON.stringify(r.data));
     assert.equal(r.data.ship.hours, 2);
@@ -2185,6 +2233,7 @@ async function socialTests() {
   section('Likes');
   const owner = await person(uniqueName('liked'));
   const liked = (await publish(owner, { title: 'Likeable' })).data.game;
+  await listGame(liked.id);
   const fan = await person(uniqueName('fan'));
   const fan2 = await signUp();
   await test('one like per person: liking, liking again, and taking it back', async () => {
@@ -2222,6 +2271,7 @@ async function socialTests() {
   });
   await test('"Most liked" sorts by likes', async () => {
     const other = (await publish(owner, { title: 'More liked' })).data.game;
+    await listGame(other.id);
     for (const p of [fan, fan2]) await call('POST', `/api/games/${other.id}/like`, { session: p.session, body: { liked: true } });
     const r = await call('GET', '/api/games?sort=liked&limit=48');
     assert.equal(r.data.sort, 'liked');

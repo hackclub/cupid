@@ -18,7 +18,7 @@ const VERIFICATION: Record<string, [string, string, string]> = {
   verified: ['Verified', 'green', 'You can ship games and order from the shop.'],
   pending: ['Being checked', 'yellow', 'Hack Club is checking your identity (usually 1–2 days).'],
   unverified: ['Not verified yet', 'orange', 'Verify your identity with Hack Club to ship games and order prizes. You only do this once for all Hack Club programs.'],
-  ineligible: ['Not eligible', 'bad', 'Your Hack Club account isn’t eligible for YSWS programs (ages 13–18 only). You can still make and publish games.'],
+  ineligible: ['Not eligible', 'bad', 'Your Hack Club account isn’t eligible for YSWS programs (ages 13–18 only). You can still make games and post devlogs.'],
 };
 const REASONS: Record<string, string> = { ship: 'Ship', bonus: 'Bonus', order: 'Order', refund: 'Refund', adjust: 'Correction' };
 const SHIP_LABEL: Record<string, string> = { pending: 'Waiting for review', approved: 'Shipped', rejected: 'Needs changes' };
@@ -124,6 +124,7 @@ const gameRows = computed(() => {
     const chips: [string, string][] = [];
     if (g.repo?.url && g.repo.upToDate) chips.push(['On GitHub', 'blue']);
     if (g.status !== 'public') chips.push(['Hidden', 'bad']);
+    else if (!g.listed && !ship) chips.push(['Unlisted', '']);
     if (ship) chips.push([SHIP_LABEL[ship.status] || ship.status, ship.status === 'approved' ? 'green' : ship.status === 'pending' ? 'yellow' : 'bad']);
     const repoError = g.repo?.error ? `GitHub sync failed (${g.repo.error}). Retrying automatically.` : '';
     const canDelete = !(g.approvedHours > 0) && !approvedGameIds.value.has(g.id);
@@ -249,7 +250,7 @@ const githubOn = computed(() => Boolean(config.value?.accounts.github));
 async function disconnectGithub() {
   await send('/api/account/github', undefined, 'DELETE').catch((e) => toast(e.message, 'bad'));
   if (account.value.user) account.value.user.github = null;
-  toast('GitHub is disconnected. Reconnect it before publishing or shipping. Your repositories stay on GitHub.');
+  toast('GitHub is disconnected. Reconnect it before posting devlogs or shipping. Your repositories stay on GitHub.');
 }
 
 // Hackatime.
@@ -375,7 +376,7 @@ async function deleteAccount() {
             <h2>Your games</h2>
             <a v-if="games.length || localRows.length" :href="editorUrl">Open editor</a>
           </div>
-          <p v-if="!games.length && !localRows.length" class="muted">You haven’t published a game yet. Make one in the editor, then press Publish. <a :href="editorUrl">Open the editor</a></p>
+          <p v-if="!games.length && !localRows.length" class="muted">You haven’t posted a game yet. Make one in the editor, then press Post devlog. <a :href="editorUrl">Open the editor</a></p>
           <div v-if="games.length" class="list">
             <div v-for="r in gameRows" :key="r.game.id" class="list-row managed">
               <NuxtLink class="list-row-main" :to="`/play/${r.game.id}`">
@@ -401,7 +402,7 @@ async function deleteAccount() {
                     <div class="title">{{ r.project.name }}</div>
                     <div v-if="r.meta" class="meta">{{ r.meta }}</div>
                   </div>
-                  <span class="c-chip">Not published</span>
+                  <span class="c-chip">No devlogs yet</span>
                 </a>
                 <div class="list-row-actions">
                   <button type="button" class="icon-action" title="Rename project" :aria-label="`Rename ${r.project.name}`" @click="manage?.openRenameLocal(r.entry)"><Icon name="edit" :size="14" /></button>

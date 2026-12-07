@@ -1,6 +1,8 @@
-// Devlogs: short updates on a game, with a required screenshot. Each one
-// records the hours Hackatime had tracked for the game when it was posted,
-// so the timeline shows how the time went. On the game's page, newest
+// Devlogs: short updates on a game, with a required screenshot. The editor
+// posts one with every upload of the game (games.js); this endpoint is
+// still there for the API. Each one records the hours Hackatime had tracked
+// for the game when it was posted, so the timeline shows how the time went.
+// A ship needs one since the last approved ship. On the game's page, newest
 // first, and on /devlogs for everyone's once the gallery is open (games.js).
 
 import { HttpError, json, readJson } from './http.js';
@@ -47,7 +49,7 @@ export async function listDevlogs(ctx) {
   const offset = Math.min(10000, Math.max(0, Number.parseInt(ctx.url.searchParams.get('cursor'), 10) || 0));
   const gallery = await galleryState();
   if (!gallery.open && !isAdmin(ctx)) return json({ devlogs: [], next: null, gallery });
-  const rows = await db.all(`${SELECT} WHERE g.status = 'public' AND u.status = 'active' ORDER BY d.created_at DESC, d.id DESC LIMIT $1 OFFSET $2`, limit + 1, offset);
+  const rows = await db.all(`${SELECT} WHERE g.status = 'public' AND g.listed AND u.status = 'active' ORDER BY d.created_at DESC, d.id DESC LIMIT $1 OFFSET $2`, limit + 1, offset);
   return json({ devlogs: rows.slice(0, limit).map((r) => view(r, ctx.origin)), next: rows.length > limit ? String(offset + limit) : null, gallery });
 }
 
@@ -117,4 +119,10 @@ export async function getDevlogImage(ctx, id) {
   const res = await serveFile('devlog', row.id, ctx.request, { 'Content-Type': IMAGE_TYPES[row.image_ext], 'Cache-Control': 'public, max-age=86400' });
   if (!res) throw new HttpError(404, 'That picture doesn’t exist.');
   return res;
+}
+
+/** Whether a game has a devlog since its last approved ship (or any, before its first). */
+export async function hasDevlogSinceShip(gameId) {
+  return Boolean(await db.get(`SELECT 1 FROM devlogs WHERE game_id = $1
+    AND created_at > COALESCE((SELECT MAX(created_at) FROM ships WHERE game_id = $1 AND status = 'approved'), 0) LIMIT 1`, gameId));
 }

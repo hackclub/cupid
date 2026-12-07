@@ -219,7 +219,7 @@ function readme(row, origin) {
   const desc = (row.description || '').trim();
   return `# ${row.title}\n\n${desc ? `${desc}\n\n` : ''}Play it on Cupid: ${origin}/play/${row.id}\n\n`
     + `Made with [Cupid](${origin}), a Hack Club program, in [LÖVE](https://love2d.org). `
-    + 'Cupid updates this repository each time the game is published from its editor, so changes made here on GitHub are replaced by the next publish.\n';
+    + 'Cupid updates this repository each time a devlog is posted from the game’s editor, so changes made here on GitHub are replaced by the next one.\n';
 }
 
 /** Makes the game's repository: cupid-<title>, or with a number when that's taken. */

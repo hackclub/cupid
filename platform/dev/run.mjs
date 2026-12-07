@@ -79,7 +79,7 @@ if (process.argv.includes('--seed')) {
     method: 'POST', headers: { Authorization: `Bearer ${env.ADMIN_TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ open: true }),
   }).catch(() => null);
   if (!opened?.ok) console.log("Couldn't open the gallery. Sign in as Ada and open it on /admin.");
-  const seed = spawn(process.execPath, [join(ROOT, 'scripts', 'seed.mjs'), `http://localhost:${port}`], { stdio: 'inherit' });
+  const seed = spawn(process.execPath, [join(ROOT, 'scripts', 'seed.mjs'), `http://localhost:${port}`], { stdio: 'inherit', env: { ...process.env, ADMIN_TOKEN: env.ADMIN_TOKEN } });
   seed.on('exit', (code) => console.log(code ? 'Seeding failed.' : `Seeded. Open http://localhost:${port}`));
 }
 

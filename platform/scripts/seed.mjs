@@ -102,13 +102,24 @@ for (const [i, ex] of index.entries()) {
   if (have.has(ex.name)) continue;
   const dir = join(examples, ex.id);
   const form = new FormData();
-  form.append('meta', JSON.stringify({ title: ex.name, description: `${ex.description}\n\nOne of the examples that come with the Cupid editor. Remix it to make it yours.`, hackatimeProject: `example-${ex.id}`, engineVersion: '12.0' }));
+  form.append('meta', JSON.stringify({ title: ex.name, description: `${ex.description}\n\nOne of the examples that come with the Cupid editor. Remix it to make it yours.`, hackatimeProject: `example-${ex.id}`, engineVersion: '12.0', devlog: 'The example as it comes with the editor.' }));
   form.append('game', new Blob([zip(filesOf(dir))]), `${ex.id}.love`);
   form.append('thumbnail', new Blob([coverPng(i)], { type: 'image/png' }), 'thumbnail.png');
+  form.append('devlogImage', new Blob([coverPng(i)], { type: 'image/png' }), 'devlog.png');
   const r = await fetch(`${base}/api/games`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
   const data = await r.json();
   if (!r.ok) throw new Error(`Publishing ${ex.name} failed: ${data.error}`);
   console.log(`Published ${ex.name}: ${base}/play/${data.id}`);
   n++;
+}
+// Games are unlisted until they're shipped; list the examples, as an admin
+// would, so the gallery has something in it (dev/run.mjs passes ADMIN_TOKEN).
+if (process.env.ADMIN_TOKEN) {
+  const all = await fetch(`${base}/api/account/games`, { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json());
+  for (const g of all.games || []) {
+    await fetch(`${base}/api/admin/games/${g.id}/listed`, {
+      method: 'POST', headers: { Authorization: `Bearer ${process.env.ADMIN_TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ listed: true }),
+    });
+  }
 }
 console.log(n ? `Seeded ${n} game(s).` : 'Nothing to seed: the examples are already there.');

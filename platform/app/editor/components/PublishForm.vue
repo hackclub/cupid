@@ -1,14 +1,15 @@
 <script setup>
-// The Publish dialog's form: who's publishing, the title, the description
-// and the thumbnail. PublishDialog.vue keeps the state; the thumbnail's
-// menu is its too ('choose-thumb' with the thumbnail button).
+// The Post devlog dialog's form: who's posting, what they worked on, a
+// screenshot, and (the first time, or under "Title and description") the
+// game page's title and description. PublishDialog.vue keeps the state; the
+// screenshot's menu is its too ('choose-thumb' with the screenshot button).
 import { ref, watch, onBeforeUnmount } from 'vue';
 import EditorIcon from './EditorIcon.vue';
 
 const props = defineProps({
   user: { type: Object, required: true },
   existing: { type: Object, default: null },
-  /** {blob, url, label} or null */
+  /** The screenshot: {blob, url, label} or null */
   thumb: { type: Object, default: null },
   progress: { type: String, default: '' },
   error: { type: String, default: '' },
@@ -16,13 +17,17 @@ const props = defineProps({
 });
 const title = defineModel('title', { type: String, default: '' });
 const description = defineModel('description', { type: String, default: '' });
+const devlog = defineModel('devlog', { type: String, default: '' });
+const cover = defineModel('cover', { type: Boolean, default: false });
 const emit = defineEmits(['choose-thumb', 'sign-out']);
 
+const devlogInput = ref(null);
 const titleInput = ref(null);
+const details = ref(null);
 const thumbBox = ref(null);
 const short = (url) => url.replace(/^https?:\/\//, '');
 
-// The thumbnail lights up when it changes.
+// The screenshot lights up when it changes.
 const pop = ref(false);
 let popTimer = 0;
 watch(() => props.thumb, (thumb) => {
@@ -31,37 +36,55 @@ watch(() => props.thumb, (thumb) => {
   popTimer = setTimeout(() => { pop.value = false; }, 400);
 }, { immediate: true });
 
-const focusTimer = setTimeout(() => titleInput.value?.focus(), 30);
+const focusTimer = setTimeout(() => devlogInput.value?.focus(), 30);
 onBeforeUnmount(() => {
   clearTimeout(focusTimer);
   clearTimeout(popTimer);
 });
 
-defineExpose({ focusTitle: () => titleInput.value?.focus() });
+defineExpose({
+  focusDevlog: () => devlogInput.value?.focus(),
+  focusTitle: () => {
+    if (details.value) details.value.open = true;
+    titleInput.value?.focus();
+  },
+});
 </script>
 
 <template>
   <div class="publish-who">
     <EditorIcon name="heart" :size="14" />
-    <span>Publishing as <strong>{{ user.displayName || user.username }}</strong> @{{ user.username }}</span>
+    <span>Posting as <strong>{{ user.displayName || user.username }}</strong> @{{ user.username }}</span>
     <span class="spacer" />
     <button type="button" class="btn small ghost" @click="emit('sign-out')">Sign out</button>
   </div>
   <div class="publish-grid">
-    <div style="display: grid; gap: 12px">
-      <div class="field"><label>Title</label><input ref="titleInput" v-model="title" class="input" :maxlength="String(limits.title)" aria-label="Title" spellcheck="true"></div>
-      <div class="field"><label>Description</label><textarea v-model="description" class="input" :maxlength="String(limits.description)" rows="4" placeholder="What is your game? How do you play it? List the keys, the goal and anything else that a player needs to know." aria-label="Description" /></div>
+    <div style="display: grid; gap: 12px; align-content: start">
+      <div class="field"><label>What did you work on?</label><textarea ref="devlogInput" v-model="devlog" class="input" :maxlength="String(limits.devlog)" rows="5" placeholder="What you built or fixed, and what you're working on next." aria-label="What did you work on?" spellcheck="true" /></div>
+      <template v-if="!existing">
+        <div class="field"><label>Game title</label><input ref="titleInput" v-model="title" class="input" :maxlength="String(limits.title)" aria-label="Game title" spellcheck="true"></div>
+        <div class="field"><label>Game description</label><textarea v-model="description" class="input" :maxlength="String(limits.description)" rows="3" placeholder="What is your game? How do you play it? List the keys, the goal and anything else that a player needs to know." aria-label="Game description" /></div>
+      </template>
     </div>
     <div class="field">
-      <label>Thumbnail</label>
-      <button ref="thumbBox" type="button" :class="['publish-thumb', { 'c-pop': pop }]" title="Choose a thumbnail" @click="emit('choose-thumb', thumbBox)">
-        <img v-if="thumb" :src="thumb.url" alt="Thumbnail">
-        <span v-else>No thumbnail<br>Click to choose one</span>
+      <label>Screenshot</label>
+      <button ref="thumbBox" type="button" :class="['publish-thumb', { 'c-pop': pop }]" title="Choose a screenshot" @click="emit('choose-thumb', thumbBox)">
+        <img v-if="thumb" :src="thumb.url" alt="Screenshot">
+        <span v-else>No screenshot<br>Click to choose one</span>
       </button>
-      <div class="setting-desc">{{ thumb ? thumb.label : 'People play games that have a picture more often. You need a thumbnail to ship your game.' }}</div>
+      <div class="setting-desc">{{ thumb ? thumb.label : 'Run the game and take a screenshot, or pick a picture from the project.' }}</div>
+      <label class="publish-check"><input v-model="cover" type="checkbox"> Also use it as the game’s cover</label>
     </div>
   </div>
-  <p v-if="existing" class="settings-note">Publishing again updates your game at <a :href="existing.url" target="_blank" rel="noopener">{{ short(existing.url) }}</a>.</p>
+  <details v-if="existing" ref="details" class="publish-details">
+    <summary>Game title and description</summary>
+    <div style="display: grid; gap: 12px; margin-top: 10px">
+      <div class="field"><label>Game title</label><input ref="titleInput" v-model="title" class="input" :maxlength="String(limits.title)" aria-label="Game title" spellcheck="true"></div>
+      <div class="field"><label>Game description</label><textarea v-model="description" class="input" :maxlength="String(limits.description)" rows="3" aria-label="Game description" /></div>
+    </div>
+  </details>
+  <p v-if="existing" class="settings-note">Posting adds this devlog and updates your game at <a :href="existing.url" target="_blank" rel="noopener">{{ short(existing.url) }}</a>.</p>
+  <p v-else class="settings-note">This action creates an <strong>Unlisted</strong> page for {{ title.trim() || 'your game' }}.</p>
   <div class="setting-desc" aria-live="polite">{{ progress }}</div>
   <div class="field-error" role="alert">{{ error }}</div>
 </template>

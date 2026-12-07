@@ -161,7 +161,7 @@ const TABS = [
           </div>
           <div v-else-if="empty" class="empty">
             <h3>{{ emptyQ ? `No games match “${emptyQ}”.` : 'No games here yet.' }}</h3>
-            <p class="muted">{{ emptyQ ? 'Try different words.' : 'Publish a game from the editor to appear here.' }}</p>
+            <p class="muted">{{ emptyQ ? 'Try different words.' : 'Ship a game to list it here.' }}</p>
           </div>
         </template>
       </div>

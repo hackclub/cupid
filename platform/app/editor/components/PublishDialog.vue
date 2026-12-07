@@ -1,6 +1,7 @@
 <script setup>
-// What the Publish dialog shows (publish.js mounts it in a ui.js dialog):
-// signing in, the form, and the game's link afterwards. Its buttons change
+// What the Post devlog dialog shows (publish.js mounts it in a ui.js
+// dialog): signing in, the form, and the game's link afterwards. Posting a
+// devlog uploads the game with it: the first one makes the game's page. Its buttons change
 // with what it shows, so they go in the dialog's own footer (footer). The
 // site's side (packing, uploading, deleting) is publish.js's: site.
 import { ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue';
@@ -27,9 +28,9 @@ const props = defineProps({
   pngBlob: { type: Function, required: true },
   /** Promise<Blob|null>: a screenshot of the running game. */
   screenshot: { type: Function, default: null },
-  /** {title, description}: the longest each can be. */
+  /** {title, description, devlog}: the longest each can be. */
   limits: { type: Object, required: true },
-  /** {published(), send({existing, user, title, description, thumbnail, say}), remove(game)} */
+  /** {published(), send({existing, user, title, description, devlog, shot, cover, say}), remove(game)} */
   site: { type: Object, required: true },
   /** The dialog's footer and form (elements), and its finish(value). */
   footer: { default: null },
@@ -46,7 +47,10 @@ const viewFor = (u) => (!u ? 'signin' : githubRequired.value && !u.github ? 'git
 const view = ref(viewFor(user.value)); // 'signin' | 'github' | 'form' | 'done'
 const title = ref(props.existing?.title || props.project.name);
 const description = ref(props.existing?.description || '');
-const thumb = shallowRef(null); // {blob, url, label}
+const devlog = ref('');
+// The first devlog's screenshot is the game's cover too, unless unticked.
+const cover = ref(!props.existing);
+const thumb = shallowRef(null); // the screenshot: {blob, url, label}
 const busy = ref(false);
 const progress = ref('');
 const error = ref('');
@@ -60,7 +64,7 @@ if (user.value) {
     if (!u && user.value) {
       user.value = null;
       view.value = 'signin';
-      toast('You were signed out of the site. Sign in again to publish.', { type: 'error' });
+      toast('You were signed out of the site. Sign in again to post.', { type: 'error' });
     } else if (u) {
       user.value = u;
       if (view.value !== 'done') view.value = viewFor(u);
@@ -69,7 +73,7 @@ if (user.value) {
 }
 
 // ---------------------------------------------------------------------------
-// The thumbnail: a screenshot of the running game, a PNG from the project, or none.
+// The screenshot: of the running game, or a PNG from the project.
 
 let unmounted = false;
 function setThumb(blob, label) {
@@ -89,16 +93,14 @@ function chooseThumb(anchor) {
     { label: 'Screenshot of the running game', icon: 'image', action: useScreenshot },
     ...(props.pngs.length ? [{ heading: 'From the project' }] : []),
     ...props.pngs.slice(0, 12).map((p) => ({ label: p, icon: 'image', action: () => setThumb(props.pngBlob(p), p) })),
-    '-',
-    { label: 'No thumbnail', icon: 'x', action: () => setThumb(null) },
   ]);
 }
 
-// Start with a screenshot when the game is running, else the first PNG called cover/thumbnail/icon.
+// Start with a screenshot when the game is running, else (the first time) the first PNG called cover/thumbnail/icon.
 new Promise((resolve) => resolve(props.screenshot?.())).catch(() => null).then((blob) => {
   if (thumb.value) return;
   if (blob) setThumb(blob, SHOT_LABEL);
-  else {
+  else if (!props.existing) {
     const guess = props.pngs.find((p) => /(cover|thumb|thumbnail|icon|screenshot|title)\.png$/i.test(p));
     if (guess) setThumb(props.pngBlob(guess), guess);
   }
@@ -126,12 +128,21 @@ async function onSignOut() {
 }
 
 // ---------------------------------------------------------------------------
-// Publishing, and removing the game
+// Posting, and removing the game
 
 async function doPublish() {
   if (busy.value || view.value !== 'form') return;
   const name = title.value.trim();
   error.value = '';
+  if (!devlog.value.trim()) {
+    error.value = 'Say what you worked on.';
+    formView.value?.focusDevlog();
+    return;
+  }
+  if (!thumb.value) {
+    error.value = 'Add a screenshot: run the game and take one, or pick a picture from the project.';
+    return;
+  }
   if (!name) {
     error.value = 'Give your game a title.';
     formView.value?.focusTitle();
@@ -144,7 +155,9 @@ async function doPublish() {
       user: user.value,
       title: name,
       description: description.value.trim(),
-      thumbnail: thumb.value?.blob || null,
+      devlog: devlog.value.trim(),
+      shot: thumb.value.blob,
+      cover: cover.value,
       say: (text) => { progress.value = text; },
     });
     result.value = res;
@@ -199,7 +212,7 @@ const actions = computed(() => {
   return [
     ...(existing.value ? [{ label: 'Remove from the site', value: 'delete', ghost: true, left: true }] : []),
     { label: 'Cancel', value: null, ghost: true },
-    { label: existing.value ? 'Update' : 'Publish', value: 'publish', primary: true, submit: true },
+    { label: 'Post devlog', value: 'publish', primary: true, submit: true },
   ];
 });
 
@@ -239,6 +252,8 @@ onBeforeUnmount(() => {
     ref="formView"
     v-model:title="title"
     v-model:description="description"
+    v-model:devlog="devlog"
+    v-model:cover="cover"
     :user="user"
     :existing="existing"
     :thumb="thumb"

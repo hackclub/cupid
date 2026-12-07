@@ -256,10 +256,10 @@ export async function getProfile(ctx, username) {
   const name = decodePart(username);
   const user = name === null ? null : await findUser(name);
   if (!user || user.status !== 'active') throw new HttpError(404, "There's no one here with that name.");
-  const games = (await db.get("SELECT COUNT(*) AS n FROM games WHERE owner_id = $1 AND status = 'public'", user.id)).n;
+  const games = (await db.get("SELECT COUNT(*) AS n FROM games WHERE owner_id = $1 AND status = 'public' AND listed", user.id)).n;
   const shipped = await db.get("SELECT COUNT(*) AS n, COALESCE(SUM(approved_seconds), 0) AS s FROM ships WHERE user_id = $1 AND status = 'approved'", user.id);
   const devlogs = (await db.get('SELECT COUNT(*) AS n FROM devlogs WHERE user_id = $1', user.id)).n;
-  const likes = (await db.get("SELECT COALESCE(SUM(likes), 0) AS n FROM games WHERE owner_id = $1 AND status = 'public'", user.id)).n;
+  const likes = (await db.get("SELECT COALESCE(SUM(likes), 0) AS n FROM games WHERE owner_id = $1 AND status = 'public' AND listed", user.id)).n;
   return json({
     user: {
       ...publicUser(user, ctx.origin),

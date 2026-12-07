@@ -98,10 +98,18 @@ export const lastStatus = () => current;
 // time on your other projects doesn't show up in this one.
 let openProject = () => null;
 
+// When the open project's last devlog was posted (0 for none, null when
+// unknown): the site answers with the time since then (sinceDevlog), for
+// the nudge on the Post devlog button.
+let devlogSince = () => null;
+export function trackDevlogSince(fn) {
+  devlogSince = fn;
+}
+
 /** Asks the site for today's time on the open project and how sending to Hackatime stands. */
 export async function refreshStatus() {
   try {
-    publish(await siteRequest('/api/heartbeats/status', { method: 'POST', body: { guest: guestToken(), since: todayStart(), project: openProject() || undefined } }));
+    publish(await siteRequest('/api/heartbeats/status', { method: 'POST', body: { guest: guestToken(), since: todayStart(), project: openProject() || undefined, devlogSince: devlogSince() ?? undefined } }));
   } catch (e) {
     publish({ error: e.message, code: e.data?.code });
   }
@@ -143,7 +151,7 @@ export function startHackatime({ projectName, root, current: currentFile }) {
     if (!isWrite && last.entity === path && time - last.time < SAME_FILE_EVERY) return;
     last = { entity: path, time };
     const heartbeat = { project: projectName(), entity: path, category: kind.category, language: kind.language, isWrite };
-    siteRequest('/api/heartbeats', { method: 'POST', body: { guest: guestToken(), since: todayStart(), heartbeat } })
+    siteRequest('/api/heartbeats', { method: 'POST', body: { guest: guestToken(), since: todayStart(), heartbeat, devlogSince: devlogSince() ?? undefined } })
       .then((r) => publish(r.status))
       .catch((e) => publish({ error: e.message, code: e.data?.code }));
   };

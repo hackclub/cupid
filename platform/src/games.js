@@ -4,7 +4,7 @@
 // and its public source.
 
 import { HttpError, json, readJson, readOptionalJson, withPublicCors } from './http.js';
-import { db, newId, rateLimit, ID_PATTERN } from './db.js';
+import { db, newId, nextId, rateLimit, ID_PATTERN } from './db.js';
 import { actorKey, avatarUrl, currentUser, hasRole, ipHash, isAdminToken, lockUser, requireUser } from './auth.js';
 import { readFile, save, serveFile, storeWith, sweepSoon } from './storage.js';
 import { MAX_TEXT_BYTES, inspectZip, readEntry } from './zip.js';
@@ -12,8 +12,9 @@ import { checkAddress, noteAddress } from './bans.js';
 import { gameHours, projectsOf, refreshGameHours } from './hackatime.js';
 import {
   LIMITS, REPORT_REASONS, USERNAME_RULES,
-  cleanTitle, cleanDescription, cleanNote, cleanEngineVersion, inspectPng,
+  cleanTitle, cleanDescription, cleanNote, cleanEngineVersion, cleanText, inspectImage, inspectPng,
 } from './validate.js';
+import { hasDevlogSinceShip } from './devlogs.js';
 
 const ID_RE = new RegExp(`^${ID_PATTERN}$`);
 const mb = (n) => `${Math.round((n / 1024 / 1024) * 10) / 10} MB`;
@@ -31,8 +32,8 @@ export function limits(config) {
   };
 }
 
-/** The most an upload's body can be (server.js cuts off longer ones): the game and a thumbnail. */
-export const uploadLimit = (config) => config.maxGameBytes + config.maxThumbnailBytes + 64 * 1024;
+/** The most an upload's body can be (server.js cuts off longer ones): the game, a thumbnail and the devlog's screenshot. */
+export const uploadLimit = (config) => config.maxGameBytes + config.maxThumbnailBytes + config.maxDevlogImageBytes + 64 * 1024;
 
 // ---------------------------------------------------------------------------
 // Rows and what the API shows of them
@@ -77,6 +78,7 @@ export function publicGame(row, origin) {
     playUrl: `${origin}/play/${row.id}`,
     sourceUrl: `${origin}/play/${row.id}/source`,
     approvedHours: Math.round((row.approved_seconds / 3600) * 10) / 10,
+    listed: Boolean(row.listed),
   };
   // Whether the person asking likes it (lists and pages for someone signed in).
   if (typeof row.liked === 'boolean') game.liked = row.liked;
@@ -205,7 +207,22 @@ async function readUpload(ctx) {
     thumbnail = new Uint8Array(await thumb.arrayBuffer());
     inspectPng(thumbnail);
   }
-  return { fields, gameBytes, thumbnail };
+
+  // Every upload is a devlog: what changed, and a screenshot. The game's
+  // page shows them as its timeline, and reviewers read them.
+  const devlogText = cleanText('devlog', typeof meta.devlog === 'string' ? meta.devlog : '', LIMITS.devlog, { required: true, label: 'devlog' });
+  const shot = form.get('devlogImage');
+  if (!shot || typeof shot === 'string' || !shot.size) throw new HttpError(422, 'Add a screenshot to post a devlog.', { field: 'devlogImage' });
+  if (shot.size > lim.devlogImageBytes) throw new HttpError(413, `The screenshot is ${mb(shot.size)}, but the limit is ${mb(lim.devlogImageBytes)}.`, { field: 'devlogImage' });
+  const devlogImage = new Uint8Array(await shot.arrayBuffer());
+  const devlog = { text: devlogText, image: devlogImage, kind: inspectImage(devlogImage) };
+  return { fields, gameBytes, thumbnail, devlog };
+}
+
+/** The devlog that comes with an upload, inside its transaction. */
+async function insertDevlog(devlogId, gameId, userId, devlog, version, seconds) {
+  await db.run(`INSERT INTO devlogs (id, game_id, user_id, body, image_ext, image_size, game_version, hackatime_seconds, created_at)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, devlogId, gameId, userId, devlog.text, devlog.kind.ext, devlog.image.length, version, seconds ?? null, Date.now());
 }
 
 /**
@@ -245,10 +262,11 @@ export async function getConfig(ctx) {
   });
 }
 
-/** The game's files to store: the .love, and the thumbnail if there is one. */
-const gameFiles = (id, gameBytes, thumbnail) => [
+/** The files to store: the .love, the thumbnail if there is one, and the devlog's screenshot. */
+const gameFiles = (id, gameBytes, thumbnail, devlogId, devlog) => [
   ['source', id, gameBytes, 'application/octet-stream'],
   ...(thumbnail ? [['thumbnail', id, thumbnail, 'image/png']] : []),
+  ['devlog', devlogId, devlog.image, devlog.kind.type, devlog.kind.ext],
 ];
 
 export async function publishGame(ctx) {
@@ -259,11 +277,12 @@ export async function publishGame(ctx) {
   await checkAddress(ctx, 'publish games');
   await rateLimit(`publish:u:${user.id}`, ctx.config.publishLimit, 'published');
   await noteAddress(ctx, user.id);
-  const { fields, gameBytes, thumbnail } = await readUpload(ctx);
+  const { fields, gameBytes, thumbnail, devlog } = await readUpload(ctx);
 
   const id = newId();
   const now = Date.now();
-  await storeWith(gameFiles(id, gameBytes, thumbnail), async (files) => {
+  const devlogId = await nextId('devlogs');
+  await storeWith(gameFiles(id, gameBytes, thumbnail, devlogId, devlog), async (files) => {
     if (!await lockUser(user.id)) throw new HttpError(401, 'You need to sign in first.', { code: 'sign-in' });
     const projects = await withProject(user.id, null, [], fields.hackatimeProject);
     await db.run(
@@ -272,6 +291,7 @@ export async function publishGame(ctx) {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1, 0, 'public', $9, $9, $10)`,
       id, user.id, fields.title, fields.description, fields.engineVersion,
       fields.remixOf, Boolean(thumbnail), gameBytes.length, now, JSON.stringify(projects));
+    await insertDevlog(devlogId, id, user.id, devlog, 1, null);
     for (const f of files) await save(f);
   });
   refreshGameHours(ctx.config, id, { force: true });
@@ -286,21 +306,23 @@ export async function updateGame(ctx, id) {
   await checkAddress(ctx, 'publish games');
   await rateLimit(`publish:u:${user.id}`, ctx.config.publishLimit, 'published');
   await noteAddress(ctx, user.id);
-  const { fields, gameBytes, thumbnail } = await readUpload(ctx);
+  const { fields, gameBytes, thumbnail, devlog } = await readUpload(ctx);
+  const devlogId = await nextId('devlogs');
 
   // An update without a thumbnail keeps the one the game has: the site's
   // thumbnail is the game's cover, and ships need one. remixOf is fixed when
   // a game is first published. A hidden game stays hidden until a moderator
   // restores it. Two updates at once each get their own version.
-  await storeWith(gameFiles(id, gameBytes, thumbnail), async (files) => {
+  await storeWith(gameFiles(id, gameBytes, thumbnail, devlogId, devlog), async (files) => {
     await lockUser(user.id);
     const updated = await db.get(
       `UPDATE games SET title = $1, description = $2, engine_version = $3,
          has_thumbnail = has_thumbnail OR $4, game_size = $5, version = version + 1, updated_at = $6,
          github_attempts = 0, github_next_at = 0
-       WHERE id = $7 AND owner_id = $8 RETURNING hackatime_projects`,
+       WHERE id = $7 AND owner_id = $8 RETURNING hackatime_projects, version, hackatime_seconds`,
       fields.title, fields.description, fields.engineVersion, Boolean(thumbnail), gameBytes.length, Date.now(), id, user.id);
     if (!updated) throw new HttpError(404, "This game doesn't exist, or it was deleted.");
+    await insertDevlog(devlogId, id, user.id, devlog, updated.version, updated.hackatime_seconds);
     const projects = projectsOf(updated);
     const next = await withProject(user.id, id, projects, fields.hackatimeProject);
     if (next.length !== projects.length) await db.run('UPDATE games SET hackatime_projects = $1 WHERE id = $2', JSON.stringify(next), id);
@@ -323,7 +345,7 @@ export async function patchGame(ctx, id) {
   const sets = [];
   const binds = [];
   if ('hackatimeProjects' in body) {
-    throw new HttpError(422, 'A game’s Hackatime project is set by the editor when you publish.', { field: 'hackatimeProjects' });
+    throw new HttpError(422, 'A game’s Hackatime project is set by the editor when you post a devlog.', { field: 'hackatimeProjects' });
   }
   if ('githubUrl' in body) {
     throw new HttpError(422, 'A game’s GitHub repository is created and updated automatically by Cupid.', { field: 'githubUrl' });
@@ -385,7 +407,8 @@ export async function listGames(ctx) {
   const gallery = await galleryState();
   if (!gallery.open && !username && !isAdmin(ctx)) return json({ sort, q, games: [], next: null, gallery });
 
-  const where = ["g.status = 'public'", "u.status = 'active'"];
+  // Unlisted games (not shipped yet) are only on their own page.
+  const where = ["g.status = 'public'", 'g.listed', "u.status = 'active'"];
   const user = currentUser(ctx);
   const binds = user ? [user.id] : [];
   if (q) {
@@ -448,6 +471,8 @@ export async function getGame(ctx, id) {
     // The time since the last approved ship: what a ship would have now.
     game.newSeconds = row.hackatime_new_seconds ?? null;
     game.shippedSeconds = row.shipped_seconds;
+    // A ship needs a devlog since the last approved one.
+    game.devlogSinceShip = await hasDevlogSinceShip(id);
   }
   return json({ game });
 }

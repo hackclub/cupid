@@ -49,7 +49,7 @@ onBeforeUnmount(() => {
   </div>
   <div class="signin-card">
     <p><strong>Connect GitHub to create repositories automatically.</strong></p>
-    <p style="font-size: 12px">Cupid handles GitHub for you — each game gets a public repository that updates automatically every time you publish.</p>
+    <p style="font-size: 12px">Cupid handles GitHub for you — each game gets a public repository that updates automatically every time you post a devlog.</p>
     <button type="button" class="btn pink" @click="start">
       <EditorIcon name="github" />
       {{ waiting ? 'Open GitHub window again' : 'Connect GitHub' }}

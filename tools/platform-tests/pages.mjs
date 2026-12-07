@@ -426,9 +426,10 @@ async function main() {
       const ada = await signUp('ada-pages', 'adapages');
       const token = await editorToken(ada.session);
       const f = new FormData();
-      f.append('meta', JSON.stringify({ title: 'Jumpy "<b>"', description: 'Jump over "<i>everything</i>".' }));
+      f.append('meta', JSON.stringify({ title: 'Jumpy "<b>"', description: 'Jump over "<i>everything</i>".', devlog: 'First version.' }));
       f.append('game', new Blob([zip({ 'main.lua': 'function love.draw() end\n' })]), 'game.love');
       f.append('thumbnail', new Blob([coverPng(1)], { type: 'image/png' }), 'thumbnail.png');
+      f.append('devlogImage', new Blob([coverPng(2)], { type: 'image/png' }), 'devlog.png');
       const pub = await call('POST', '/api/games', { token, body: f });
       assert.equal(pub.status, 201, pub.text);
       const id = pub.data.game?.id ?? pub.data.id;
@@ -439,6 +440,8 @@ async function main() {
       assert.match(r.text, /<meta property="og:title" content="Jumpy &quot;(?:<|&lt;)b(?:>|&gt;)&quot;">/);
       assert.match(r.text, /<meta (?:name="description"|property="og:description") content="Jump over &quot;(?:<|&lt;)i(?:>|&gt;)everything(?:<|&lt;)\/i(?:>|&gt;)&quot;\.">/);
       assert.ok(r.text.includes(`<meta property="og:image" content="${BASE}/api/games/${id}/thumbnail.png?v=`), 'no og:image');
+      // Not shipped yet, so unlisted: search engines are asked to leave it out.
+      assert.match(r.text, /<meta name="robots" content="noindex">/);
       const source = await call('GET', `/play/${id}/source`);
       assert.equal(source.status, 200);
       assert.match(source.text, /class="topbar"/);

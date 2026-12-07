@@ -1130,7 +1130,7 @@ function love.draw()
 end
 ```
 
-Play a round, grab a few coins, try to survive as long as you can, and press [[F5]] to restart the whole game. When it reloads, you'll notice your best score is still sitting there on the title screen! On Cupid, saves are stored in each player's browser, so everyone who plays your published game keeps their own high score. You can use this save stuff like progression, stats, etc. permanently!
+Play a round, grab a few coins, try to survive as long as you can, and press [[F5]] to restart the whole game. When it reloads, you'll notice your best score is still sitting there on the title screen! On Cupid, saves are stored in each player's browser, so everyone who plays your game keeps their own high score. You can use this save stuff like progression, stats, etc. permanently!
 
 ::: checkpoint
 
@@ -1145,4 +1145,4 @@ Once you've got Coin Chase working, try messing with it before starting your own
 
 Keep the [cupid.lua reference](/docs/cupid) and the [LÖVE wiki](https://love2d.org/wiki/Main_Page) handy while you experiment. The `cupid.lua` reference is also in the editor's **Docs** tab. Drop by [#cupid-help](https://hackclub.enterprise.slack.com/archives/C0CPBU1H4P4) on Slack whenever you want help or feedback.
 
-When you have a game of your own ready (this tutorial doesn't count!), publish it from the editor, then click **Ship this version** on its page to earn coins toward prizes. Check the [FAQ](/#faq) to see what counts.
+When you start a game of your own (this tutorial doesn't count!), click **Post devlog** in the editor as you build to share short updates and screenshots. Your first devlog creates the game's page, unlisted until you ship. When you're ready, click **Ship this version** on that page to earn coins toward prizes. Check the [FAQ](/#faq) to see what counts.

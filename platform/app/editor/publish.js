@@ -2,10 +2,12 @@
 // remixing games from it.
 //
 //   publishDialog({ project, files, screenshot, platformUrl })
-//     The Publish dialog. Games belong to accounts on the site, so it asks
-//     you to sign in with Hack Club first (account.js). Then: a title, a
-//     description and a thumbnail (a screenshot of the running game, a PNG
-//     from the project, or none), and it uploads the project as a .love.
+//     The Post devlog dialog. Games belong to accounts on the site, so it
+//     asks you to sign in with Hack Club first (account.js). Then: what you
+//     worked on and a screenshot (of the running game, or a PNG from the
+//     project), and the first time the game's title and description; it
+//     uploads the project as a .love with the devlog. The first one makes
+//     the game's page, unlisted until it's shipped.
 //     Which game a project was published as is kept in localStorage under
 //     "cupid-editor.published" ({[projectId]: {id, url, ...}}), so
 //     publishing the same project again updates the game (same link).
@@ -18,8 +20,8 @@
 //     (<editor>#remix=<id>). Call rememberRemix(newProjectId, id) after
 //     creating it so its first publish records the remix.
 //
-// Shipping (asking for review, to earn coins) happens on the site, on the
-// game's page: the dialog links there when it's done.
+// Shipping (asking for review, to earn coins, which lists the game) happens
+// on the site, on the game's page: the dialog links there when it's done.
 //
 // The dialog's content is a Vue component (components/PublishDialog.vue,
 // with PublishSignIn, PublishForm and PublishDone); this module talks to
@@ -40,6 +42,8 @@ const MAX_GAME_BYTES = 25 * 1024 * 1024;
 const MAX_THUMBNAIL_BYTES = 1024 * 1024;
 const MAX_TITLE = 60;
 const MAX_DESCRIPTION = 1000;
+const MAX_DEVLOG = 2000;
+const MAX_SHOT_BYTES = 2 * 1024 * 1024;
 export const ENGINE_VERSION = '12.0';
 
 const baseUrl = (url) => String(url || settings.get('platformUrl') || '').replace(/\/+$/, '');
@@ -124,11 +128,13 @@ const isPng = (bytes) => bytes?.length > 8 && bytes[0] === 0x89 && bytes[1] === 
  * the site's .status and .data; .gone when existing isn't on the site
  * anymore or belongs to another account (it's forgotten then).
  */
-async function sendGame({ base, project, files, existing, user, title, description, thumbnail, say }) {
+async function sendGame({ base, project, files, existing, user, title, description, devlog, shot, cover, say }) {
+  const thumbnail = cover ? shot : null;
   say('Packing the game…');
   const love = await buildLove(files);
   if (love.length > MAX_GAME_BYTES) throw new Error(`The packed game is ${formatBytes(love.length)}, but the limit is 25 MB. Remove files that the game doesn't use, or make its images and sounds smaller.`);
-  if (thumbnail && thumbnail.size > MAX_THUMBNAIL_BYTES) throw new Error('The thumbnail is bigger than 1 MB. Pick a smaller one.');
+  if (shot.size > MAX_SHOT_BYTES) throw new Error('The screenshot is bigger than 2 MB. Pick a smaller one.');
+  if (thumbnail && thumbnail.size > MAX_THUMBNAIL_BYTES) throw new Error('A cover can be at most 1 MB, and this screenshot is bigger. Untick “Also use it as the game’s cover”, or pick a smaller one.');
   const form = new FormData();
   form.append('meta', JSON.stringify({
     title,
@@ -137,9 +143,11 @@ async function sendGame({ base, project, files, existing, user, title, descripti
     remixOf: existing ? undefined : remixOf(project.id) || undefined,
     // The project name its Hackatime heartbeats use (hackatime.js).
     hackatimeProject: project.name,
+    devlog,
   }));
   form.append('game', new Blob([love], { type: 'application/zip' }), 'game.love');
   if (thumbnail) form.append('thumbnail', thumbnail, 'thumbnail.png');
+  form.append('devlogImage', shot, 'devlog.png');
   const onProgress = (f) => say(f < 1 ? `Uploading… ${Math.round(f * 100)}%` : 'Saving…');
   let res;
   if (existing) {
@@ -148,7 +156,7 @@ async function sendGame({ base, project, files, existing, user, title, descripti
     } catch (e) {
       if (e.status !== 404 && e.status !== 403) throw e;
       savePublished(project.id, null);
-      throw Object.assign(new Error(e.status === 404 ? "That game isn't on the site anymore. Press Publish to publish it as a new game." : 'That game belongs to another account. Press Publish to publish it as a new game.'), { gone: true });
+      throw Object.assign(new Error(e.status === 404 ? "That game isn't on the site anymore. Press Post devlog to make it a new game." : 'That game belongs to another account. Press Post devlog to make it a new game.'), { gone: true });
     }
   } else {
     res = await upload('POST', `${base}/api/games`, form, accountToken(base), onProgress);
@@ -193,7 +201,7 @@ export async function publishDialog({ project, files, screenshot, platformUrl } 
   const body = document.createElement('div');
   let app = null;
   const done = openDialog({
-    title: existing ? 'Update your game' : 'Publish your game',
+    title: 'Post a devlog',
     body,
     className: 'publish-dialog',
     wide: true,
@@ -215,7 +223,7 @@ export async function publishDialog({ project, files, screenshot, platformUrl } 
         pngs,
         pngBlob: (p) => new Blob([asBytes(files[p])], { type: 'image/png' }),
         screenshot,
-        limits: { title: MAX_TITLE, description: MAX_DESCRIPTION },
+        limits: { title: MAX_TITLE, description: MAX_DESCRIPTION, devlog: MAX_DEVLOG },
         site,
         footer,
         form: dlg.querySelector('form'),

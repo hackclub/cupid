@@ -42,14 +42,14 @@ const unsaved = computed(() => state.dirty.size > 0);
       <button id="btn-pause" class="icon-btn" type="button" :title="paused ? 'Resume (F8)' : 'Pause (F8)'" :aria-label="paused ? 'Resume' : 'Pause'" :aria-pressed="String(paused)" :disabled="!canPause" @click="togglePause"><EditorIcon :name="paused ? 'play' : 'pause'" /></button>
     </div>
     <span class="topbar-sep" aria-hidden="true" />
-    <div class="toolbar site-actions" role="toolbar" aria-label="Publish and account">
+    <div class="toolbar site-actions" role="toolbar" aria-label="Devlog and account">
       <button
         id="btn-publish"
         class="btn cta"
         type="button"
-        :title="state.published ? `Update ${state.published.url.replace(/^https?:\/\//, '')}` : 'Publish this game to Cupid to share and ship it'"
+        :title="state.devlogNudge ? `${state.devlogNudge} of coding since your last devlog` : 'Say what you worked on, with a screenshot. It saves the game to its page on Cupid.'"
         @click="publish"
-      ><EditorIcon name="rocket" :size="14" /><span class="label">{{ state.published ? 'Update' : 'Publish' }}</span></button>
+      ><EditorIcon name="pencil" :size="14" /><span class="label">Post devlog</span><span v-if="state.devlogNudge" class="devlog-nudge">{{ state.devlogNudge }}</span></button>
       <EditorAccount />
     </div>
     <span class="topbar-sep" aria-hidden="true" />

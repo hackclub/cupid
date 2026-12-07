@@ -251,16 +251,25 @@ function hackatimeState(config, user) {
   return 'connected';
 }
 
-async function statusOf(config, owner, user, since, project = null) {
+/**
+ * devlogSince: when the project's last devlog was posted (0 for none). With
+ * it, sinceDevlog is the time on the project since then, for the editor's
+ * nudge (heartbeats are kept a week, so at most a week's).
+ */
+async function statusOf(config, owner, user, since, project = null, devlogSince = null) {
   const waiting = user
     ? (await db.get('SELECT COUNT(*)::int AS n FROM heartbeats WHERE user_id = $1 AND sent_at IS NULL AND flag IS NULL AND NOT refused', user.id)).n
     : (await db.get('SELECT COUNT(*)::int AS n FROM heartbeats WHERE guest_id = $1', owner.id)).n;
-  return {
+  const out = {
     seconds: await secondsSince(owner, since, project),
     waiting,
     signedIn: Boolean(user),
     hackatime: user ? hackatimeState(config, user) : null,
   };
+  if (project && devlogSince != null && Number.isFinite(Number(devlogSince))) {
+    out.sinceDevlog = await secondsSince(owner, Math.max(Date.now() - 7 * DAY_MS, Number(devlogSince)), project);
+  }
+  return out;
 }
 
 /**
@@ -299,7 +308,7 @@ export async function record(ctx) {
     if (owners.user && !flag) await noteDailyActivity(owners.user.id, now);
     stored = true;
   });
-  return json({ stored, status: await statusOf(ctx.config, owner, owners.user, sinceOf(body.since, now), hb.project) });
+  return json({ stored, status: await statusOf(ctx.config, owner, owners.user, sinceOf(body.since, now), hb.project, body.devlogSince) });
 }
 
 /**
@@ -312,7 +321,7 @@ export async function status(ctx) {
   const owners = who(ctx, body);
   await rateLimit(`heartbeats-status:ip:${ipHash(ctx)}`, 600, 'checked your coding time');
   if (owners.user && owners.guestId) await claimGuest(owners.guestId, owners.user.id);
-  return json(await statusOf(ctx.config, ownerOf(owners), owners.user, sinceOf(body.since, Date.now()), text(body.project, 200, 'project') || null));
+  return json(await statusOf(ctx.config, ownerOf(owners), owners.user, sinceOf(body.since, Date.now()), text(body.project, 200, 'project') || null, body.devlogSince));
 }
 
 /** POST /api/heartbeats/claim {guest} (signed in): the guest's heartbeats become the account's. {moved} */

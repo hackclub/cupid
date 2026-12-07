@@ -57,7 +57,7 @@ import * as hackclub from './hackclub.js';
 import * as hackatime from './hackatime.js';
 import * as heartbeats from './heartbeats.js';
 import {
-  adminStats, adminReports, adminHide, adminRestore, adminDelete, adminUsers, adminUser, adminSetRole,
+  adminStats, adminReports, adminHide, adminRestore, adminListGame, adminDelete, adminUsers, adminUser, adminSetRole,
   adminBan, adminUnban, adminDeleteUser, adminAdjustCoins, adminRemoveAvatar, adminBanAddress, adminUnbanAddress, adminAddressBans,
   adminLog, adminSync, adminSyncRetry, adminRequestInfo, adminRestoreComment, adminGallery,
 } from './admin.js';
@@ -159,6 +159,7 @@ const API = [
   ['POST', /^\/api\/admin\/addresses\/unban$/, adminUnbanAddress],
   ['POST', new RegExp(`^/api/admin/games/${ID}/hide$`), adminHide],
   ['POST', new RegExp(`^/api/admin/games/${ID}/restore$`), adminRestore],
+  ['POST', new RegExp(`^/api/admin/games/${ID}/listed$`), adminListGame],
   ['DELETE', new RegExp(`^/api/admin/games/${ID}$`), adminDelete],
   ['POST', new RegExp(`^/api/admin/comments/${NUM}/restore$`), adminRestoreComment],
   ['GET', /^\/api\/admin\/users$/, adminUsers],

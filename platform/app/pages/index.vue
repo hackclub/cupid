@@ -158,6 +158,7 @@ const publishedRows = computed(() => (myGames.value || []).map((g) => {
   const chips: [string, string][] = [];
   if (ship) chips.push(SHIP_LABEL[ship.status] || [ship.status, '']);
   if (g.status !== 'public') chips.push(['Hidden', 'bad']);
+  else if (!g.listed && !ship) chips.push(['Unlisted', '']);
 
   const feedback = ship?.status === 'rejected' && ship.feedback ? ship.feedback : '';
   const repoError = g.repo?.error ? 'GitHub sync failed. Retrying automatically.' : '';
@@ -188,7 +189,7 @@ const localRows = computed(() => localProjects.value.map((entry) => {
     project,
     href: projectHref(project.id),
     meta: meta.join(' · '),
-    chips: [['Not published', '']] as [string, string][],
+    chips: [['No devlogs yet', '']] as [string, string][],
   };
 }));
 
@@ -296,11 +297,11 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
           <p class="lead">
             <template v-if="user.hackatimeBanned">Hackatime has banned your account, so shipping and shop orders are disabled. <NuxtLink to="/account">See your account</NuxtLink>.</template>
             <template v-else-if="rejectedGame">A reviewer asked for changes on <NuxtLink :to="`/play/${rejectedGame.game.id}`">{{ rejectedGame.game.title }}</NuxtLink>.</template>
-            <template v-else-if="user.verification === 'unverified' && (needsHackatime || needsGithub)">Finish setup on your <NuxtLink to="/account">account page</NuxtLink> ({{ joinList(setupMissing) }}) to publish, ship games, and order prizes.</template>
+            <template v-else-if="user.verification === 'unverified' && (needsHackatime || needsGithub)">Finish setup on your <NuxtLink to="/account">account page</NuxtLink> ({{ joinList(setupMissing) }}) to post devlogs, ship games, and order prizes.</template>
             <template v-else-if="user.verification === 'unverified'"><NuxtLink to="/account">Verify with Hack Club</NuxtLink> to ship games and order prizes.</template>
             <template v-else-if="user.verification === 'pending'">Hack Club is checking your verification.<template v-if="needsHackatime && needsGithub"> <NuxtLink to="/account">Connect Hackatime and GitHub</NuxtLink> in the meantime so your coding hours count and repositories are created automatically.</template><template v-else-if="needsHackatime"> <NuxtLink to="/account">Connect Hackatime</NuxtLink> in the meantime so your coding hours count.</template><template v-else-if="needsGithub"> <a href="/auth/github?next=/">Connect GitHub</a> in the meantime to create repositories automatically.</template></template>
-            <template v-else-if="user.verification === 'ineligible' && needsGithub"><a href="/auth/github?next=/">Connect GitHub</a> to create repositories automatically when you publish games.</template>
-            <template v-else-if="user.verification === 'ineligible'">Your Hack Club account isn’t eligible for YSWS prizes (ages 13 to 18). You can still build and publish games.</template>
+            <template v-else-if="user.verification === 'ineligible' && needsGithub"><a href="/auth/github?next=/">Connect GitHub</a> to create repositories automatically when you post devlogs.</template>
+            <template v-else-if="user.verification === 'ineligible'">Your Hack Club account isn’t eligible for YSWS prizes (ages 13 to 18). You can still build games and post devlogs.</template>
             <template v-else-if="needsHackatime && needsGithub"><NuxtLink to="/account">Connect Hackatime and GitHub</NuxtLink> so your coding hours count and repositories are created automatically.</template>
             <template v-else-if="needsHackatime"><NuxtLink to="/account">Connect Hackatime</NuxtLink> so your coding hours count toward ships.</template>
             <template v-else-if="needsGithub"><a href="/auth/github?next=/">Connect GitHub</a> to create repositories automatically.</template>
@@ -309,7 +310,7 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
             <template v-else-if="pinnedGoal && canOrder(pinnedGoal)">You have enough coins for <NuxtLink to="/shop">{{ pinnedGoal.name }}</NuxtLink>.</template>
             <template v-else-if="pinnedGoal && pinnedGoal.price > coins">{{ formatCount(pinnedGoal.price - coins) }} more coin{{ pinnedGoal.price - coins === 1 ? '' : 's' }} until <NuxtLink to="/shop">{{ pinnedGoal.name }}</NuxtLink>.</template>
             <template v-else-if="gamesLoading">Open the editor to keep building, or browse the shop to spend your coins.</template>
-            <template v-else-if="!myGames?.length && localRows.length">Keep building in the editor, then publish your project once you have {{ minHoursText }} of coding time to ship it.</template>
+            <template v-else-if="!myGames?.length && localRows.length">Keep building, and post a devlog from the editor when you have something to show. You can ship once you have {{ minHoursText }} of coding time.</template>
             <template v-else-if="!myGames?.length">Start a game in the editor, or follow <NuxtLink to="/guides/first-game">the first guide</NuxtLink> to build Coin Chase.</template>
             <template v-else-if="coins > 0 && closestPrize">{{ formatCount(closestPrize.price - coins) }} more coin{{ closestPrize.price - coins === 1 ? '' : 's' }} until <NuxtLink to="/shop">{{ closestPrize.name }}</NuxtLink>.</template>
             <template v-else>Keep building in the editor, then open a game’s page to ship it once you have {{ minHoursText }} of coding time.</template>
@@ -396,12 +397,12 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
             <NuxtLink v-if="!localRows.length" class="text-link" to="/account">All {{ myGames?.length }} games</NuxtLink>
             <button v-else type="button" class="text-link" @click="showAllGames = true">Show all {{ gameRows.length }}</button>
           </p>
-          <p v-if="localRows.length" class="fine mt-8">Unpublished projects are saved in this browser. Open one in the editor to keep building or publish it.</p>
+          <p v-if="localRows.length" class="fine mt-8">Projects with no devlogs yet are saved in this browser. Open one in the editor to keep building or post your first devlog.</p>
           <p v-else-if="myShips && !myShips.length" class="fine mt-8">Open a game to check its hours and ship it for coins.</p>
         </template>
         <div v-else class="empty home-empty">
           <h3>No games yet</h3>
-          <p class="muted">Build a game in the browser editor. Projects with tracked time show up here, and you can click Publish to share and ship them for coins.</p>
+          <p class="muted">Start a game in the browser editor, and it will show up here once it has tracked time. Post devlogs as you go, then ship your game for coins.</p>
           <div class="row center mt-16">
             <a class="c-btn primary" :href="editorUrl">Open the editor</a>
             <NuxtLink class="c-btn" to="/guides/first-game">Read the first guide</NuxtLink>
@@ -434,13 +435,13 @@ const DESCRIPTION = 'A free Hack Club program for ages 13–18. Build a LÖVE ga
               </div>
             </div>
           </div>
-          <p class="fine mt-8">Saved in this browser. <NuxtLink to="/signin">Sign in with Hack Club</NuxtLink> and publish from the editor when you’re ready to ship.</p>
+          <p class="fine mt-8">Saved in this browser. <NuxtLink to="/signin">Sign in with Hack Club</NuxtLink> and post a devlog from the editor to put your game on Cupid.</p>
         </section>
         <section class="box open" aria-labelledby="how">
           <h2 id="how">How it works</h2>
           <ol class="how-list">
             <li><b>Build your game</b>Write Lua code in the browser editor while Hackatime tracks your coding hours. New to <a href="https://love2d.org/" target="_blank" rel="noopener">LÖVE</a> or Lua? <NuxtLink to="/guides/first-game">Our guide will get you started.</NuxtLink></li>
-            <li><b>Publish and ship</b>Publish and ship your game to our platform, and get awarded coins based on the time and effort you put into it!</li>
+            <li><b>Devlog and ship</b>Post devlogs as you build, then ship your game to our platform, and get awarded coins based on the time and effort you put into it!</li>
             <li><b>Spend coins</b>Spend your hard-earned coins in <NuxtLink to="/shop">our shop</NuxtLink>, where we offer everything from Steam gift cards to keyboards and 3D printers!</li>
           </ol>
         </section>

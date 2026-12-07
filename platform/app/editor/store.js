@@ -30,7 +30,7 @@ import { createShareLink, readShareHash } from './share.js';
 import { checkProject } from './compat.js';
 import { account, accountRequest, connectGithub, isGithubRequired, signIn, signOut } from './account.js';
 import { publishDialog, published, fetchRemix, rememberRemix } from './publish.js';
-import { formatTime } from './hackatime.js';
+import { formatTime, trackDevlogSince, refreshStatus as refreshHackatimeStatus } from './hackatime.js';
 import ShareLink from './components/ShareLink.vue';
 
 // A change here can't be swapped into a running editor: reload the page.
@@ -82,6 +82,7 @@ export const state = reactive({
   ysws: null, // {coins, verification, ships, ...} from /api/account/ysws
   coinsBump: false, // new coins: the counter lights up
   published: null, // what this project was published as (publish.js)
+  devlogNudge: '', // the time since the last devlog, once it's 2 h or more
 });
 
 /** What app.js makes: {editor, runner, consolePanel, tree, assets, tracker}. */
@@ -1080,7 +1081,7 @@ function commandList() {
     ]],
     ['Project', [
       { id: 'projects', label: 'Open project', keys: [[m, 'O']], icon: 'folderOpen', run: openProjectsDialog },
-      { id: 'publish', label: 'Publish to the Cupid site', icon: 'rocket', run: publish },
+      { id: 'publish', label: 'Post a devlog (saves the game to Cupid)', icon: 'pencil', run: publish },
       { id: 'site', label: 'Open the Cupid site', icon: 'globe', run: () => openSite('/') },
       { id: 'share', label: 'Copy share link', icon: 'link', run: share },
       { id: 'exportLove', label: 'Download .love', icon: 'package', run: exportLove },
@@ -1323,7 +1324,11 @@ export const coinsOf = (data) => {
 /** The coin balance to show. */
 export const coins = () => coinsOf(state.ysws) ?? coinsOf(state.user) ?? 0;
 
-/** What this project was published as, for the Publish button. */
+// The nudge on the Post devlog button counts from the project's last devlog
+// (when it was last posted from this browser), or from the start.
+trackDevlogSince(() => (state.project ? published(state.project.id)?.updatedAt || 0 : null));
+
+/** What this project was published as, for the Post devlog button. */
 export function refreshPublished() {
   state.published = state.project ? published(state.project.id) : null;
 }
@@ -1344,7 +1349,7 @@ export async function publish() {
     return;
   }
   if (!files['main.lua']) {
-    toast('Add a file called main.lua at the top of the project before you publish. LÖVE needs it to start the game.', { type: 'error', timeout: 6000 });
+    toast('Add a file called main.lua at the top of the project before you post. LÖVE needs it to start the game.', { type: 'error', timeout: 6000 });
     return;
   }
   if (settings.get('compatCheck')) {
@@ -1354,7 +1359,10 @@ export async function publish() {
   const res = await publishDialog({ project: toRaw(state.project), files, screenshot: () => parts.runner.screenshot() });
   refreshPublished();
   refreshUser();
-  if (res?.id) refreshYsws();
+  if (res?.id) {
+    refreshYsws();
+    refreshHackatimeStatus();
+  }
 }
 
 /** Sign in with Hack Club (from a click: it opens a window). */
@@ -1435,6 +1443,8 @@ export function showHackatimeStatus(s) {
     set('Time not saved', s?.error ? `${s.error} Your coding time is only kept while ${host} can be reached.` : 'Checking your coding time…', false);
     return;
   }
+  // Two hours on the project since its last devlog: the Post devlog button says so.
+  if ('sinceDevlog' in s) state.devlogNudge = s.sinceDevlog >= 2 * 3600 ? formatTime(s.sinceDevlog) : '';
   const today = `${formatTime(s.seconds)} today`;
   if (!s.signedIn) {
     set(`${today} · sign in`, `Your coding time is kept on ${host}. Sign in and connect Hackatime, and all of it is sent there, earlier time too. Click for Hackatime settings.`, false);

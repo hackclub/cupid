@@ -39,6 +39,7 @@ const { data: preview } = useFetch(`/api/games/${id}`, {
       title: String(g.title),
       description: g.description ? String(g.description).slice(0, 200) : 'A game made with Cupid. Play it in your browser.',
       image: (g.thumbnail as string | null) || null,
+      listed: Boolean(g.listed),
     };
   },
 });
@@ -55,6 +56,8 @@ useSeoMeta({
   ogTitle: computed(() => preview.value?.title || 'Play'),
   ogDescription: computed(() => preview.value?.description || DESCRIPTION),
   ogImage: computed(() => preview.value?.image || undefined),
+  // Unlisted games (not shipped yet) are for people with the link only.
+  robots: computed(() => (preview.value && !preview.value.listed ? 'noindex' : undefined)),
 });
 
 function slug(title: string) {
@@ -189,10 +192,6 @@ function shipText(s: any) {
   return 'Shipped, and it needs changes.';
 }
 
-function onPosted(devlog: any) {
-  timeline.devlogs.unshift(devlog);
-}
-
 const deleting = ref<any>(null);
 const deleteOpen = ref(false);
 
@@ -230,7 +229,7 @@ const reportOpen = ref(false);
         <div id="game-head" class="game-head">
           <div v-if="!game" class="card skeleton narrow"><div class="line wide" /><div class="line" /></div>
           <template v-else>
-            <div v-if="game.status === 'hidden' || game.approvedHours > 0" class="row mb-8"><span v-if="game.status === 'hidden'" class="c-chip bad">Hidden</span><span v-if="game.approvedHours > 0" class="c-chip green">Shipped</span></div>
+            <div v-if="game.status === 'hidden' || game.approvedHours > 0 || !game.listed" class="row mb-8"><span v-if="game.status === 'hidden'" class="c-chip bad">Hidden</span><span v-if="game.approvedHours > 0" class="c-chip green">Shipped</span><span v-else-if="!game.listed" class="c-chip" :title="game.yours ? 'Only people with the link can see this game. Shipping lists it in the gallery and on your profile.' : 'Only people with the link can see this game.'">Unlisted</span></div>
             <h1>{{ game.title }}</h1>
             <p class="by"><Avatar v-if="game.owner" :user="game.owner" />by <NuxtLink v-if="game.owner" :to="`/u/${game.owner.username}`">{{ game.owner.displayName }}</NuxtLink><template v-else>someone</template><template v-if="game.plays > 0"> · {{ plays(game.plays) }}</template> · updated {{ timeAgo(game.updatedAt) }}</p>
           </template>
@@ -271,7 +270,7 @@ const reportOpen = ref(false);
           </div>
           <section class="box mt-16" aria-labelledby="log-title" :hidden="timeline.loaded && !timeline.error && !entries.length && !game?.yours">
             <h2 id="log-title">{{ game?.yours && timeline.ships.length ? 'Devlogs & ships' : 'Devlogs' }}</h2>
-            <div id="composer"><PlayComposer v-if="game?.yours" :game-id="game.id" @posted="onPosted" /></div>
+            <p v-if="game?.yours" class="fine mb-8">To create a devlog, open the <a :href="openInEditorUrl || editorUrl">editor</a> and click “Post devlog”. Uploading a devlog will also update your game.</p>
             <div id="timeline" class="timeline">
               <div v-if="timeline.error" class="notice bad">{{ timeline.error }}</div>
               <template v-else>
@@ -295,7 +294,7 @@ const reportOpen = ref(false);
                     </div>
                   </article>
                 </template>
-                <p v-if="timeline.loaded && !entries.length && game?.yours" class="muted">Post what you worked on, with a screenshot. Reviewers read your devlogs.</p>
+                <p v-if="timeline.loaded && !entries.length && game?.yours" class="muted">No devlogs yet. Reviewers read them, and you need one to ship.</p>
               </template>
             </div>
           </section>
