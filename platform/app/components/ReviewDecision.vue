@@ -5,7 +5,6 @@
 const props = defineProps<{ data: any }>();
 const emit = defineEmits<{ done: [] }>();
 
-const TELESCREEN = 'https://telescreen.hackclub.com/';
 const ship = props.data.ship;
 const suggested: number = ship.suggestedHours;
 
@@ -22,11 +21,12 @@ const total = computed(() => fromHours.value + Math.round(fromHours.value * ((Nu
 // 1, 1.1, 1.2 … up to the most that the site allows.
 const multipliers = computed(() => Array.from({ length: Math.round(((props.data.maxMultiplier ?? 1) - 1) * 10) + 1 }, (_, i) => String(Math.round((1 + i / 10) * 10) / 10)));
 // What a reviewer checks before approving (like Shipwrecked's checklist):
-// Approve works once they're all ticked.
+// Approve works once they're all ticked. Each one can be checked on this
+// page: reviewers don't get Telescreen or the maker's heartbeats.
 const CHECKS = [
   { key: 'played', text: 'I played the game, and it runs.' },
   { key: 'devlogs', text: 'The devlogs match what’s in the game.' },
-  { key: 'hours', text: 'The hours look right in Telescreen.', link: true },
+  { key: 'hours', text: 'The hours fit the work in the devlogs and commits.' },
   { key: 'unique', text: 'It isn’t already in the Unified YSWS database.' },
 ];
 const checked = reactive<Record<string, boolean>>({});
@@ -139,7 +139,7 @@ async function reject() {
     </div>
     <fieldset class="checks">
       <legend>Before you approve</legend>
-      <label v-for="c in CHECKS" :key="c.key" class="check"><input v-model="checked[c.key]" type="checkbox" :name="`check-${c.key}`"><span>{{ c.text }}<template v-if="c.link"> <a :href="TELESCREEN" rel="noopener" target="_blank">Open Telescreen</a></template></span></label>
+      <label v-for="c in CHECKS" :key="c.key" class="check"><input v-model="checked[c.key]" type="checkbox" :name="`check-${c.key}`"><span>{{ c.text }}</span></label>
     </fieldset>
     <p ref="formError" class="error" data-error-for="form">{{ errors.form }}</p>
     <div class="decide-actions">
