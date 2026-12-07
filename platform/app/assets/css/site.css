@@ -219,6 +219,17 @@ button.text-link:hover { color: var(--link-hover); text-decoration: underline so
 .page > .band + * { margin-top: 0; }
 .band > :is(.section-title, .game-head) { margin-bottom: 12px; padding-bottom: 0; border-bottom: 0; }
 .band > :last-child { margin-bottom: 0; }
+/* Folder tabs on the band's bottom edge: the one you're on opens onto the
+   gray zone below. */
+.band:has(> .page-tabs)::after { margin-top: 0; }
+.page-tabs { display: flex; gap: 4px; margin-top: 6px; }
+.page-tabs a {
+  padding: 0 14px; border: 1px solid var(--strip-line); border-bottom: 0; border-radius: 4px 4px 0 0;
+  font: bold 12px/28px var(--font-ui); color: var(--fg-muted); text-decoration: none; background: var(--surface-2);
+}
+.page-tabs a::after { content: none; }
+.page-tabs a:hover { color: var(--fg); text-decoration: none; background: var(--hover-row); }
+.page-tabs a[aria-current="page"] { color: var(--title); background: var(--zone); }
 #account-flash:empty { display: none; }
 /* A hatched strip between two rows of the zone. */
 .hatch-rule { height: 10px; margin: 28px -16px 24px; background: var(--hatch-strip) repeat-x; }
@@ -1193,6 +1204,7 @@ a.step:hover { background: var(--hover-row); border-color: #f0b6cd; text-decorat
 .mt-32 { margin-top: 24px; }
 .mt-40 { margin-top: 28px; }
 .mb-8 { margin-bottom: 8px; }
+.mb-16 { margin-bottom: 14px; }
 .mb-24 { margin-bottom: 18px; }
 .narrow { max-width: 560px; }
 .grow { flex: 1; }

@@ -40,20 +40,15 @@ async function load() {
 onMounted(load);
 
 // Which items to show: all, or the ones you can get now. (Everything but
-// the sticker pack is sent by email, hardware as a grant to buy it.) The
-// last tab is the vote on new items.
-const filter = ref<'all' | 'afford' | 'vote'>('all');
+// the sticker pack is sent by email, hardware as a grant to buy it.)
+const filter = ref<'all' | 'afford'>('all');
+const FILTERS = computed(() => [['all', 'All'], ...(me.value ? [['afford', 'Can afford']] : [])] as const);
+
+// The page's two tabs, in the band: the items, and the vote on new items (#vote).
+const view = ref<'items' | 'vote'>('items');
 // Read after mounting: the server never sees the #vote.
-onMounted(() => { if (route.hash === '#vote') filter.value = 'vote'; });
-const FILTERS = computed(() => [['all', 'All'], ...(me.value ? [['afford', 'Can afford']] : []), ['vote', 'Vote on new items']] as const);
-function pick(key: 'all' | 'afford' | 'vote') {
-  filter.value = key;
-  router.replace({ hash: key === 'vote' ? '#vote' : '' });
-}
-watch(() => route.hash, (h) => {
-  if (h === '#vote') filter.value = 'vote';
-  else if (filter.value === 'vote') filter.value = 'all';
-});
+onMounted(() => { if (route.hash === '#vote') view.value = 'vote'; });
+watch(() => route.hash, (h) => { view.value = h === '#vote' ? 'vote' : 'items'; });
 
 // The vote: an admin puts items on the ballot, and each person who can vote
 // has one vote, which they can move.
@@ -68,7 +63,7 @@ async function loadBallot() {
     ballotError.value = e.message;
   }
 }
-watch(filter, (f) => { if (f === 'vote' && !ballot.value) loadBallot(); }, { immediate: true });
+watch(view, (v) => { if (v === 'vote' && !ballot.value) loadBallot(); });
 const voteNote = computed(() => {
   const b = ballot.value;
   if (!b) return '';
@@ -233,7 +228,12 @@ async function confirmOrder() {
           <div v-if="me" class="shop-balance"><span class="label">Your coins</span><span class="amount"><span class="coin" aria-hidden="true" />{{ formatCount(shownCoins) }}</span></div>
         </div>
       </div>
+      <nav class="page-tabs" aria-label="Shop">
+        <NuxtLink to="/shop" :aria-current="view === 'items' ? 'page' : undefined">Items</NuxtLink>
+        <NuxtLink to="/shop#vote" :aria-current="view === 'vote' ? 'page' : undefined">Vote on new items</NuxtLink>
+      </nav>
     </div>
+    <template v-if="view === 'items'">
     <p v-if="loaded && (!me || !me.shipped)" class="shop-rule">Ship projects to get cool stuff from our shop!</p>
     <div id="shop-notice">
       <template v-if="me">
@@ -245,10 +245,11 @@ async function confirmOrder() {
         </div>
       </template>
     </div>
-    <div v-if="items.length || filter === 'vote'" class="tabs mb-16" role="group" aria-label="Show">
-      <button v-for="[key, text] in FILTERS" :key="key" type="button" :aria-pressed="filter === key" @click="pick(key)">{{ text }}</button>
+    <div v-if="items.length && FILTERS.length > 1" class="tabs mb-16" role="group" aria-label="Show">
+      <button v-for="[key, text] in FILTERS" :key="key" type="button" :aria-pressed="filter === key" @click="filter = key">{{ text }}</button>
     </div>
-    <div v-if="filter === 'vote'" id="vote">
+    </template>
+    <div v-if="view === 'vote'" id="vote">
       <p class="shop-rule">Vote for the item you most want added to the shop. You have one vote, and you can move it.</p>
       <div v-if="voteNote" class="notice warn mb-24">
         <NuxtLink v-if="!ballot.me" :to="signInUrl">{{ voteNote }}</NuxtLink>
