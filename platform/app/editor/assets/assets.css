@@ -302,7 +302,12 @@
 .asset-tool .sp-big:hover { filter: brightness(1.06); }
 .asset-tool .sp-big.is-clear, .asset-tool .sp-swatch.is-clear { background: var(--checker); background-size: 8px 8px; }
 .asset-tool .sp-swap { width: 30px; height: 30px; }
-.asset-tool .sp-color-input { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+/* The color picker (sprite.js openColorPop). */
+.asset-tool .sp-color-pop { width: auto; }
+.asset-tool .sp-sv, .asset-tool .sp-hue { display: block; border: var(--line) solid var(--hc-border); cursor: crosshair; touch-action: none; }
+.asset-tool .sp-chip { width: 26px; height: 26px; flex: none; border: var(--line) solid var(--hc-border); }
+.asset-tool .sp-hex { width: 84px; font-family: var(--font-mono); text-transform: lowercase; }
+.asset-tool .at-seg.at-wrap { flex-wrap: wrap; }
 .asset-tool .sp-palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(22px, 1fr)); gap: 3px; }
 .asset-tool .sp-swatch {
   aspect-ratio: 1;
@@ -688,7 +693,7 @@
 }
 @container asset (max-width: 480px) {
   .asset-tool .sp-main, .asset-tool .sfx-main, .asset-tool .mu-main { flex-direction: column; }
-  .asset-tool .sp-tools { flex-direction: row; overflow-x: auto; }
+  .asset-tool .sp-tools { flex-direction: row; flex-wrap: wrap; }
   .asset-tool .sp-tools-sep { width: 10px; height: auto; }
   .asset-tool .sp-viewport { min-height: 240px; }
   .asset-tool .sp-side { width: auto; max-height: 34%; }

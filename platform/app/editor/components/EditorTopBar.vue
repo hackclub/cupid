@@ -1,11 +1,11 @@
 <script setup>
 // The top bar: on the left, the file panel's toggle, the logo, the project
-// picker (it opens the Projects dialog), and local project actions (share,
-// export); on the right, the run controls (above the game panel),
+// picker (it opens the Projects dialog), and local project actions (save,
+// share, export); on the right, the run controls (above the game panel),
 // publishing and the account with its coins, then help and settings.
 import { computed } from 'vue';
 import {
-  state, isActiveRun, run, stop, togglePause, toggleSidebar, openProjectsDialog, share, showExportMenu, publish, showHelpMenu, showSettings,
+  state, isActiveRun, saveAll, run, stop, togglePause, toggleSidebar, openProjectsDialog, share, showExportMenu, publish, showHelpMenu, showSettings,
 } from '../store.js';
 import EditorIcon from './EditorIcon.vue';
 import EditorBrand from './EditorBrand.vue';
@@ -14,6 +14,8 @@ import EditorAccount from './EditorAccount.vue';
 const active = computed(() => isActiveRun(state.runState));
 const paused = computed(() => state.runState === 'paused');
 const canPause = computed(() => state.runState === 'running' || paused.value);
+// Saves every changed file, the same as Ctrl+Shift+S; it says Saved when there's nothing to save.
+const unsaved = computed(() => state.dirty.size > 0);
 </script>
 
 <template>
@@ -25,7 +27,8 @@ const canPause = computed(() => state.runState === 'running' || paused.value);
       <span id="project-name" class="project-name">{{ state.project ? state.project.name : 'Loading…' }}</span>
       <span class="chev"><EditorIcon name="chevronDown" :size="14" /></span>
     </button>
-    <div class="toolbar project-actions" role="toolbar" aria-label="Share and export">
+    <div class="toolbar project-actions" role="toolbar" aria-label="Save, share and export">
+      <button id="btn-save" class="btn ghost" type="button" :title="unsaved ? 'Save all changes (Ctrl+S saves the open file)' : 'Everything is saved'" :disabled="!unsaved" @click="saveAll()"><EditorIcon name="save" /><span class="label">{{ unsaved ? 'Save' : 'Saved' }}</span></button>
       <button id="btn-share" class="btn ghost" type="button" title="Copy a link that contains this project" @click="share"><EditorIcon name="link" /><span class="label">Share</span></button>
       <button id="btn-export" class="btn ghost" type="button" aria-haspopup="menu" title="Export or download the project" @click="showExportMenu($event.currentTarget)"><EditorIcon name="download" /><span class="label">Export</span></button>
     </div>

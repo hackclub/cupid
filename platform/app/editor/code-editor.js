@@ -184,6 +184,8 @@ class CMEditor {
         ...C.historyKeymap,
         ...L.foldKeymap,
         ...A.completionKeymap,
+        // Tab takes the highlighted suggestion when the list is open, and indents otherwise.
+        { key: 'Tab', run: A.acceptCompletion },
         C.indentWithTab,
         { key: 'Mod-g', run: Se.gotoLine },
         { key: 'Mod-h', run: Se.openSearchPanel },

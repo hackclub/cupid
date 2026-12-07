@@ -2,9 +2,11 @@
 //
 // One image, or a horizontal strip of equal frames for an animation (the
 // frame count and speed ride along in the PNG's "cupid" tEXt chunk, see
-// png.js). Tools: pencil, eraser, fill, line, rectangle, eyedropper, with
-// mirror drawing; a palette (Sweetie 16 plus your own colors); zoom, pan,
-// grid, onion skin, undo and redo; frames with a preview.
+// png.js). Tools: pencil, eraser, fill, line, rectangle, circle, move and
+// eyedropper, with mirror drawing left-right and top-bottom; a palette
+// (Sweetie 16 plus your own colors) and a color picker of its own; zoom,
+// pan, grid, onion skin, undo and redo; the canvas size, or scaling the
+// drawing; frames with a preview.
 
 import { h, icon, button, pulse, copyLuaButton, luaName, isEditorKey } from './dom.js';
 import { encodePNG, readSpriteMeta, spriteMetaText } from './png.js';
@@ -27,6 +29,8 @@ const TOOLS = [
   { id: 'fill', icon: 'fill', label: 'Fill', key: 'g' },
   { id: 'line', icon: 'line', label: 'Line', key: 'l' },
   { id: 'rect', icon: 'rect', label: 'Rectangle (click it again to draw filled rectangles)', key: 'r' },
+  { id: 'circle', icon: 'circle', label: 'Circle (click it again to draw filled circles; Shift keeps it round)', key: 'c' },
+  { id: 'move', icon: 'move', label: 'Move the frame’s pixels (arrow keys nudge them)', key: 'v' },
   { id: 'picker', icon: 'picker', label: 'Eyedropper', key: 'i' },
 ];
 
@@ -40,6 +44,37 @@ const hexToRgba = (hex) => {
 const rgbaToHex = (c) => `#${c.slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 const sameColor = (a, b) => a[3] === 0 && b[3] === 0 ? true : a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
 const colorCss = (c) => (c[3] === 0 ? 'transparent' : `rgba(${c[0]},${c[1]},${c[2]},${c[3] / 255})`);
+
+/** [h 0–360, s 0–1, v 0–1] from [r, g, b] (0–255). */
+export function rgbToHsv([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let hue = 0;
+  if (d) {
+    if (max === r) hue = ((g - b) / d) % 6;
+    else if (max === g) hue = (b - r) / d + 2;
+    else hue = (r - g) / d + 4;
+    hue *= 60;
+    if (hue < 0) hue += 360;
+  }
+  return [hue, max ? d / max : 0, max];
+}
+
+/** [r, g, b, 255] from [h 0–360, s 0–1, v 0–1]. */
+export function hsvToRgb([hue, s, v]) {
+  const f = (n) => {
+    const k = (n + hue / 60) % 6;
+    return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))));
+  };
+  return [f(5), f(3), f(1), 255];
+}
+
+/** Whether pixel (x, y) is inside the ellipse that fills the box lx..rx, ty..by. */
+function inEllipse(x, y, lx, rx, ty, by) {
+  const cx = (lx + rx) / 2, cy = (ty + by) / 2, ax = (rx - lx) / 2 + 0.5, ay = (by - ty) / 2 + 0.5;
+  const dx = (x - cx) / ax, dy = (y - cy) / ay;
+  return dx * dx + dy * dy <= 1.0001;
+}
 
 function loadCustom() {
   try {
@@ -110,7 +145,9 @@ export class SpriteEditor {
     this.fps = 8;
     this.tool = 'pencil';
     this.rectFill = false;
-    this.mirror = false;
+    this.circleFill = false;
+    this.mirror = false;   // left and right, across the middle column
+    this.mirrorY = false;  // top and bottom, across the middle row
     this.grid = true;
     this.onion = false;
     this.primary = hexToRgba(SWEETIE_16[0]);
@@ -123,7 +160,7 @@ export class SpriteEditor {
     this.undoStack = [];
     this.redoStack = [];
     this.dirty = false;
-    this.preview = null;   // frame data with a line or rectangle being dragged
+    this.preview = null;   // frame data with a line, shape or move being dragged
     this.hover = null;     // [x, y] under the pointer
     this.drag = null;
     this.spaceDown = false;
@@ -220,7 +257,8 @@ export class SpriteEditor {
       return b;
     });
     this.toolBtns = toolBtns;
-    this.mirrorBtn = button({ icon: 'mirror', title: 'Mirror drawing (M)', cls: 'at-tool at-toggle', onClick: () => this.toggle('mirror') });
+    this.mirrorBtn = button({ icon: 'mirror', title: 'Mirror left and right (M)', cls: 'at-tool at-toggle', onClick: () => this.toggle('mirror') });
+    this.mirrorYBtn = button({ icon: 'mirrorY', title: 'Mirror top and bottom (Shift+M)', cls: 'at-tool at-toggle', onClick: () => this.toggle('mirrorY') });
 
     // Top bar
     this.sizeLabel = h('span', { class: 'at-meta' });
@@ -230,7 +268,7 @@ export class SpriteEditor {
     this.onionBtn = button({ icon: 'onion', title: 'Onion skin: show the previous frame (O)', cls: 'at-toggle', onClick: () => this.toggle('onion') });
     this.undoBtn = button({ icon: 'undo', title: 'Undo (Ctrl+Z)', onClick: () => this.undo() });
     this.redoBtn = button({ icon: 'redo', title: 'Redo (Ctrl+Shift+Z)', onClick: () => this.redo() });
-    this.resizeBtn = button({ icon: 'resize', label: 'Size', title: 'Change the canvas size', onClick: () => this.openResize() });
+    this.resizeBtn = button({ icon: 'resize', label: 'Size', title: 'Change the canvas size, or scale the drawing', onClick: () => this.openResize() });
     const top = h('div', { class: 'at-bar' },
       h('span', { class: 'at-title' }, h('span', { class: 'at-tag' }, 'Sprite'), this.sizeLabel),
       h('span', { class: 'at-spacer' }),
@@ -254,17 +292,15 @@ export class SpriteEditor {
     // Colors
     this.primarySw = h('button', { type: 'button', class: 'sp-big primary', title: 'Primary color (left click)' });
     this.secondarySw = h('button', { type: 'button', class: 'sp-big secondary', title: 'Secondary color (right click)' });
-    this.primarySw.addEventListener('click', () => this.colorInput.click());
+    this.primarySw.addEventListener('click', () => this.openColorPop());
     this.secondarySw.addEventListener('click', () => this.swapColors());
-    this.colorInput = h('input', { type: 'color', class: 'sp-color-input', 'aria-label': 'Pick a color' });
-    this.colorInput.addEventListener('input', () => { this.setColor(hexToRgba(this.colorInput.value), 0, false); });
+    this.colorPop = null;
     this.paletteEl = h('div', { class: 'sp-palette', role: 'listbox', 'aria-label': 'Palette' });
     this.recentEl = h('div', { class: 'sp-palette sp-recent', 'aria-label': 'Recent colors' });
     const side = h('aside', { class: 'sp-side' },
       h('div', { class: 'sp-colors' },
         h('div', { class: 'sp-bigs' }, this.secondarySw, this.primarySw),
-        button({ icon: 'swap', title: 'Swap colors (X)', cls: 'sp-swap', onClick: () => this.swapColors() }),
-        this.colorInput),
+        button({ icon: 'swap', title: 'Swap colors (X)', cls: 'sp-swap', onClick: () => this.swapColors() })),
       h('div', { class: 'c-label' }, 'Palette'),
       this.paletteEl,
       h('div', { class: 'sp-side-actions' },
@@ -299,7 +335,7 @@ export class SpriteEditor {
     // Resize popover
     this.resizePop = null;
 
-    const tools = h('nav', { class: 'sp-tools', 'aria-label': 'Tools' }, ...toolBtns, h('span', { class: 'sp-tools-sep' }), this.mirrorBtn);
+    const tools = h('nav', { class: 'sp-tools', 'aria-label': 'Tools' }, ...toolBtns, h('span', { class: 'sp-tools-sep' }), this.mirrorBtn, this.mirrorYBtn);
     this.el.replaceChildren(top, h('div', { class: 'sp-main' }, tools, this.viewport, side), bottom);
 
     this.wire();
@@ -349,6 +385,12 @@ export class SpriteEditor {
       b.replaceChildren(icon(this.rectFill ? 'rectFill' : 'rect'));
       b.title = `${this.rectFill ? 'Filled rectangle (click it again to draw outlines)' : 'Rectangle (click it again to draw filled rectangles)'} (R)`;
     }
+    if (id === 'circle' && this.tool === 'circle') {
+      this.circleFill = !this.circleFill;
+      const b = this.toolBtns.find((x) => x.dataset.tool === 'circle');
+      b.replaceChildren(icon(this.circleFill ? 'circleFill' : 'circle'));
+      b.title = `${this.circleFill ? 'Filled circle (click it again to draw outlines)' : 'Circle (click it again to draw filled circles)'}; Shift keeps it round (C)`;
+    }
     this.tool = id;
     this.syncButtons();
     pulse(this.toolBtns.find((x) => x.dataset.tool === id));
@@ -358,13 +400,14 @@ export class SpriteEditor {
   toggle(key) {
     this[key] = !this[key];
     this.syncButtons();
-    pulse({ mirror: this.mirrorBtn, grid: this.gridBtn, onion: this.onionBtn }[key]);
+    pulse({ mirror: this.mirrorBtn, mirrorY: this.mirrorYBtn, grid: this.gridBtn, onion: this.onionBtn }[key]);
     this.render();
   }
 
   syncButtons() {
     for (const b of this.toolBtns) b.setAttribute('aria-pressed', String(b.dataset.tool === this.tool));
     this.mirrorBtn.setAttribute('aria-pressed', String(this.mirror));
+    this.mirrorYBtn.setAttribute('aria-pressed', String(this.mirrorY));
     this.gridBtn.setAttribute('aria-pressed', String(this.grid));
     this.onionBtn.setAttribute('aria-pressed', String(this.onion));
     this.onionBtn.disabled = this.frames.length < 2;
@@ -398,7 +441,7 @@ export class SpriteEditor {
       sw.classList.toggle('is-clear', c[3] === 0);
       sw.setAttribute('aria-label', `${sw === this.primarySw ? 'Primary' : 'Secondary'}: ${c[3] === 0 ? 'transparent' : rgbaToHex(c)}`);
     }
-    if (this.primary[3] !== 0) this.colorInput.value = rgbaToHex(this.primary);
+    this.colorPop?.sync();
     for (const el of this.el.querySelectorAll('.sp-swatch')) {
       const c = el._color;
       el.classList.toggle('is-primary', !!c && sameColor(c, this.primary));
@@ -747,17 +790,17 @@ export class SpriteEditor {
       g.globalAlpha = 1;
     }
     // Mirror axis
-    if (this.mirror) {
+    if (this.mirror || this.mirrorY) {
       g.fillStyle = col.blue;
       g.globalAlpha = 0.7;
-      g.fillRect(Math.round(x0 + W / 2) - 1, y0 - 6, 2, H + 12);
+      if (this.mirror) g.fillRect(Math.round(x0 + W / 2) - 1, y0 - 6, 2, H + 12);
+      if (this.mirrorY) g.fillRect(x0 - 6, Math.round(y0 + H / 2) - 1, W + 12, 2);
       g.globalAlpha = 1;
     }
     // The pixel under the pointer
     if (this.hover && !this.drag?.pan) {
       const [hx, hy] = this.hover;
-      const pts = [[hx, hy]];
-      if (this.mirror && this.paintsMirrored()) pts.push([this.fw - 1 - hx, hy]);
+      const pts = this.paintsMirrored() ? this.mirrored(hx, hy) : [[hx, hy]];
       g.lineWidth = 2;
       g.strokeStyle = col.accent;
       for (const [px, py] of pts) {
@@ -768,7 +811,15 @@ export class SpriteEditor {
   }
 
   paintsMirrored() {
-    return ['pencil', 'eraser', 'line', 'rect'].includes(this.tool);
+    return ['pencil', 'eraser', 'line', 'rect', 'circle'].includes(this.tool);
+  }
+
+  /** A pixel and its mirror images, for the mirrors that are on. */
+  mirrored(x, y) {
+    const pts = [[x, y]];
+    if (this.mirror) pts.push([this.fw - 1 - x, y]);
+    if (this.mirrorY) for (const [px] of [...pts]) pts.push([px, this.fh - 1 - y]);
+    return pts;
   }
 
   // -------------------------------------------------------------------------
@@ -782,8 +833,7 @@ export class SpriteEditor {
   inside(x, y) { return x >= 0 && y >= 0 && x < this.fw && y < this.fh; }
 
   plot(data, x, y, c) {
-    const pts = this.mirror ? [[x, y], [this.fw - 1 - x, y]] : [[x, y]];
-    for (const [px, py] of pts) if (this.inside(px, py)) data.set(c, (py * this.fw + px) * 4);
+    for (const [px, py] of this.mirrored(x, y)) if (this.inside(px, py)) data.set(c, (py * this.fw + px) * 4);
   }
 
   shape(data, a, b, c, square) {
@@ -806,6 +856,17 @@ export class SpriteEditor {
       y1 = y0 + Math.sign(y1 - y0 || 1) * d;
     }
     const lx = Math.min(x0, x1), rx = Math.max(x0, x1), ty = Math.min(y0, y1), by = Math.max(y0, y1);
+    if (this.tool === 'circle') {
+      // The ellipse that fills the box; its outline is the inside pixels next to an outside one.
+      const inside = (x, y) => inEllipse(x, y, lx, rx, ty, by);
+      for (let y = ty; y <= by; y++) {
+        for (let x = lx; x <= rx; x++) {
+          if (!inside(x, y)) continue;
+          if (this.circleFill || !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1)) this.plot(data, x, y, c);
+        }
+      }
+      return;
+    }
     for (let y = ty; y <= by; y++) {
       for (let x = lx; x <= rx; x++) {
         if (this.rectFill || y === ty || y === by || x === lx || x === rx) this.plot(data, x, y, c);
@@ -824,6 +885,7 @@ export class SpriteEditor {
   onDown(e) {
     this.el.focus({ preventScroll: true });
     if (this.resizePop) this.closeResize();
+    if (this.colorPop) this.closeColorPop();
     const pan = e.button === 1 || this.spaceDown;
     this.view.setPointerCapture(e.pointerId);
     if (pan) {
@@ -854,6 +916,11 @@ export class SpriteEditor {
         this.syncButtons();
         this.render();
       }
+      return;
+    }
+    if (tool === 'move') {
+      this.pushUndo();
+      this.drag = { move: true, start: [x, y], orig: data.slice() };
       return;
     }
     this.pushUndo();
@@ -891,6 +958,10 @@ export class SpriteEditor {
     } else if (d.shape) {
       this.preview = this.frames[this.current].slice();
       this.shape(this.preview, d.start, [x, y], d.color, e.shiftKey);
+    } else if (d.move) {
+      d.dx = x - d.start[0];
+      d.dy = y - d.start[1];
+      this.preview = this.shifted(d.orig, d.dx, d.dy);
     }
     this.render();
   }
@@ -901,12 +972,138 @@ export class SpriteEditor {
     this.viewport.classList.remove('panning');
     if (!d) return;
     try { this.view.releasePointerCapture(e.pointerId); } catch { /* fine */ }
+    if (d.move) {
+      this.preview = null;
+      if (d.dx || d.dy) {
+        this.frames[this.current] = this.shifted(d.orig, d.dx, d.dy);
+        this.changed();
+      } else {
+        this.undoStack.pop(); // nothing moved
+      }
+      this.syncButtons();
+    }
     if (d.shape && this.preview) {
       this.frames[this.current] = this.preview;
       this.preview = null;
     }
-    if (d.stroke || d.shape) this.refreshThumb();
+    if (d.stroke || d.shape || d.move) this.refreshThumb();
     this.render();
+  }
+
+  /** A copy of a frame with its pixels moved by dx, dy; what moves past the edge is cut off. */
+  shifted(src, dx, dy) {
+    const W = this.fw, H = this.fh, dst = new Uint8ClampedArray(src.length);
+    for (let y = 0; y < H; y++) {
+      const sy = y - dy;
+      if (sy < 0 || sy >= H) continue;
+      for (let x = 0; x < W; x++) {
+        const sx = x - dx;
+        if (sx < 0 || sx >= W) continue;
+        const i = (sy * W + sx) * 4;
+        dst.set(src.subarray(i, i + 4), (y * W + x) * 4);
+      }
+    }
+    return dst;
+  }
+
+  /** The move tool's arrow keys: the frame's pixels move by one. */
+  nudge(dx, dy) {
+    this.pushUndo();
+    this.frames[this.current] = this.shifted(this.frames[this.current], dx, dy);
+    this.changed();
+    this.refreshThumb();
+    this.syncButtons();
+    this.render();
+  }
+
+  // -------------------------------------------------------------------------
+  // The color picker: a saturation and brightness square, a hue strip and a
+  // hex field, for the primary color. It changes the color as you drag.
+
+  openColorPop() {
+    if (this.colorPop) { this.closeColorPop(); return; }
+    if (this.resizePop) this.closeResize();
+    const SW = 200, SH = 140, HH = 14;
+    const start = this.primary[3] === 0 ? hexToRgba(SWEETIE_16[0]) : this.primary;
+    let hsv = rgbToHsv(start);
+    const sv = h('canvas', { class: 'sp-sv', width: SW, height: SH, 'aria-label': 'Saturation and brightness' });
+    const hue = h('canvas', { class: 'sp-hue', width: SW, height: HH, 'aria-label': 'Hue' });
+    const hex = h('input', { type: 'text', class: 'at-num sp-hex', maxlength: '7', spellcheck: 'false', 'aria-label': 'Hex color' });
+    const chip = h('span', { class: 'sp-chip' });
+    const draw = () => {
+      const g = sv.getContext('2d');
+      g.fillStyle = `hsl(${hsv[0]}, 100%, 50%)`;
+      g.fillRect(0, 0, SW, SH);
+      const wg = g.createLinearGradient(0, 0, SW, 0);
+      wg.addColorStop(0, '#fff'); wg.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = wg; g.fillRect(0, 0, SW, SH);
+      const bg = g.createLinearGradient(0, 0, 0, SH);
+      bg.addColorStop(0, 'rgba(0,0,0,0)'); bg.addColorStop(1, '#000');
+      g.fillStyle = bg; g.fillRect(0, 0, SW, SH);
+      const mx = hsv[1] * (SW - 1), my = (1 - hsv[2]) * (SH - 1);
+      g.lineWidth = 2;
+      g.strokeStyle = hsv[2] > 0.55 ? '#000' : '#fff';
+      g.strokeRect(Math.round(mx) - 4, Math.round(my) - 4, 8, 8);
+      const hg = hue.getContext('2d');
+      const grad = hg.createLinearGradient(0, 0, SW, 0);
+      for (let i = 0; i <= 6; i++) grad.addColorStop(i / 6, `hsl(${i * 60}, 100%, 50%)`);
+      hg.fillStyle = grad; hg.fillRect(0, 0, SW, HH);
+      const hx = Math.round((hsv[0] / 360) * (SW - 1));
+      hg.fillStyle = '#000'; hg.fillRect(hx - 2, 0, 5, HH);
+      hg.fillStyle = '#fff'; hg.fillRect(hx - 1, 0, 3, HH);
+      const c = hsvToRgb(hsv);
+      chip.style.background = rgbaToHex(c);
+      if (document.activeElement !== hex) hex.value = rgbaToHex(c);
+    };
+    const apply = () => { this.setColor(hsvToRgb(hsv), 0, false); draw(); };
+    const dragOn = (el, set) => {
+      const at = (e) => {
+        const r = el.getBoundingClientRect();
+        set(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)));
+        apply();
+      };
+      el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); at(e); el.onpointermove = at; });
+      el.addEventListener('pointerup', () => { el.onpointermove = null; });
+      el.addEventListener('pointercancel', () => { el.onpointermove = null; });
+    };
+    dragOn(sv, (x, y) => { hsv = [hsv[0], x, 1 - y]; });
+    dragOn(hue, (x) => { hsv = [x * 360, hsv[1], hsv[2]]; });
+    hex.addEventListener('input', () => {
+      const v = hex.value.trim();
+      if (/^#?[0-9a-f]{6}$/i.test(v)) { hsv = rgbToHsv(hexToRgba(v)); apply(); }
+    });
+    const done = h('button', { type: 'button', class: 'at-btn at-primary' }, 'Done');
+    done.addEventListener('click', () => this.closeColorPop());
+    const pop = h('div', { class: 'at-pop sp-color-pop c-in', role: 'dialog', 'aria-label': 'Color' },
+      h('div', { class: 'c-label' }, 'Primary color'),
+      sv, hue,
+      h('div', { class: 'at-row' }, chip, hex, h('span', { class: 'at-spacer' }), done));
+    pop.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' || (e.key === 'Enter' && e.target === hex)) { e.preventDefault(); this.closeColorPop(); }
+      e.stopPropagation();
+    });
+    // Changed elsewhere (a swatch, the eyedropper): follow it.
+    pop.sync = () => {
+      if (this.primary[3] === 0) return;
+      const now = hsvToRgb(hsv);
+      if (!sameColor(now, this.primary)) { hsv = rgbToHsv(this.primary); draw(); }
+    };
+    this.colorPop = pop;
+    this.el.append(pop);
+    const r = this.primarySw.getBoundingClientRect(), er = this.el.getBoundingClientRect();
+    pop.style.top = `${r.bottom - er.top + 8}px`;
+    pop.style.right = `${Math.max(8, er.right - r.right - 150)}px`;
+    if (this.primary[3] === 0) this.setColor(start, 0, false);
+    draw();
+    hex.focus();
+    hex.select();
+  }
+
+  closeColorPop() {
+    if (!this.colorPop) return;
+    this.colorPop.remove();
+    this.colorPop = null;
+    this.remember(this.primary);
   }
 
   // -------------------------------------------------------------------------
@@ -917,8 +1114,9 @@ export class SpriteEditor {
     const w = h('input', { type: 'number', min: '1', max: String(MAX_PAINT_SIZE), class: 'at-num', value: String(this.fw), 'aria-label': 'Width' });
     const hh = h('input', { type: 'number', min: '1', max: String(MAX_PAINT_SIZE), class: 'at-num', value: String(this.fh), 'aria-label': 'Height' });
     let anchor = 'center';
-    const anchors = h('div', { class: 'at-seg' }, ...['top-left', 'center'].map((a) => {
-      const b = h('button', { type: 'button', class: 'at-btn', 'aria-pressed': String(a === anchor) }, a === 'center' ? 'Keep centered' : 'Keep top-left');
+    const ANCHORS = { center: 'Keep centered', 'top-left': 'Keep top-left', scale: 'Scale the drawing' };
+    const anchors = h('div', { class: 'at-seg at-wrap' }, ...Object.entries(ANCHORS).map(([a, text]) => {
+      const b = h('button', { type: 'button', class: 'at-btn', 'aria-pressed': String(a === anchor) }, text);
       b.addEventListener('click', () => { anchor = a; for (const x of anchors.children) x.setAttribute('aria-pressed', String(x === b)); });
       return b;
     }));
@@ -939,8 +1137,9 @@ export class SpriteEditor {
       this.resizeCanvas(nw, nh, anchor);
       this.closeResize();
     });
-    this.resizePop = h('div', { class: 'at-pop c-in', role: 'dialog', 'aria-label': 'Canvas size' },
-      h('div', { class: 'c-label' }, 'Canvas size (for each frame)'),
+    if (this.colorPop) this.closeColorPop();
+    this.resizePop = h('div', { class: 'at-pop c-in', role: 'dialog', 'aria-label': 'Size' },
+      h('div', { class: 'c-label' }, 'Size (for each frame)'),
       h('div', { class: 'at-row' }, w, h('span', {}, '×'), hh, h('span', { class: 'at-meta' }, 'px')),
       presets, anchors, h('div', { class: 'at-row' }, msg, h('span', { class: 'at-spacer' }), apply));
     this.resizePop.addEventListener('keydown', (e) => {
@@ -964,6 +1163,28 @@ export class SpriteEditor {
   resizeCanvas(nw, nh, anchor) {
     if (nw === this.fw && nh === this.fh) return;
     this.pushUndo();
+    if (anchor === 'scale') {
+      // Nearest neighbor, so pixel art stays sharp.
+      this.frames = this.frames.map((src) => {
+        const dst = new Uint8ClampedArray(nw * nh * 4);
+        for (let y = 0; y < nh; y++) {
+          const sy = Math.min(this.fh - 1, Math.floor((y * this.fh) / nh));
+          for (let x = 0; x < nw; x++) {
+            const sx = Math.min(this.fw - 1, Math.floor((x * this.fw) / nw));
+            const i = (sy * this.fw + sx) * 4;
+            dst.set(src.subarray(i, i + 4), (y * nw + x) * 4);
+          }
+        }
+        return dst;
+      });
+      this.fw = nw;
+      this.fh = nh;
+      this.changed();
+      this.renderFrames();
+      this.syncButtons();
+      this.fit();
+      return;
+    }
     const ox = anchor === 'center' ? Math.floor((nw - this.fw) / 2) : 0;
     const oy = anchor === 'center' ? Math.floor((nh - this.fh) / 2) : 0;
     this.frames = this.frames.map((src) => {
@@ -998,6 +1219,9 @@ export class SpriteEditor {
     if (mod && k === 'y') { e.preventDefault(); this.redo(); return; }
     if (mod) return;
     if (e.key === ' ') { e.preventDefault(); this.spaceDown = true; this.viewport.classList.add('panning'); return; }
+    if (k === 'm' && e.shiftKey) { e.preventDefault(); this.toggle('mirrorY'); return; }
+    const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (this.tool === 'move' && ARROWS[e.key]) { e.preventDefault(); this.nudge(...ARROWS[e.key]); return; }
     const tool = TOOLS.find((t) => t.key === k);
     if (tool) { e.preventDefault(); this.setTool(tool.id); return; }
     const actions = {
