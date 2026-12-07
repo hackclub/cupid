@@ -250,7 +250,7 @@ async function confirmOrder() {
     </div>
     </template>
     <div v-if="view === 'vote'" id="vote">
-      <p class="shop-rule">Vote for the item you most want added to the shop. You have one vote, and you can move it.</p>
+      <p class="shop-rule">Vote for an item to be added to the shop every week!</p>
       <div v-if="voteNote" class="notice warn mb-24">
         <NuxtLink v-if="!ballot.me" :to="signInUrl">{{ voteNote }}</NuxtLink>
         <template v-else>{{ voteNote }}</template>
