@@ -29,7 +29,6 @@ import { openSite } from '../../platform/src/server.js';
 import { db } from '../../platform/src/db.js';
 import { signRequest, EMPTY_SHA256 } from '../../platform/src/r2.js';
 import { justificationFor, startSyncWorker, stopSyncWorker, syncDue } from '../../platform/src/airtable.js';
-import { cappedSeconds } from '../../platform/src/hours.js';
 import { hackatimeName } from '../../platform/src/hackatime.js';
 import { suggestedHours } from '../../platform/src/ships.js';
 import { purgeHeartbeats, sendOnce } from '../../platform/src/heartbeats.js';
@@ -1833,7 +1832,7 @@ async function maker(prefix, { repo = true } = {}) {
 const ship = (m, body = {}) => call('POST', `/api/games/${m.id}/ships`, { session: m.p.session, body });
 
 async function ruleTests() {
-  section('Hackatime: hours, categories and trust');
+  section('Hackatime: hours and trust');
   let caps;
   await test('a ship’s hours are Hackatime’s total for the game’s projects, never their sum', async () => {
     const m = await maker('overlap');
@@ -1854,40 +1853,35 @@ async function ruleTests() {
     const row = await db.get('SELECT breakdown FROM ships WHERE id = $1', r.data.ship.id);
     assert.deepEqual(JSON.parse(row.breakdown), { [m.project]: 2 * HOUR, [desktop]: 2 * HOUR });
   });
-  await test('the reviewer sees coding, art and AI time, per project; only coding counts, AI coding a third', async () => {
+  await test('the reviewer starts from all the time Hackatime tracked: the editor only sends coding time', async () => {
     caps = await maker('caps');
-    caps.ht.add(caps.project, 6 * HOUR);
-    caps.ht.add(caps.project, 4 * HOUR, { category: 'designing' });
-    caps.ht.add(caps.project, 3 * HOUR, { category: 'ai coding' });
+    caps.ht.add(caps.project, 13 * HOUR);
+    const queries = ht.statsQueries.length;
     const r = await ship(caps, { nps: 10 });
     assert.equal(r.status, 201, JSON.stringify(r.data));
     caps.ship = r.data.ship;
     assert.equal(caps.ship.hours, 13);
-    assert.ok(ht.statsQueries.some((x) => x.total_seconds === 'true' && x.filter_by_category === 'ai coding'));
+    assert.ok(!ht.statsQueries.slice(queries).some((x) => x.filter_by_category), 'no questions by category');
     const v = await call('GET', `/api/review/ships/${caps.ship.id}`, { token: ADMIN });
     assert.equal(v.status, 200, JSON.stringify(v.data));
-    assert.deepEqual(v.data.ship.categories, { coding: 6, designing: 4, ai: 3 });
-    assert.deepEqual(v.data.ship.categoryBreakdown, { [caps.project]: { coding: 6, designing: 4, ai: 3 } });
-    // Art and sound time doesn't count, and AI coding counts a third: 13 - 4 - 3 + 1 = 7 h.
-    assert.equal(v.data.ship.suggestedHours, 7);
-    assert.equal(v.data.hours.suggested, 7);
-    assert.deepEqual(v.data.rules, { designingCounts: false, aiShare: 1 / 3 });
+    assert.equal(v.data.ship.categories, undefined);
+    assert.equal(v.data.ship.suggestedHours, 13);
+    assert.equal(v.data.hours.suggested, 13);
     assert.equal(v.data.owner.hackatimeId, caps.p.hackatimeId);
     assert.ok(v.data.ship.ranges[caps.project].to);
   });
-  await test('approving more than the caps allow takes a reason; less takes one too; the features are required', async () => {
-    let r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { hours: 8, features: FEATURES } });
+  await test('approving more than Hackatime tracked takes a reason; less takes one too; the features are required', async () => {
+    let r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { hours: 14, features: FEATURES } });
     assert.equal(r.status, 422);
     assert.equal(r.data.field, 'justification');
-    assert.match(r.data.error, /more than the 7 h/);
-    assert.match(r.data.error, /only coding counts/);
-    r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { hours: 6, features: FEATURES } });
+    assert.match(r.data.error, /more than the 13 h that Hackatime tracked/);
+    r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { hours: 7, features: FEATURES } });
     assert.equal(r.data.field, 'justification');
     r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: {} });
     assert.equal(r.data.field, 'features');
     r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { features: 'fun game' } });
     assert.equal(r.data.field, 'features');
-    r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { features: 'Procedurally generated levels and save files.', additional: 'Played all five levels.' } });
+    r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { hours: 7, justification: 'Half of the levels are the tutorial’s.', features: 'Procedurally generated levels and save files.', additional: 'Played all five levels.' } });
     assert.equal(r.status, 200, JSON.stringify(r.data));
     assert.equal(r.data.ship.approvedHours, 7);
     assert.equal(r.data.coins, 70);
@@ -1904,10 +1898,10 @@ async function ruleTests() {
     assert.equal(f['Optional - Override Hours Spent'], 7);
     assert.ok(text.includes(`Hackatime projects: ${caps.project} ${mo}/${d}/${y}-${mo}/${d}/${y}.`), text);
     assert.ok(text.includes(`Hackatime user ID: ${caps.p.hackatimeId}.`), text);
-    assert.match(text, /6 coding, 4 designing \(art and sound\), 3 AI coding/);
+    assert.match(text, /Hackatime tracked 13 hours of new time for this ship\./);
+    assert.doesNotMatch(text, /designing|AI coding|the caps/);
     assert.match(text, /Specific technical features: Procedurally generated levels and save files\./);
-    assert.match(text, /Only coding counts: designing time \(art and sound\) is left out, and AI coding counts at a third, so the caps allow 7 hours\./);
-    assert.match(text, /Deflation justification: Deflated to 7 hours from 13 hours tracked\. The caps allow 7 hours \(designing time not counted, AI coding counted at a third\)/);
+    assert.match(text, /Deflation justification: Deflated to 7 hours from 13 hours tracked\. Reviewer: Half of the levels are the tutorial’s\./);
     assert.ok(text.includes(`Additional justification: Played all five levels. Game page: ${BASE}/play/${caps.id}. Devlogs: 1.`), text);
     assert.ok(!text.includes('This updates a project'));
   });
@@ -1930,20 +1924,6 @@ async function ruleTests() {
     assert.match(text, /^9h total tracked via Hackatime\. 2 updates submitted\./);
     assert.match(text, /This updates a project that was submitted to this program before, with 7 hours approved then\. What the update consists of, from the maker: Added a boss fight\./);
     assert.match(text, /Deflation justification: None: the approved hours are the hours that Hackatime tracked\./);
-  });
-  await test('a ship approved when art counted up to 30% keeps that rule in the YSWS record', async () => {
-    const before = await db.get('SELECT capped_seconds FROM ships WHERE id = $1', caps.ship.id);
-    // The old rule allowed 10 h for this ship (13 h, 4 of them art, 3 AI coding).
-    await db.run('UPDATE ships SET capped_seconds = $1 WHERE id = $2', 10 * HOUR, caps.ship.id);
-    try {
-      const { text } = await justificationFor(caps.id, caps.ship.id, BASE);
-      assert.match(text, /With art at most 30% of the total and AI coding counted at a third, so the caps allow 10 hours\./);
-      assert.match(text, /The caps allow 10 hours \(art and sound at most 30% of the total, AI coding counted at a third\)/);
-    } finally {
-      await db.run('UPDATE ships SET capped_seconds = $1 WHERE id = $2', before.capped_seconds, caps.ship.id);
-    }
-    const { text } = await justificationFor(caps.id, caps.ship.id, BASE);
-    assert.match(text, /Only coding counts/);
   });
 
   let banned;
@@ -2199,35 +2179,22 @@ async function socialTests() {
     assert.equal(r.data.field, 'username');
   });
 
-  section('Only coding time counts');
-  await test('designing time is left out, AI coding counts a third, and the parts can’t go past the total', () => {
-    const H = HOUR;
-    assert.equal(cappedSeconds(10 * H), 10 * H);
-    assert.equal(cappedSeconds(10 * H, { designing: 4 * H }), 6 * H);
-    assert.equal(cappedSeconds(12 * H, { ai: 3 * H }), 10 * H);
-    assert.equal(cappedSeconds(13 * H, { designing: 4 * H, ai: 3 * H }), 7 * H);
-    assert.equal(cappedSeconds(2 * H, { designing: 5 * H }), 0);
-    assert.equal(cappedSeconds(3 * H, { designing: 3 * H, ai: 3 * H }), H);
-    assert.equal(cappedSeconds(-5, { designing: -1 }), 0);
-  });
-  await test('a ship with only art time is refused: the smallest ship is in coding time', async () => {
-    const m = await maker('artist');
-    m.ht.add(m.project, 3 * HOUR, { category: 'designing' });
+  section('The smallest ship');
+  await test('a ship needs at least the smallest ship’s hours of new coding time', async () => {
+    const m = await maker('short');
     m.ht.add(m.project, 0.5 * HOUR);
     const r = await ship(m);
     assert.equal(r.status, 409, JSON.stringify(r.data));
     assert.equal(r.data.code, 'not-enough-hours');
-    assert.equal(r.data.newHours, 3.5);
-    assert.equal(r.data.countedHours, 0.5);
+    assert.equal(r.data.newHours, 0.5);
     assert.match(r.data.error, /0\.5 h of new coding time/);
-    assert.match(r.data.error, /art, sound and music tools doesn’t count/);
     m.ht.add(m.project, HOUR);
     const ok = await ship(m);
     assert.equal(ok.status, 201, JSON.stringify(ok.data));
     const v = await call('GET', `/api/review/ships/${ok.data.ship.id}`, { token: ADMIN });
     assert.equal(v.data.ship.suggestedHours, 1.5);
     // The allowed hours round like the tracked hours: 6.68 h is 6.7 both times.
-    assert.equal(suggestedHours({ new_seconds: 24038, capped_seconds: 24038 }), 6.7);
+    assert.equal(suggestedHours({ new_seconds: 24038 }), 6.7);
   });
   section('Likes');
   const owner = await person(uniqueName('liked'));

@@ -36,7 +36,7 @@ import { dmUser, esc, post, quote } from './slack.js';
 import { checkRepo, fewCommits, githubRepo } from './github.js';
 import { hasDevlogSinceShip } from './devlogs.js';
 import { ensureGamePushed } from './githubrepos.js';
-import { AI_SHARE, cappedSeconds, hoursOf as hours } from './hours.js';
+import { hoursOf as hours } from './hours.js';
 
 const SURVEY_MAX = 500;
 const FEATURES_MAX = 1000;
@@ -51,12 +51,8 @@ function parse(text, fallback) {
 
 const hoursOfEach = (obj) => Object.fromEntries(Object.entries(obj || {}).map(([k, v]) => [k, hours(v)]));
 
-/**
- * The hours a reviewer starts from: the tracked new time with the caps
- * applied, rounded to a tenth like every other figure on the page and in the
- * YSWS record (rounding down made 6.68 h show as 6.7 tracked but 6.6 allowed).
- */
-export const suggestedHours = (s) => hours(s.capped_seconds ?? s.new_seconds);
+/** The hours a reviewer starts from: the new time Hackatime tracked for the ship, to a tenth like every figure on the page. */
+export const suggestedHours = (s) => hours(s.new_seconds);
 
 /** A ship as its owner and reviewers see it. full: everything a reviewer sees. */
 export function shipView(s, origin, { full = false } = {}) {
@@ -80,8 +76,6 @@ export function shipView(s, origin, { full = false } = {}) {
   };
   if (full) {
     out.breakdown = hoursOfEach(parse(s.breakdown, {}));
-    out.categories = hoursOfEach(parse(s.categories, {}));
-    out.categoryBreakdown = Object.fromEntries(Object.entries(parse(s.category_breakdown, {})).map(([k, v]) => [k, hoursOfEach(v)]));
     out.suggestedHours = suggestedHours(s);
     out.since = s.since_at || null;
     out.ranges = parse(s.ranges, {});
@@ -168,21 +162,17 @@ export async function shipGame(ctx, id) {
 
   if (!config.hackatime) throw new HttpError(503, 'Hackatime isn’t set up on this site yet, so the site can’t count hours for ships.', { code: 'hackatime-off' });
   if (!fresh.hackatime_id) throw new HttpError(409, 'Connect Hackatime on your account page first, so that your hours are counted.', { code: 'not-connected' });
-  // The time since the last approved ship, split by category and project,
-  // with each project's dates. A ban that Hackatime reports here stops it.
+  // The time since the last approved ship, by project, with each project's
+  // dates. A ban that Hackatime reports here stops it.
   const now = Date.now();
-  const stats = await fetchGameHours(config, id, { until: now, categories: true, perProject: true, ranges: true });
+  const stats = await fetchGameHours(config, id, { until: now, ranges: true });
   let game = await getRow(id);
   if (!game) throw new HttpError(404, "This game doesn't exist, or it was deleted.");
   const newSeconds = stats.seconds;
-  const categories = stats.categories || {};
-  // Only coding counts, so the smallest ship is measured in coding time.
-  const counted = cappedSeconds(newSeconds, categories);
   const need = Math.round(config.ysws.shipMinHours * 3600);
-  if (counted < need) {
-    const art = counted < newSeconds ? ' Time in the art, sound and music tools doesn’t count.' : '';
-    throw new HttpError(409, `This ship has ${hours(counted)} h of new coding time, but a ship needs at least ${config.ysws.shipMinHours} h.${art} Keep going!`, {
-      code: 'not-enough-hours', newHours: hours(newSeconds), countedHours: hours(counted), minHours: config.ysws.shipMinHours,
+  if (newSeconds < need) {
+    throw new HttpError(409, `This ship has ${hours(newSeconds)} h of new coding time, but a ship needs at least ${config.ysws.shipMinHours} h. Keep going!`, {
+      code: 'not-enough-hours', newHours: hours(newSeconds), minHours: config.ysws.shipMinHours,
     });
   }
 
@@ -223,7 +213,7 @@ export async function shipGame(ctx, id) {
           since_at, categories, category_breakdown, capped_seconds, ranges, hackatime_user, repo_url, repo_commits, created_at)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING *`,
       shipId, id, user.id, game.version, game.title, stats.allTime, newSeconds, JSON.stringify(stats.projects), note, JSON.stringify(survey), nps,
-      stats.since, JSON.stringify(categories), JSON.stringify(stats.perProject || {}), counted,
+      stats.since, '{}', '{}', newSeconds,
       JSON.stringify(projectRanges(stats, now)), fresh.hackatime_id, game.github_url, repo.checked ? repo.commits : null, now);
       await save(copy);
       await db.run('UPDATE games SET listed = true WHERE id = $1', id);
@@ -329,7 +319,7 @@ export async function reviewShip(ctx, id) {
   let liveError = null;
   if (ship.status === 'pending' && config.hackatime) {
     try {
-      live = await fetchGameHours(config, ship.game_id, { categories: true });
+      live = await fetchGameHours(config, ship.game_id);
     } catch (e) {
       liveError = e.message;
     }
@@ -381,12 +371,10 @@ export async function reviewShip(ctx, id) {
       trackedNow: hours(live.allTime),
       sinceLastApproved: hours(live.seconds),
       breakdown: hoursOfEach(live.projects),
-      categories: hoursOfEach(live.categories),
-      suggested: hours(cappedSeconds(live.seconds, live.categories)),
+      suggested: hours(live.seconds),
     } : null,
     hoursError: liveError,
     devlogCount,
-    rules: { designingCounts: false, aiShare: AI_SHARE },
     history: history.map((s) => shipView(s, ctx.origin)),
     otherShips: otherGames.map((s) => ({ ...shipView(s, ctx.origin), gameTitle: s.current_title })),
     devlogs: devlogs.map((d) => ({
@@ -457,19 +445,18 @@ export async function approveShip(ctx, id) {
   const body = await readJson(ctx.request);
   const ship = await reviewShipRow(id);
   checkCanDecide(ship, user);
-  // The hours start at the suggestion (the tracked time with the caps).
-  // Less is fine with a reason (when in doubt, deflate); more than the caps
-  // allow takes a reason too.
+  // The hours start at the suggestion (the time Hackatime tracked). Less is
+  // fine with a reason (when in doubt, deflate); more takes a reason too.
   const suggested = suggestedHours(ship);
   const given = body.hours === undefined || body.hours === null || body.hours === '' ? suggested : Number(body.hours);
   if (!Number.isFinite(given) || given < 0 || given > 1000) throw new HttpError(422, 'Hours must be a number from 0 to 1000.', { field: 'hours' });
   const approvedHours = Math.round(given * 10) / 10;
   const justification = cleanText('justification', body.justification, LIMITS.feedback, { label: 'justification', words: false });
   if (approvedHours < suggested - 0.05 && !justification) {
-    throw new HttpError(422, `You approved less than the ${suggested} h that the rules allow for this ship. Say why in the justification: what you saw, and what you didn’t count.`, { field: 'justification' });
+    throw new HttpError(422, `You approved less than the ${suggested} h that Hackatime tracked for this ship. Say why in the justification: what you saw, and what you didn’t count.`, { field: 'justification' });
   }
   if (approvedHours > suggested + 0.05 && !justification) {
-    throw new HttpError(422, `That’s more than the ${suggested} h that the rules allow for this ship (only coding counts: art and sound time doesn’t, and AI coding counts a third). To approve more, say why in the justification.`, { field: 'justification' });
+    throw new HttpError(422, `That’s more than the ${suggested} h that Hackatime tracked for this ship. To approve more, say why in the justification.`, { field: 'justification' });
   }
   // A bonus for quality multiplies the coins from the hours (1 is none).
   const multiplier = body.multiplier === undefined || body.multiplier === '' || body.multiplier === null ? 1 : Number(body.multiplier);

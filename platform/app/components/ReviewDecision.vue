@@ -106,15 +106,15 @@ async function reject() {
   <form ref="formEl" class="panel decide" novalidate @submit.prevent="approve">
     <h3>Your decision</h3>
     <div class="row">
-      <div class="field"><label>Hours <span class="subtle">(the rules allow {{ hoursText(suggested) }})</span></label><input v-model="form.hours" class="c-input" name="hours" type="number" min="0" max="1000" step="0.1" inputmode="decimal"><span class="error" data-error-for="hours">{{ errors.hours }}</span></div>
+      <div class="field"><label>Hours <span class="subtle">(Hackatime tracked {{ hoursText(suggested) }})</span></label><input v-model="form.hours" class="c-input" name="hours" type="number" min="0" max="1000" step="0.1" inputmode="decimal"><span class="error" data-error-for="hours">{{ errors.hours }}</span></div>
       <div v-if="multipliers.length > 1" class="field"><label>Quality bonus</label><select v-model="form.multiplier" class="c-input" name="multiplier"><option v-for="m in multipliers" :key="m" :value="m">{{ m === '1' ? 'None' : `×${m}` }}</option></select><span class="error" data-error-for="multiplier">{{ errors.multiplier }}</span></div>
       <div class="grow" />
       <b class="big-hours">+<CoinAmount :n="total" /></b>
     </div>
     <div class="field" :hidden="!less && !more">
-      <label>{{ more ? 'Why more than the rules allow' : 'Deflation justification' }}</label>
+      <label>{{ more ? 'Why more than Hackatime tracked' : 'Deflation justification' }}</label>
       <span class="hint">{{ more
-        ? `The rules allow ${hoursText(suggested)} for this ship (only coding counts: art and sound time doesn’t, and AI coding counts a third). Say why it deserves more.`
+        ? `Hackatime tracked ${hoursText(suggested)} for this ship. Say why it deserves more.`
         : `Why you approved fewer than ${hoursText(suggested)}: what you saw, and what you didn’t count. When in doubt, approve fewer hours.` }}</span>
       <textarea v-model="form.justification" class="c-input area wide" name="justification" maxlength="2000" />
       <span class="error" data-error-for="justification">{{ errors.justification }}</span>

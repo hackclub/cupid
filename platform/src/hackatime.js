@@ -23,10 +23,8 @@
 // Game hours come from GET /api/v1/users/my/stats with the game's projects
 // (filter_by_project) and a date range: data.total_seconds is Hackatime's
 // own total for them, so time tracked in two projects at once counts once
-// (the site never adds projects up). The split into coding, designing (art
-// and sound) and AI coding comes from the same endpoint, one category at a
-// time (filter_by_category with total_seconds=true): its features don't
-// include categories. Each answer's trust_factor.trust_level is kept on the
+// (the site never adds projects up). The editor only sends coding time,
+// so there's no split by category. Each answer's trust_factor.trust_level is kept on the
 // account: red means Hackatime banned it (no shipping, ordering or
 // commenting here, and its waiting ships leave the queue); reviewers see a
 // warning for yellow.
@@ -182,7 +180,6 @@ export async function forgetUser(config, user) {
 /** Hackatime's time format: ISO 8601 in UTC. */
 const iso = (t) => new Date(t).toISOString();
 const seconds = (v) => Math.max(0, Math.round(Number(v) || 0));
-export const CATEGORIES = { coding: 'coding', designing: 'designing', ai: 'ai coding' };
 
 /** Runs async jobs, a few at a time (Hackatime is one server for everyone). */
 async function few(jobs, n = 4) {
@@ -212,12 +209,10 @@ export function hackatimeName(value) {
 /**
  * The time a user tracked in some projects, from Hackatime's stats:
  * {seconds, projects: {name: seconds}, trust, allTime} and, as asked,
- * categories {coding, designing, ai}, perProject {name: {coding,
- * designing, ai}}, ranges {name: {first, last}} (ISO dates of the first and
- * last heartbeat). since and until are times in ms (since: null for all the
+ * ranges {name: {first, last}} (ISO dates of the first and last heartbeat). since and until are times in ms (since: null for all the
  * time). Throws an HttpError (not connected, banned, Hackatime down).
  */
-export async function projectStats(config, user, names, { since = null, until = Date.now(), categories = false, perProject = false, ranges = false } = {}) {
+export async function projectStats(config, user, names, { since = null, until = Date.now(), ranges = false } = {}) {
   if (!config.hackatime) throw turnedOff();
   const token = await storedToken(config, user);
   if (!token) throw notConnected();
@@ -238,8 +233,8 @@ export async function projectStats(config, user, names, { since = null, until = 
   };
   const range = { ...(since ? { start_date: iso(since) } : {}), end_date: iso(until) };
   const statsPath = (params) => `/api/v1/users/my/stats?${new URLSearchParams(params)}`;
-  const total = async (projects, category, withRange = true) => seconds((await ask(statsPath({
-    total_seconds: 'true', filter_by_project: projects.join(','), ...(category ? { filter_by_category: category } : {}), ...(withRange ? range : { end_date: iso(until) }),
+  const total = async (projects, withRange = true) => seconds((await ask(statsPath({
+    total_seconds: 'true', filter_by_project: projects.join(','), ...(withRange ? range : { end_date: iso(until) }),
   })))?.total_seconds);
 
   const main = await ask(statsPath({ features: 'projects', filter_by_project: names.join(','), ...range }));
@@ -253,19 +248,7 @@ export async function projectStats(config, user, names, { since = null, until = 
     out.projects[name] = seconds(p?.total_seconds);
   }
   const jobs = [];
-  jobs.push(async () => { out.allTime = since ? await total(names, null, false) : out.seconds; });
-  if (categories) {
-    out.categories = {};
-    for (const [key, category] of Object.entries(CATEGORIES)) jobs.push(async () => { out.categories[key] = await total(names, category); });
-  }
-  if (perProject) {
-    out.perProject = Object.fromEntries(names.map((n) => [n, {}]));
-    for (const name of names) {
-      for (const [key, category] of Object.entries(CATEGORIES)) {
-        jobs.push(async () => { out.perProject[name][key] = out.projects[name] ? await total([name], category) : 0; });
-      }
-    }
-  }
+  jobs.push(async () => { out.allTime = since ? await total(names, false) : out.seconds; });
   if (ranges) {
     jobs.push(async () => {
       out.ranges = {};

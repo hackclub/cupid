@@ -6,6 +6,9 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/** The unified YSWS database's Airtable base: Cupid reads it for duplicates and never writes to it. */
+export const UNIFIED_YSWS_BASE = 'app3A5kJwYqxMLOgh';
+
 // platform/: CUPID_ROOT, or the folder above src/. When the site runs from
 // Nuxt's build (.output/), this file is bundled elsewhere, and then the
 // folder it was started from is used (the Dockerfile sets CUPID_ROOT).
@@ -178,17 +181,14 @@ export function loadConfig(env = null) {
       url: (env.GITHUB_OAUTH_URL || 'https://github.com').replace(/\/+$/, ''),
     } : null,
 
-    // The program's Airtable (src/airtable.js): approved ships go to its
-    // "YSWS Project Submission" table, which feeds the unified YSWS database.
-    airtable: env.AIRTABLE_TOKEN && env.AIRTABLE_BASE_ID ? {
+    // Cupid's Airtable (src/airtable.js): approved ships go to its "YSWS
+    // Project Submission" table. Never the unified YSWS database's base:
+    // with that base set here, nothing is sent at all.
+    airtable: env.AIRTABLE_TOKEN && env.AIRTABLE_BASE_ID && env.AIRTABLE_BASE_ID !== UNIFIED_YSWS_BASE ? {
       token: env.AIRTABLE_TOKEN,
       baseId: env.AIRTABLE_BASE_ID,
       table: env.AIRTABLE_TABLE || 'YSWS Project Submission',
       url: (env.AIRTABLE_URL || 'https://api.airtable.com').replace(/\/+$/, ''),
-      // "program": a program's own submission table ("Optional - Override Hours Spent", ...).
-      // "unified": straight into the unified database ("Override Hours Spent", plus the YSWS link).
-      fields: env.AIRTABLE_FIELDS === 'unified' ? 'unified' : 'program',
-      yswsRecordId: env.AIRTABLE_YSWS_RECORD_ID || '',
       retryBaseMs: Math.max(10, int(env.AIRTABLE_RETRY_BASE_MS, 30_000)),
     } : null,
 

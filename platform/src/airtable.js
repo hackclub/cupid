@@ -1,15 +1,13 @@
-// Approved ships go to the program's Airtable, the "YSWS Project
-// Submission" table that feeds Hack Club's unified YSWS database. On when
+// Approved ships go to Cupid's own Airtable ("YSWS - Cupid", its "YSWS
+// Project Submission" table), and only there: Cupid never writes to the
+// unified YSWS database (it only reads it, to look for duplicates). On when
 // AIRTABLE_TOKEN and AIRTABLE_BASE_ID are set; approvals queue up in
 // sync_queue either way, so turning it on later sends what waited.
 //
 // One record per game: the first approved ship creates it (and its id is
 // kept on the game); later approved ships update its hours and the
 // justification's audit trail. Field names follow the YSWS template
-// (AIRTABLE_FIELDS=program, the default: "Optional - Override Hours
-// Spent", …) or the unified database itself (AIRTABLE_FIELDS=unified:
-// "Override Hours Spent", plus the "YSWS" link to AIRTABLE_YSWS_RECORD_ID),
-// as hackclub/bonfire's docs/UNIFIED_DB_SPEC.md describes.
+// ("Optional - Override Hours Spent", …).
 //
 // Name, email, birthday and address come live from Hack Club Auth when the
 // record is made, and go nowhere else. Failures retry with backoff
@@ -24,7 +22,6 @@
 
 import { db } from './db.js';
 import { fetchIdentity } from './hackclub.js';
-import { cappedSeconds } from './hours.js';
 
 const MAX_ATTEMPTS = 8;
 const TICK_MS = 2000;
@@ -65,34 +62,13 @@ const usDay = (day) => {
   return y && m && d ? `${m}/${d}/${y}` : '?';
 };
 
-/**
- * The caps that a ship's hours had, in words. Ships from before only coding
- * counted (when art and sound could be up to 30% of the total) keep the
- * rule that they were approved under: their kept cap tells which.
- */
-function capsRule(s) {
-  const c = parse(s.categories);
-  const codingOnly = !('coding' in c) || s.capped_seconds == null
-    || Math.abs(s.capped_seconds - cappedSeconds(s.new_seconds, c)) <= 1;
-  return codingOnly
-    ? { short: 'designing time not counted, AI coding counted at a third', long: 'Only coding counts: designing time (art and sound) is left out, and AI coding counts at a third' }
-    : { short: 'art and sound at most 30% of the total, AI coding counted at a third', long: 'With art at most 30% of the total and AI coding counted at a third' };
-}
-
-/** Why the approved hours are below what was tracked or allowed, or "None". */
+/** Why the approved hours differ from what Hackatime tracked, or "None". */
 function deflationOf(s) {
-  const tracked = s.new_seconds;
-  const capped = s.capped_seconds ?? tracked;
-  const approved = s.approved_seconds;
-  const t = airtableHours(tracked);
-  const c = airtableHours(capped);
-  const a = airtableHours(approved);
-  if (a > c) return `Approved ${a} hours, more than the ${c} hours that the caps allow: ${s.justification || 'no reason given.'}`;
+  const t = airtableHours(s.new_seconds);
+  const a = airtableHours(s.approved_seconds);
+  if (a > t) return `Approved ${a} hours, more than the ${t} hours that Hackatime tracked: ${s.justification || 'no reason given.'}`;
   if (a >= t) return 'None: the approved hours are the hours that Hackatime tracked.';
-  const parts = [`Deflated to ${a} hours from ${t} hours tracked.`];
-  if (c < t) parts.push(`The caps allow ${c} hours (${capsRule(s).short}).`);
-  if (s.justification) parts.push(`Reviewer: ${s.justification}`);
-  return parts.join(' ');
+  return [`Deflated to ${a} hours from ${t} hours tracked.`, s.justification ? `Reviewer: ${s.justification}` : ''].filter(Boolean).join(' ');
 }
 
 /**
@@ -101,7 +77,7 @@ function deflationOf(s) {
  * reviewers and the YSWS database see it, never the maker. For each
  * approved ship: the hours and who approved them (bonfire's format), the
  * Hackatime projects with their dates, the maker's Hackatime user ID, the
- * time by category and the caps, the specific technical features, the
+ * tracked time, the specific technical features, the
  * deflation justification, for a re-ship what it updates, and any
  * additional justification with the game's page and number of devlogs.
  */
@@ -117,16 +93,13 @@ export async function justificationFor(gameId, uptoShipId, origin = '') {
     const projects = Object.keys(ranges).length
       ? Object.entries(ranges).map(([n, r]) => `${n} ${usDay(r.from)}-${usDay(r.to)}`).join(', ')
       : Object.keys(parse(s.breakdown)).join(', ') || 'none linked';
-    const c = parse(s.categories);
     const lines = [
       approved.length === 1
         ? `${h} hours approved on ${stamp(s.reviewed_at)} by ${s.reviewer_name}.`
         : `${h} new hours approved on ${stamp(s.reviewed_at)} by ${s.reviewer_name}, for a total of ${airtableHours(total)} hours.`,
       `Hackatime projects: ${projects}.`,
       `Hackatime user ID: ${s.hackatime_user || 'unknown'}.`,
-      'coding' in c
-        ? `Hackatime tracked ${airtableHours(s.new_seconds)} hours of new time for this ship: ${airtableHours(c.coding)} coding, ${airtableHours(c.designing)} designing (art and sound), ${airtableHours(c.ai)} AI coding. ${capsRule(s).long}, so the caps allow ${airtableHours(s.capped_seconds ?? s.new_seconds)} hours.`
-        : `Hackatime tracked ${airtableHours(s.new_seconds)} hours of new time for this ship.`,
+      `Hackatime tracked ${airtableHours(s.new_seconds)} hours of new time for this ship.`,
       `Specific technical features: ${s.features || 'not recorded.'}`,
       `Deflation justification: ${deflationOf(s)}`,
     ];
@@ -142,11 +115,8 @@ export async function justificationFor(gameId, uptoShipId, origin = '') {
 
 /** The fields for a ship's record. identity: from Hack Club Auth (hackclub.js). */
 export async function recordFields(config, { ship, game, identity, create }) {
-  const unified = config.airtable?.fields === 'unified';
-  const hoursField = unified ? 'Override Hours Spent' : 'Optional - Override Hours Spent';
-  const justField = unified ? 'Override Hours Spent Justification' : 'Optional - Override Hours Spent Justification';
   const { text, totalSeconds } = await justificationFor(game.id, ship.id, config.publicOrigin);
-  const fields = { [hoursField]: airtableHours(totalSeconds), [justField]: text };
+  const fields = { 'Optional - Override Hours Spent': airtableHours(totalSeconds), 'Optional - Override Hours Spent Justification': text };
   if (!create) return fields;
 
   const origin = config.publicOrigin;
@@ -171,13 +141,9 @@ export async function recordFields(config, { ship, game, identity, create }) {
     Country: a.country,
   });
   if (game.has_thumbnail) fields.Screenshot = [{ url: `${origin}/api/games/${game.id}/thumbnail.png?v=${game.version}`, filename: `${game.id}.png` }];
-  if (unified) {
-    if (config.airtable?.yswsRecordId) fields.YSWS = [config.airtable.yswsRecordId];
-  } else {
-    if (survey.heard) fields['How did you hear about this?'] = survey.heard;
-    if (survey.doingWell) fields['What are we doing well?'] = survey.doingWell;
-    if (survey.improve) fields['How can we improve?'] = survey.improve;
-  }
+  if (survey.heard) fields['How did you hear about this?'] = survey.heard;
+  if (survey.doingWell) fields['What are we doing well?'] = survey.doingWell;
+  if (survey.improve) fields['How can we improve?'] = survey.improve;
   // Airtable wants missing values left out, not null.
   for (const [k, v] of Object.entries(fields)) if (v === null || v === undefined || v === '') delete fields[k];
   return fields;

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Review: the ship queue (oldest first) and one ship at a time: the game as
-// shipped, running; its code and hours (by category, with the caps); its
+// shipped, running; its code and hours (by Hackatime project); its
 // devlogs; and approving (hours, bonus, the evidence for the YSWS database,
 // feedback) or sending it back with feedback. Opening a ship claims it for
 // a while, so two reviewers don't do the same one.
@@ -121,21 +121,15 @@ const hours = computed(() => {
   const d = data.value;
   if (!d) return null;
   const { ship } = d;
-  const c = ship.categories || {};
-  const per = ship.categoryBreakdown || {};
   const live = d.hours;
   return {
     live,
     rows: Object.entries(ship.breakdown || {}).map(([name, hrs]: [string, any]) => ({
       name,
-      coding: per[name] ? hoursText(per[name].coding || 0) : '–',
-      designing: per[name] ? hoursText(per[name].designing || 0) : '–',
-      ai: per[name] ? hoursText(per[name].ai || 0) : '–',
       all: hoursText(hrs),
       now: live?.breakdown?.[name] != null ? hoursText(live.breakdown[name]) : '–',
     })),
     since: ship.since ? `Counted from ${day(ship.since)}, when the last approved ship was shipped, to ${day(ship.createdAt)}.` : `All the time tracked until ${day(ship.createdAt)}.`,
-    split: 'coding' in c ? `${hoursText(c.coding || 0)} coding, ${hoursText(c.designing || 0)} art and sound (doesn’t count), ${hoursText(c.ai || 0)} AI coding (counts a third). ` : null,
   };
 });
 
@@ -254,19 +248,18 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
               <div><div class="c-label inherit">Tracked for the game in all</div><div>{{ hoursText(data.ship.trackedHours) }}</div></div>
               <div><div class="c-label inherit">Approved in earlier ships</div><div>{{ hoursText(data.game?.approvedHoursTotal || 0) }}</div></div>
             </div>
-            <p v-if="hours.split" class="mt-8">{{ hours.split }}<b>The caps allow {{ hoursText(data.ship.suggestedHours) }}.</b></p>
             <p class="fine mt-8">{{ hours.since }}</p>
             <div v-if="hours.rows.length" class="table-wrap mt-16">
               <table class="data">
-                <thead><tr><th>Hackatime project</th><th>Coding</th><th>Art and sound (doesn’t count)</th><th>AI coding</th><th>In all</th><th>In all, now</th></tr></thead>
+                <thead><tr><th>Hackatime project</th><th>In this ship</th><th>In all, now</th></tr></thead>
                 <tbody>
                   <tr v-for="r in hours.rows" :key="r.name">
-                    <td class="mono">{{ r.name }}</td><td>{{ r.coding }}</td><td>{{ r.designing }}</td><td>{{ r.ai }}</td><td><b>{{ r.all }}</b></td><td>{{ r.now }}</td>
+                    <td class="mono">{{ r.name }}</td><td><b>{{ r.all }}</b></td><td>{{ r.now }}</td>
                   </tr>
                 </tbody>
               </table>
             </div>
-            <p v-if="hours.live" class="fine mt-8">Now: {{ hoursText(hours.live.sinceLastApproved) }} since the last approved ship ({{ hoursText(hours.live.categories?.coding || 0) }} coding, {{ hoursText(hours.live.categories?.designing || 0) }} art and sound, {{ hoursText(hours.live.categories?.ai || 0) }} AI coding).</p>
+            <p v-if="hours.live" class="fine mt-8">Now: {{ hoursText(hours.live.sinceLastApproved) }} since the last approved ship.</p>
             <p v-if="data.hoursError" class="fine mt-8">Couldn’t get the current hours from Hackatime: {{ data.hoursError }}</p>
           </section>
 
