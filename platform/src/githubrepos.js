@@ -30,7 +30,7 @@ import { db } from './db.js';
 import { auth, requireUser } from './auth.js';
 import { safeNext } from './hackclub.js';
 import { seal, unseal } from './seal.js';
-import { readFile } from './storage.js';
+import { fileOf, readFile } from './storage.js';
 import { inspectZip, readEntry } from './zip.js';
 import { slug } from './games.js';
 import { forgetRepo } from './github.js';
@@ -215,11 +215,21 @@ function utf8(bytes) {
 /** Git's id for a file's contents. */
 const blobSha = (bytes) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
 
-function readme(row, origin) {
+/**
+ * The README for a game that has none of its own: its title, its cover (the
+ * thumbnail on Cupid, linked to its page) and its description. cover is the
+ * thumbnail's SHA-256 (or null): the link changes only when the picture
+ * does, so a new version with the same picture doesn't change the README.
+ */
+export function readme(row, origin, cover = null) {
   const desc = (row.description || '').trim();
-  return `# ${row.title}\n\n${desc ? `${desc}\n\n` : ''}Play it on Cupid: ${origin}/play/${row.id}\n\n`
+  const page = `${origin}/play/${row.id}`;
+  const title = String(row.title).replace(/[[\]]/g, '');
+  const pic = cover ? `[![${title}](${origin}/api/games/${row.id}/thumbnail.png?v=${cover.slice(0, 12)})](${page})\n\n` : '';
+  return `# ${row.title}\n\n${pic}${desc ? `${desc}\n\n` : ''}**[Play it on Cupid](${page})**\n\n`
     + `Made with [Cupid](${origin}), a Hack Club program, in [LÖVE](https://love2d.org). `
-    + 'Cupid updates this repository each time a devlog is posted from the game’s editor, so changes made here on GitHub are replaced by the next one.\n';
+    + 'Cupid updates this repository each time a devlog is posted from the game’s editor, so changes made here on GitHub are replaced by the next one. '
+    + 'To write your own README, add a README.md to the game in the editor.\n';
 }
 
 /** Makes the game's repository: cupid-<title>, or with a number when that's taken. */
@@ -275,7 +285,10 @@ export async function pushGame(config, gameId) {
   if (!bytes) throw new GitHubError(0, "The game's file is missing");
   const { entries } = inspectZip(bytes);
   const files = entries.filter((e) => !e.name.endsWith('/')).map((e) => ({ path: e.name, data: readEntry(bytes, entries, e.name) }));
-  if (!files.some((f) => /^readme(\.md)?$/i.test(f.path))) files.push({ path: 'README.md', data: Buffer.from(readme(row, origin)) });
+  if (!files.some((f) => /^readme(\.md)?$/i.test(f.path))) {
+    const cover = row.has_thumbnail ? (await fileOf('thumbnail', row.id))?.sha256 || null : null;
+    files.push({ path: 'README.md', data: Buffer.from(readme(row, origin, cover)) });
+  }
 
   const tree = [];
   for (const f of files) {
@@ -291,7 +304,7 @@ export async function pushGame(config, gameId) {
   }
   const made = await call(config, token, 'POST', `/repos/${full}/git/trees`, { tree });
   if (made.sha !== commit.tree.sha) {
-    const message = row.github_pushed_version ? `Publish version ${row.version} from Cupid` : `Publish “${row.title}” from Cupid`;
+    const message = row.github_pushed_version ? `Version ${row.version} from Cupid` : `“${row.title}” from Cupid`;
     const next = await call(config, token, 'POST', `/repos/${full}/git/commits`, { message, tree: made.sha, parents: [head] });
     await call(config, token, 'PATCH', `/repos/${full}/git/refs/heads/${encodeURIComponent(branch)}`, { sha: next.sha });
   }
