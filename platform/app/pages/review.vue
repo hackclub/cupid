@@ -3,7 +3,9 @@
 // shipped, running; its code and hours (by Hackatime project); its
 // devlogs; and approving (hours, bonus, the evidence for the YSWS database,
 // feedback) or sending it back with feedback. Opening a ship claims it for
-// a while, so two reviewers don't do the same one.
+// a while, so two reviewers don't do the same one. A ship whose code is
+// already in a YSWS database, or that a reviewer sent to the admins, is held:
+// only admins see it, first, until they decide it or send it back.
 useHead({
   title: 'Review',
   meta: [
@@ -133,6 +135,46 @@ const hours = computed(() => {
   };
 });
 
+// The duplicate check (src/duplicates.js): what it found, and where it looked.
+const duplicates = computed(() => {
+  const d = data.value?.ship.duplicates;
+  if (!d) return null;
+  const sources = [data.value.duplicateSources?.unified && 'the unified YSWS database', data.value.duplicateSources?.cupid && 'Cupid’s Airtable'].filter(Boolean).join(' and ');
+  const cleared = new Set(d.cleared || []);
+  const matches = (d.matches || []).map((m: any) => ({
+    ...m,
+    where: m.source === 'cupid' ? 'Another Cupid game' : (m.programs.join(', ') || 'Another program'),
+    approved: m.approvedAt && Date.parse(m.approvedAt) > 0 ? day(Date.parse(m.approvedAt)) : '',
+    cleared: cleared.has(`${m.source}:${m.id}`),
+  }));
+  const chip: [string, string] = d.status === 'match' ? [`Found ${matches.length === 1 ? 'once' : `${matches.length} times`}`, 'bad']
+    : d.status === 'error' ? ['Couldn’t check', 'yellow']
+      : d.status === 'ok' ? ['None found', 'green']
+        : d.status === 'off' ? ['Not checked', 'yellow'] : ['Checking…', 'blue'];
+  return { ...d, matches, chip, sources };
+});
+
+// Sending a held ship back to the reviewers (admins only), with a note for them.
+const unholdNote = ref('');
+const unholdError = ref('');
+const unholding = ref(false);
+async function unhold() {
+  const id = data.value?.ship.id;
+  if (!id || unholding.value) return;
+  unholding.value = true;
+  unholdError.value = '';
+  try {
+    await send(`/api/review/ships/${id}/unhold`, { note: unholdNote.value });
+    unholdNote.value = '';
+    toast('Sent back to the reviewers.');
+    next();
+  } catch (e: any) {
+    unholdError.value = e.message;
+  } finally {
+    unholding.value = false;
+  }
+}
+
 const fromMaker = computed(() => data.value && (data.value.ship.note || Object.keys(data.value.ship.survey || {}).length));
 const earlier = computed(() => (data.value ? [...data.value.history, ...data.value.otherShips] : []));
 const earlierMeta = (s: any) => `${timeAgo(s.createdAt)} · ${hoursText(s.approvedHours ?? s.hours)}${s.feedback ? ` · “${s.feedback}”` : ''}`;
@@ -140,6 +182,7 @@ const earlierMeta = (s: any) => `${timeAgo(s.createdAt)} · ${hoursText(s.approv
 
 <script lang="ts">
 const DESCRIPTION = 'Make a game in your browser, ship it, and get real things for the hours that you put in. Cupid is a Hack Club program for teenagers.';
+const HOLD: Record<string, [string, string]> = { duplicate: ['Duplicate', 'bad'], fraud: ['Fraud report', 'bad'], admin: ['Sent to an admin', 'orange'] };
 const TRUST: Record<string, [string, string]> = { blue: ['Blue', 'blue'], green: ['Green', 'green'], yellow: ['Yellow: look closely', 'yellow'], red: ['Banned by Hackatime', 'bad'] };
 const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '');
 </script>
@@ -152,6 +195,7 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
         <div id="review-counts" class="row">
           <template v-if="queue">
             <span class="c-chip yellow">{{ queue.counts.pending }} waiting</span>
+            <span v-if="queue.counts.held" class="c-chip bad">{{ queue.counts.held }} held for admins</span>
             <span class="c-chip blue">{{ queue.counts.today }} today</span>
             <span class="c-chip green">{{ queue.counts.approved }} approved</span>
           </template>
@@ -172,7 +216,7 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
           <template v-if="queue">
             <button v-for="s in queue.waiting" :key="s.id" type="button" class="queue-item" :aria-current="String(s.id === currentId)" @click="open(s.id)">
               <img v-if="s.thumbnail" :src="s.thumbnail" alt=""><span v-else class="ph" />
-              <span><div class="t">{{ s.gameTitle }}</div><div class="m">{{ queueMeta(s, false) }}</div></span>
+              <span><div class="t"><span v-if="s.hold" :class="['c-chip', HOLD[s.hold.kind]?.[1]]">{{ HOLD[s.hold.kind]?.[0] }}</span> {{ s.gameTitle }}</div><div class="m">{{ queueMeta(s, false) }}</div></span>
             </button>
             <div v-if="!queue.waiting.length" class="empty"><h3>All clear</h3><p class="muted">No ships are waiting.</p></div>
           </template>
@@ -200,6 +244,7 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
                 <span class="c-chip blue">v{{ data.ship.gameVersion }}</span>
                 <span v-if="data.claim && !data.claim.byYou" class="c-chip orange">Opened by {{ data.claim.by }}</span>
                 <span v-if="data.ship.flag === 'hackatime-banned'" class="c-chip bad">Out of the queue: Hackatime ban</span>
+                <span v-if="data.ship.hold" :class="['c-chip', HOLD[data.ship.hold.kind]?.[1]]">Held: {{ HOLD[data.ship.hold.kind]?.[0] }}</span>
               </div>
               <h2><NuxtLink v-if="data.game" :to="`/play/${data.game.id}`">{{ data.ship.gameTitle }}</NuxtLink><template v-else>{{ data.ship.gameTitle }}</template></h2>
             </div>
@@ -207,6 +252,31 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
               <NuxtLink v-if="data.game" class="c-btn small" :to="`/play/${data.game.id}/source`"><Icon name="code" :size="14" />Source</NuxtLink>
               <a class="c-btn small" :href="data.ship.fileUrl" download><Icon name="download" :size="14" />Shipped .love</a>
             </div>
+          </div>
+
+          <div v-if="data.ship.status === 'pending' && data.ship.hold" class="panel tint-orange">
+            <h3>Held for an admin: {{ HOLD[data.ship.hold.kind]?.[0] }}</h3>
+            <p class="prose mt-8">{{ data.ship.hold.note }}</p>
+            <p class="fine mt-8">{{ data.ship.hold.by || 'Someone' }}, {{ timeAgo(data.ship.hold.at) }}. Reviewers don’t see this ship until an admin sends it back.</p>
+            <form v-if="data.admin" class="mt-16" novalidate @submit.prevent="unhold">
+              <div class="field">
+                <label for="unhold-note">{{ data.ship.hold.kind === 'duplicate' ? 'Why it isn’t a duplicate' : 'A note for the reviewers' }}</label>
+                <span class="hint">{{ data.ship.hold.kind === 'duplicate'
+                  ? 'What’s new since then, in 40 characters or more. It goes to the YSWS database as the duplicate justification.'
+                  : 'What you checked. Reviewers see it at the top of the ship.' }}</span>
+                <textarea id="unhold-note" v-model="unholdNote" class="c-input area wide" name="note" maxlength="2000" />
+                <span class="error">{{ unholdError }}</span>
+              </div>
+              <div class="row mt-8">
+                <button type="submit" :class="['c-btn', { busy: unholding }]" :disabled="unholding"><span v-if="unholding" class="spinner" aria-hidden="true" />Send it back to the reviewers</button>
+                <span class="fine">Or decide it below.</span>
+              </div>
+            </form>
+          </div>
+          <div v-else-if="data.ship.status === 'pending' && data.ship.release" class="panel tint-blue">
+            <h3>From {{ data.ship.release.by || 'an admin' }}</h3>
+            <p class="prose mt-8">{{ data.ship.release.note }}</p>
+            <p v-if="data.ship.release.heldFor" class="fine mt-8">It was held because: {{ data.ship.release.heldFor }}</p>
           </div>
 
           <ReviewStage :ship="data.ship" :thumbnail="data.game?.thumbnail" />
@@ -225,6 +295,26 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
                   <span v-for="(n, i) in codeNotes" :key="i" :class="['c-chip', n[1]]">{{ n[0] }}</span>
                 </span>
               </dd>
+              <dt>Duplicates</dt>
+              <dd v-if="duplicates">
+                <span class="row">
+                  <span :class="['c-chip', duplicates.chip[1]]">{{ duplicates.chip[0] }}</span>
+                  <span v-if="duplicates.sources" class="fine">in {{ duplicates.sources }}<template v-if="duplicates.checkedAt">, {{ timeAgo(duplicates.checkedAt) }}</template></span>
+                </span>
+                <ul v-if="duplicates.matches.length" class="dup-list mt-8">
+                  <li v-for="m in duplicates.matches" :key="`${m.source}:${m.id}`">
+                    <b>{{ m.where }}</b>
+                    <template v-if="m.approved"> · approved {{ m.approved }}</template>
+                    <template v-if="m.codeUrl"> · <a :href="m.codeUrl" rel="noopener" target="_blank">code</a></template>
+                    <template v-if="m.playableUrl"> · <a :href="m.playableUrl" rel="noopener" target="_blank">playable</a></template>
+                    <span v-if="m.cleared" class="c-chip green">let through</span>
+                  </li>
+                </ul>
+                <p v-if="duplicates.justification" class="fine mt-8">Duplicate justification: {{ duplicates.justification }}</p>
+                <p v-for="(e, i) in duplicates.errors" :key="i" class="fine mt-8">{{ e }}</p>
+                <p v-if="data.admin && !data.duplicateSources?.unified" class="fine mt-8">The unified YSWS database isn’t checked: AIRTABLE_UNIFIED_TOKEN isn’t set.</p>
+              </dd>
+              <dd v-else>–</dd>
               <dt>Hackatime</dt>
               <dd>
                 <span class="row">
@@ -269,13 +359,14 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
             <p v-if="data.ship.survey?.heard" class="fine mt-8">How they heard about Cupid: {{ data.ship.survey.heard }}</p>
           </div>
 
-          <ReviewDecision v-if="data.ship.status === 'pending'" :data="data" @done="next" />
-          <div v-else class="panel">
+          <ReviewDecision v-if="data.ship.status === 'pending' && (!data.ship.hold || data.admin)" :data="data" @done="next" />
+          <div v-else-if="data.ship.status !== 'pending'" class="panel">
             <h3>{{ data.ship.status === 'approved' ? `Approved by ${data.ship.reviewer} for ${hoursText(data.ship.approvedHours)} (${data.ship.coins} coins)` : `Sent back by ${data.ship.reviewer}` }}</h3>
             <p v-if="data.ship.feedback" class="prose mt-8">{{ data.ship.feedback }}</p>
             <p v-if="data.ship.features" class="fine mt-8">Specific technical features: {{ data.ship.features }}</p>
             <p v-if="data.ship.justification" class="fine mt-8">Justification: {{ data.ship.justification }}</p>
             <p v-if="data.ship.additional" class="fine mt-8">Additional justification: {{ data.ship.additional }}</p>
+            <p v-if="data.ship.duplicates?.justification" class="fine mt-8">Duplicate justification: {{ data.ship.duplicates.justification }}</p>
             <p v-if="data.sync" class="fine mt-8">Sync to the YSWS database: {{ data.sync.status }}{{ data.sync.error ? ` (${data.sync.error})` : '' }}</p>
           </div>
 

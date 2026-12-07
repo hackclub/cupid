@@ -192,6 +192,18 @@ export function loadConfig(env = null) {
       retryBaseMs: Math.max(10, int(env.AIRTABLE_RETRY_BASE_MS, 30_000)),
     } : null,
 
+    // The unified YSWS database, read only, to look for duplicates
+    // (src/duplicates.js). Its own token, with data.records:read on that
+    // base alone. Cupid never writes to it.
+    unified: env.AIRTABLE_UNIFIED_TOKEN ? {
+      token: env.AIRTABLE_UNIFIED_TOKEN,
+      baseId: UNIFIED_YSWS_BASE,
+      table: env.AIRTABLE_UNIFIED_TABLE || 'tblzWWGUYHVH7Zyqf',
+      url: (env.AIRTABLE_UNIFIED_URL || 'https://api.airtable.com').replace(/\/+$/, ''),
+      // Its rows filed under this program alone are Cupid's own.
+      program: env.UNIFIED_PROGRAM_NAME || 'Cupid',
+    } : null,
+
     // Uploaded files go to Cloudflare R2 when these are set (src/r2.js),
     // and into PostgreSQL otherwise (src/storage.js).
     r2: R2_VARS.every((k) => env[k]) ? {

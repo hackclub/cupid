@@ -117,6 +117,8 @@ export async function justificationFor(gameId, uptoShipId, origin = '') {
 export async function recordFields(config, { ship, game, identity, create }) {
   const { text, totalSeconds } = await justificationFor(game.id, ship.id, config.publicOrigin);
   const fields = { 'Optional - Override Hours Spent': airtableHours(totalSeconds), 'Optional - Override Hours Spent Justification': text };
+  // Why it isn't a duplicate, when the duplicate check found its code elsewhere (src/duplicates.js).
+  if (ship.dup_justification) fields['Optional - Override Duplicate Justification'] = ship.dup_justification;
   if (!create) return fields;
 
   const origin = config.publicOrigin;

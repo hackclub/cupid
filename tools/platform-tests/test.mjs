@@ -31,6 +31,8 @@ import { signRequest, EMPTY_SHA256 } from '../../platform/src/r2.js';
 import { justificationFor, startSyncWorker, stopSyncWorker, syncDue } from '../../platform/src/airtable.js';
 import { hackatimeName } from '../../platform/src/hackatime.js';
 import { suggestedHours } from '../../platform/src/ships.js';
+import { airtableString, canonicalUrl, urlClause } from '../../platform/src/duplicates.js';
+import { UNIFIED_YSWS_BASE } from '../../platform/src/config.js';
 import { purgeHeartbeats, sendOnce } from '../../platform/src/heartbeats.js';
 import { runSlackOnce } from '../../platform/src/slack.js';
 import { runGithubOnce } from '../../platform/src/githubrepos.js';
@@ -112,6 +114,9 @@ let dropDatabase = async () => {};
 const hc = fakeHackclub(HC);
 const ht = fakeHackatime(HT);
 const at = fakeAirtable(AT);
+// The unified YSWS database, which the site only reads (duplicates).
+const UN = { token: `pat${randomBytes(8).toString('hex')}`, baseId: UNIFIED_YSWS_BASE, table: 'tblzWWGUYHVH7Zyqf' };
+const un = fakeAirtable({ ...UN, fields: new Set(['YSWS–Name', 'Code URL', 'Playable URL', 'Approved At']) });
 const r2 = fakeR2(R2);
 const gh = fakeGitHub();
 const sl = fakeSlack({ token: 'xoxb-test' });
@@ -283,6 +288,7 @@ async function startSite(extra = {}) {
     HACKATIME_CLIENT_ID: HT.clientId, HACKATIME_CLIENT_SECRET: HT.clientSecret, HACKATIME_URL: ht.url,
     HACKATIME_SEND: 'off',
     AIRTABLE_TOKEN: AT.token, AIRTABLE_BASE_ID: AT.baseId, AIRTABLE_URL: at.url, AIRTABLE_RETRY_BASE_MS: '100',
+    AIRTABLE_UNIFIED_TOKEN: UN.token, AIRTABLE_UNIFIED_URL: un.url,
     GITHUB_API_URL: gh.url, GITHUB_CLIENT_ID: 'gh-client', GITHUB_CLIENT_SECRET: 'gh-secret', GITHUB_OAUTH_URL: gh.url,
     SLACK_BOT_TOKEN: 'xoxb-test', SLACK_API_URL: sl.url, SLACK_SPACING_MS: '0', NDA_API_BASE: nda.url,
     SLACK_CHANNEL: 'C0CUPID01', SLACK_REVIEW_CHANNEL: 'https://hackclub.slack.com/archives/C0REVIEW1', SLACK_ADMIN_CHANNEL: 'C0ADMIN01',
@@ -445,6 +451,7 @@ async function main() {
   await hc.start();
   await ht.start();
   await at.start();
+  await un.start();
   await r2.start();
   await gh.start();
   await sl.start();
@@ -455,6 +462,7 @@ async function main() {
     await tests();
     await raceTests();
     await ruleTests();
+    await holdTests();
     await socialTests();
     await slackTests();
     await githubTests();
@@ -471,7 +479,7 @@ async function main() {
     await fileChecks('R2');
   } finally {
     await stopSite().catch(() => {});
-    for (const s of [hc, ht, at, r2, gh, sl]) s.server?.close();
+    for (const s of [hc, ht, at, un, r2, gh, sl]) s.server?.close();
   }
   if (failed && process.env.SHOW_SERVER_LOG) say(serverLog.join('\n'));
   say(`\n${passed} passed, ${failed} failed`);
@@ -1830,6 +1838,163 @@ async function maker(prefix, { repo = true } = {}) {
 }
 
 const ship = (m, body = {}) => call('POST', `/api/games/${m.id}/ships`, { session: m.p.session, body });
+
+async function holdTests() {
+  section('Duplicates and holds');
+  const reviewer = await person(uniqueName('rev-hold'));
+  assert.equal((await call('POST', `/api/admin/users/${reviewer.username}/role`, { token: ADMIN, body: { role: 'reviewer' } })).status, 200);
+  const asReviewer = { session: reviewer.session };
+  const queue = async (who) => (await call('GET', '/api/review/queue', who)).data;
+  const act = (who, id, action, body = {}) => call('POST', `/api/review/ships/${id}/${action}`, { ...who, body });
+  const repoOf = async (m) => (await db.get('SELECT github_url FROM games WHERE id = $1', m.id)).github_url;
+  // A ship whose duplicate check (run in the background when it's shipped) is done.
+  const shipped = async (m) => {
+    m.ht.add(m.project, 2 * HOUR);
+    const r = await ship(m);
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    await eventually(async () => (await db.get('SELECT dup_checked_at FROM ships WHERE id = $1', r.data.ship.id)).dup_checked_at, 'the duplicate check');
+    return r.data.ship;
+  };
+  const ok = { feedback: 'Nice game.', features: FEATURES };
+
+  await test('one repository, however it’s spelled, is one project; formulas take no quotes', () => {
+    assert.equal(canonicalUrl('https://www.GitHub.com/Ada/Game.git/'), 'github.com/ada/game');
+    assert.equal(canonicalUrl('github.com/ada/game/tree/main/src?x=1#top'), 'github.com/ada/game');
+    assert.equal(canonicalUrl('http://gitlab.com/Group/Sub/Repo/-/blob/main/x.lua'), 'gitlab.com/group/sub/repo');
+    assert.equal(canonicalUrl('https://ada.github.io/ProjA/'), 'ada.github.io/ProjA');
+    assert.equal(canonicalUrl('javascript:alert(1)'), null);
+    assert.equal(canonicalUrl(''), null);
+    for (const bad of ['a"b', 'a\\b', 'a\nb']) assert.equal(airtableString(bad), null, bad);
+    // The URL parser escapes a quote in the path, so it can't end the formula's string.
+    assert.ok(!urlClause('Code URL', 'https://example.com/a"),TRUE()&("').includes('"),TRUE()'));
+    assert.match(urlClause('Code URL', 'https://GitHub.com/Ada/Game'), /FIND\("\/github\.com\/ada\/game",/);
+  });
+
+  let held;
+  await test('code that another program has in the unified database holds the ship for the admins', async () => {
+    const m = await maker('dupe');
+    const repo = await repoOf(m);
+    un.records.set('recUNIFIED000001', { table: UN.table, fields: {
+      'YSWS–Name': ['Boba Drops'], 'Code URL': `${repo.replace('https://github.com', 'http://www.GitHub.com')}.git`, 'Approved At': '2025-03-01T12:00:00.000Z',
+    } });
+    // Rows filed under Cupid alone are Cupid's own: its own Airtable covers those.
+    un.records.set('recUNIFIED000002', { table: UN.table, fields: { 'YSWS–Name': ['Cupid'], 'Code URL': repo } });
+    held = await shipped(m);
+    const row = await db.get('SELECT * FROM ships WHERE id = $1', held.id);
+    assert.equal(row.hold, 'duplicate');
+    assert.equal(row.hold_note, `Its code (${repo}) is already in Boba Drops in the unified YSWS database (approved 2025-03-01).`);
+    assert.deepEqual(JSON.parse(row.dup_matches).map((x) => x.id), ['recUNIFIED000001']);
+    // Reviewers don't see it and can't touch it; admins see it first.
+    assert.ok(!(await queue(asReviewer)).waiting.some((x) => x.id === held.id));
+    const q = await queue({ token: ADMIN });
+    assert.equal(q.waiting[0].id, held.id);
+    assert.equal(q.waiting[0].hold.kind, 'duplicate');
+    assert.equal(q.counts.held, 1);
+    for (const action of ['claim', 'approve', 'reject', 'hold']) {
+      const r = await act(asReviewer, held.id, action, { ...ok, kind: 'admin', reason: 'Twenty characters or more.' });
+      assert.equal(r.status, 403, action);
+      assert.equal(r.data.code, 'held', action);
+    }
+    // The maker still sees "in review", and nothing of the hold.
+    const mine = (await call('GET', `/api/games/${m.id}/ships`, { session: m.p.session })).data.ships[0];
+    assert.equal(mine.status, 'pending');
+    assert.equal(mine.hold, undefined);
+    assert.equal(mine.duplicates, undefined);
+    const posted = await db.all("SELECT body FROM slack_queue WHERE body LIKE '%waits for an admin%'");
+    assert.ok(posted.some((p) => JSON.parse(p.body).channel === 'C0ADMIN01' && JSON.parse(p.body).text.includes('Boba Drops')), JSON.stringify(posted));
+  });
+
+  await test('an admin sends it back with why it isn’t a duplicate; a reviewer approves; the reason goes to Airtable', async () => {
+    const why = 'It’s a new game on the same engine: new levels, art and a boss.';
+    assert.equal((await act(asReviewer, held.id, 'unhold', { note: why })).status, 403);
+    let r = await act({ token: ADMIN }, held.id, 'unhold', { note: 'Fine.' });
+    assert.equal(r.status, 422);
+    assert.equal(r.data.field, 'note');
+    r = await act({ token: ADMIN }, held.id, 'unhold', { note: why });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.ship.hold, null);
+    assert.ok((await queue(asReviewer)).waiting.some((x) => x.id === held.id));
+    const v = (await call('GET', `/api/review/ships/${held.id}`, asReviewer)).data;
+    assert.equal(v.ship.release.note, why);
+    assert.match(v.ship.release.heldFor, /Boba Drops/);
+    assert.deepEqual(v.ship.duplicates.cleared, ['unified:recUNIFIED000001']);
+    assert.equal(v.admin, false);
+    assert.deepEqual(v.duplicateSources, { unified: true, cupid: true });
+    // Looking again finds the same row, which no longer holds it.
+    await db.run('UPDATE ships SET dup_checked_at = 0 WHERE id = $1', held.id);
+    assert.equal((await call('GET', `/api/review/ships/${held.id}`, asReviewer)).data.ship.hold, null);
+    r = await act(asReviewer, held.id, 'approve', ok);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const rec = await eventually(async () => {
+      const g = await db.get('SELECT airtable_record_id FROM games WHERE id = $1', held.gameId);
+      return g?.airtable_record_id && at.records.get(g.airtable_record_id);
+    }, 'the record');
+    assert.equal(rec.fields['Optional - Override Duplicate Justification'], why);
+  });
+
+  await test('code that another Cupid game has in Cupid’s Airtable: only an admin approves, with a reason', async () => {
+    const m = await maker('twin');
+    const repo = await repoOf(m);
+    at.records.set('recCUPIDOTHER0001', { table: 'YSWS Project Submission', fields: { 'Code URL': repo, 'Playable URL': `${BASE}/play/another` } });
+    // Its own record (a re-ship) isn't a duplicate.
+    at.records.set('recCUPIDOWN00001', { table: 'YSWS Project Submission', fields: { 'Code URL': repo, 'Playable URL': `${BASE}/play/${m.id}` } });
+    const s = await shipped(m);
+    const row = await db.get('SELECT hold, hold_note, dup_matches FROM ships WHERE id = $1', s.id);
+    assert.equal(row.hold, 'duplicate');
+    assert.match(row.hold_note, /another Cupid game in Cupid’s Airtable \(http:\/\/127\.0\.0\.1:\d+\/play\/another\)/);
+    assert.deepEqual(JSON.parse(row.dup_matches).map((x) => x.id), ['recCUPIDOTHER0001']);
+    let r = await act({ token: ADMIN }, s.id, 'approve', ok);
+    assert.equal(r.status, 422);
+    assert.equal(r.data.field, 'duplicateJustification');
+    r = await act({ token: ADMIN }, s.id, 'approve', { ...ok, duplicateJustification: 'The other game is the same maker’s old prototype; this one is new.' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const after = await db.get('SELECT hold, dup_justification FROM ships WHERE id = $1', s.id);
+    assert.equal(after.hold, null);
+    assert.match(after.dup_justification, /old prototype/);
+    at.records.delete('recCUPIDOTHER0001');
+    at.records.delete('recCUPIDOWN00001');
+  });
+
+  await test('when a database doesn’t answer, nobody approves until it does', async () => {
+    const m = await maker('outage');
+    const s = await shipped(m);
+    un.failReads = 1;
+    let r = await act(asReviewer, s.id, 'approve', ok);
+    assert.equal(r.status, 503, JSON.stringify(r.data));
+    assert.equal(r.data.code, 'duplicate-check');
+    assert.match(r.data.error, /Unified YSWS: Airtable returned error 503/);
+    assert.equal((await db.get('SELECT status FROM ships WHERE id = $1', s.id)).status, 'pending');
+    r = await act(asReviewer, s.id, 'approve', ok);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+  });
+
+  await test('a reviewer sends a ship to the admins, or reports fraud, with a reason; an admin sends it back', async () => {
+    const m = await maker('sus');
+    const s = await shipped(m);
+    assert.equal((await act(asReviewer, s.id, 'claim')).status, 200);
+    let r = await act(asReviewer, s.id, 'hold', { kind: 'fraud', reason: 'Odd.' });
+    assert.equal(r.status, 422);
+    assert.equal(r.data.field, 'reason');
+    r = await act(asReviewer, s.id, 'hold', { kind: 'telescreen', reason: 'Twenty characters or more here.' });
+    assert.equal(r.data.field, 'kind');
+    const reason = 'The commits are all from one afternoon, but it claims 2 hours.';
+    r = await act(asReviewer, s.id, 'hold', { kind: 'fraud', reason });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const row = await db.get('SELECT hold, hold_note, claimed_by FROM ships WHERE id = $1', s.id);
+    assert.deepEqual([row.hold, row.hold_note, row.claimed_by], ['fraud', reason, null]);
+    assert.ok(!(await queue(asReviewer)).waiting.some((x) => x.id === s.id));
+    assert.equal((await queue({ token: ADMIN })).waiting.find((x) => x.id === s.id).hold.kind, 'fraud');
+    const log = await db.get('SELECT actor, action FROM admin_log WHERE target = $1 ORDER BY id DESC LIMIT 1', `ship:${s.id}`);
+    assert.deepEqual([log.actor, log.action], [`@${reviewer.username}`, 'send-fraud']);
+    r = await act({ token: ADMIN }, s.id, 'unhold', { note: 'Checked the heartbeats: they’re fine.' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const v = (await call('GET', `/api/review/ships/${s.id}`, asReviewer)).data;
+    assert.equal(v.ship.release.heldFor, reason);
+    assert.equal(v.ship.release.note, 'Checked the heartbeats: they’re fine.');
+    r = await act(asReviewer, s.id, 'reject', { feedback: 'Please add more to it.' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+  });
+}
 
 async function ruleTests() {
   section('Hackatime: hours and trust');

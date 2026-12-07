@@ -642,7 +642,7 @@ export const PROGRAM_FIELDS = new Set([
   'Code URL', 'Playable URL', 'How did you hear about this?', 'What are we doing well?', 'How can we improve?',
   'First Name', 'Last Name', 'Email', 'Screenshot', 'Description', 'GitHub Username', 'Address (Line 1)', 'Address (Line 2)',
   'City', 'State / Province', 'Country', 'ZIP / Postal Code', 'Birthday', 'Optional - Override Hours Spent',
-  'Optional - Override Hours Spent Justification',
+  'Optional - Override Hours Spent Justification', 'Optional - Override Duplicate Justification',
 ]);
 
 /** Airtable's records API for one base: records by table, checking the token and the field names. */
@@ -652,6 +652,7 @@ export function fakeAirtable({ token, baseId, fields = PROGRAM_FIELDS } = {}) {
     records: new Map(), // id -> {table, fields}
     requests: [],
     failNext: 0,
+    failReads: 0,
     url: null,
     server: null,
     async start(port = 0) {
@@ -670,8 +671,10 @@ export function fakeAirtable({ token, baseId, fields = PROGRAM_FIELDS } = {}) {
           return send(422, { error: { type: 'INVALID_REQUEST_BODY' } });
         }
         this.requests.push({ method: req.method, table, id: m[3] || null, body });
-        if (this.failNext > 0) {
-          this.failNext--;
+        // failNext fails writes, failReads the duplicate check's lookups.
+        if (req.method === 'GET' ? this.failReads > 0 : this.failNext > 0) {
+          if (req.method === 'GET') this.failReads--;
+          else this.failNext--;
           return send(503, { error: { type: 'SERVICE_UNAVAILABLE' } });
         }
         const check = (f) => Object.keys(f || {}).find((k) => !fields.has(k));
@@ -681,10 +684,29 @@ export function fakeAirtable({ token, baseId, fields = PROGRAM_FIELDS } = {}) {
             const bad = check(r.fields);
             if (bad) return send(422, { error: { type: 'UNKNOWN_FIELD_NAME', message: `Unknown field name: "${bad}"` } });
             const id = `rec${String(++n).padStart(14, '0')}`;
-            this.records.set(id, { table, fields: r.fields });
-            out.push({ id, fields: r.fields, createdTime: new Date().toISOString() });
+            const createdTime = new Date().toISOString();
+            this.records.set(id, { table, fields: r.fields, createdTime });
+            out.push({ id, fields: r.fields, createdTime });
           }
           return send(200, { records: out });
+        }
+        if (req.method === 'GET' && !m[3]) {
+          // Only the formula src/duplicates.js sends: rows whose field, lowercased with
+          // its repeated slashes collapsed, holds "/<key>" or ".<key>".
+          const formula = url.searchParams.get('filterByFormula') || '';
+          const f = /FIND\("\/([^"]*)",REGEX_REPLACE\("\/"&LOWER\(\{([^}]+)\}/.exec(formula);
+          if (!f) return send(422, { error: { type: 'INVALID_FILTER_BY_FORMULA' } });
+          const [, key, field] = f;
+          const wanted = url.searchParams.getAll('fields[]');
+          const records = [...this.records].filter(([, r]) => r.table === table).filter(([, r]) => {
+            const hay = `/${String(r.fields[field] ?? '').toLowerCase()}`.replace(/\/+/g, '/');
+            return hay.includes(`/${key}`) || hay.includes(`.${key}`);
+          }).map(([id, r]) => ({
+            id,
+            createdTime: r.createdTime || new Date(0).toISOString(),
+            fields: Object.fromEntries(Object.entries(r.fields).filter(([k]) => !wanted.length || wanted.includes(k))),
+          }));
+          return send(200, { records });
         }
         if (req.method === 'PATCH' && m[3]) {
           const rec = this.records.get(m[3]);

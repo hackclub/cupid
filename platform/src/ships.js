@@ -37,6 +37,7 @@ import { checkRepo, fewCommits, githubRepo } from './github.js';
 import { hasDevlogSinceShip } from './devlogs.js';
 import { ensureGamePushed } from './githubrepos.js';
 import { hoursOf as hours } from './hours.js';
+import { describeMatch, findDuplicates } from './duplicates.js';
 
 const SURVEY_MAX = 500;
 const FEATURES_MAX = 1000;
@@ -86,6 +87,19 @@ export function shipView(s, origin, { full = false } = {}) {
     out.features = s.features || null;
     out.additional = s.additional || null;
     out.flag = s.flag || null;
+    out.hold = s.hold ? { kind: s.hold, note: s.hold_note || '', by: s.hold_by || null, at: s.hold_at || null } : null;
+    // An admin's note for the reviewers, with why the ship was held (Terra shows both).
+    out.release = s.release_note ? {
+      note: s.release_note, by: s.release_by || null, at: s.released_at || null, heldFor: s.hold_note || null, heldBy: s.hold_by || null,
+    } : null;
+    out.duplicates = {
+      status: s.dup_status || null,
+      matches: parse(s.dup_matches, []),
+      errors: parse(s.dup_errors, []),
+      checkedAt: s.dup_checked_at || null,
+      cleared: parse(s.dup_cleared, []),
+      justification: s.dup_justification || null,
+    };
   }
   return out;
 }
@@ -225,6 +239,9 @@ export async function shipGame(ctx, id) {
     if (isUniqueViolation(e, 'ships_one_pending')) throw waiting();
     throw e;
   }
+  // Is it already somewhere else? Looked up after the answer, so Airtable
+  // never slows a ship down; the review page looks again.
+  checkDuplicates(ctx.config, ship.id).catch((e) => console.error(`Duplicate check of ship ${ship.id}: ${e.message}`));
   return json({ ship: shipView(ship, ctx.origin) }, 201);
 }
 
@@ -265,17 +282,67 @@ function claimHolder(ship, now = Date.now()) {
   return ship.claimed_by && ship.claimed_until > now ? ship.claimed_by : null;
 }
 
+/** Admins (and the admin token, with no user) decide held ships. */
+const isAdmin = (user) => !user || hasRole(user, 'admin');
+
+const heldError = () => new HttpError(403, 'This ship waits for an admin. It comes back to the queue when they send it back.', { code: 'held' });
+
+// ---------------------------------------------------------------------------
+// Holds and duplicates, as Terra has them (hackclub/terra, docs/REVIEW.md):
+// a held ship leaves the reviewers' queue and waits at the top of the
+// admins'. The duplicate check holds a ship by itself; a reviewer sends one
+// with a reason. The maker still sees "in review".
+
+const HOLD_KINDS = ['admin', 'fraud'];
+const HOLD_REASON_MIN = 20;
+const DUP_JUSTIFICATION_MIN = 40;
+// The review page looks for duplicates again when the last look is older.
+const DUP_RECHECK_MS = 10 * 60_000;
+const matchKey = (m) => `${m.source}:${m.id}`;
+
+/**
+ * Looks for a pending ship's game in the unified YSWS database and Cupid's
+ * Airtable (src/duplicates.js) and keeps what it found on the ship. A match
+ * that no admin let through holds the ship for the admins. Returns the
+ * ship's row as it is now.
+ */
+export async function checkDuplicates(config, shipId) {
+  const ship = await db.get(`SELECT s.*, g.github_url, g.airtable_record_id FROM ships s LEFT JOIN games g ON g.id = s.game_id
+    WHERE s.id = $1`, shipId);
+  if (!ship || ship.status !== 'pending') return ship;
+  const codeUrl = ship.repo_url || ship.github_url;
+  const found = await findDuplicates(config, { codeUrl, gameId: ship.game_id, recordId: ship.airtable_record_id });
+  const now = Date.now();
+  let row = await db.get(`UPDATE ships SET dup_status = $1, dup_matches = $2, dup_errors = $3, dup_checked_at = $4 WHERE id = $5 RETURNING *`,
+    found.status, JSON.stringify(found.matches), JSON.stringify(found.errors), now, ship.id);
+  const cleared = new Set(parse(row.dup_cleared, []));
+  const fresh = found.matches.filter((m) => !cleared.has(matchKey(m)));
+  if (!fresh.length) return row;
+  const note = `Its code (${codeUrl}) is already in ${fresh.map(describeMatch).join('; ')}.`;
+  const held = await db.get(`UPDATE ships SET hold = 'duplicate', hold_note = $1, hold_by = 'Duplicate check', hold_at = $2,
+      claimed_by = NULL, claimed_until = NULL, release_note = NULL, release_by = NULL, released_at = NULL
+    WHERE id = $3 AND status = 'pending' AND hold IS NULL RETURNING *`, note, now, ship.id);
+  if (!held) return row;
+  await logAction('Duplicate check', 'hold', `ship:${ship.id}`, note.slice(0, 200));
+  await post(config, 'adminChannel', `A ship waits for an admin: “${esc(ship.title)}”. ${esc(note)} ${config.publicOrigin}/review?ship=${ship.id}`);
+  return held;
+}
+
 /** GET /api/review/queue: waiting ships, oldest first, and the latest decisions. */
 export async function reviewQueue(ctx) {
   const { user } = await requireReviewer(ctx);
+  const admin = isAdmin(user);
   const now = Date.now();
+  // Reviewers don't see held ships; admins see them first.
   const waiting = await db.all(`SELECT s.*, g.has_thumbnail, g.version, u.username, u.display_name, c.display_name AS claimer
     FROM ships s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = s.user_id LEFT JOIN users c ON c.id = s.claimed_by
-    WHERE s.status = 'pending' ORDER BY s.created_at ASC, s.id ASC LIMIT 200`);
+    WHERE s.status = 'pending'${admin ? '' : ' AND s.hold IS NULL'}
+    ORDER BY (s.hold IS NOT NULL) DESC, s.created_at ASC, s.id ASC LIMIT 200`);
   const decided = await db.all(`SELECT s.*, g.has_thumbnail, g.version, u.username, u.display_name FROM ships s JOIN users u ON u.id = s.user_id
     LEFT JOIN games g ON g.id = s.game_id WHERE s.status <> 'pending' ORDER BY s.reviewed_at DESC NULLS LAST LIMIT 20`);
   const counts = await db.get(`SELECT
-      COUNT(*) FILTER (WHERE status = 'pending') AS pending,
+      COUNT(*) FILTER (WHERE status = 'pending'${admin ? '' : ' AND hold IS NULL'}) AS pending,
+      COUNT(*) FILTER (WHERE status = 'pending' AND hold IS NOT NULL) AS held,
       COUNT(*) FILTER (WHERE status = 'approved') AS approved,
       COUNT(*) FILTER (WHERE status = 'rejected') AS rejected,
       COUNT(*) FILTER (WHERE status <> 'pending' AND reviewed_at > $1) AS today
@@ -286,6 +353,7 @@ export async function reviewQueue(ctx) {
     thumbnail: s.has_thumbnail ? `${ctx.origin}/api/games/${s.game_id}/thumbnail.png?v=${s.version}` : null,
     claimedBy: claimHolder(s, now) ? s.claimer || 'someone' : null,
     claimedByYou: Boolean(user && claimHolder(s, now) === user.id),
+    hold: s.hold ? { kind: s.hold, note: s.hold_note || '', by: s.hold_by || null, at: s.hold_at || null } : null,
   });
   return json({
     waiting: waiting.map(item),
@@ -295,7 +363,10 @@ export async function reviewQueue(ctx) {
       owner: { username: s.username, displayName: s.display_name },
       thumbnail: s.has_thumbnail ? `${ctx.origin}/api/games/${s.game_id}/thumbnail.png?v=${s.version}` : null,
     })),
-    counts: { pending: counts.pending || 0, approved: counts.approved || 0, rejected: counts.rejected || 0, today: counts.today || 0 },
+    counts: {
+      pending: counts.pending || 0, held: admin ? counts.held || 0 : 0, approved: counts.approved || 0, rejected: counts.rejected || 0, today: counts.today || 0,
+    },
+    admin,
     airtable: Boolean(ctx.config.airtable),
     coinsPerHour: ctx.config.ysws.coinsPerHour,
     maxMultiplier: ctx.config.ysws.maxMultiplier,
@@ -312,7 +383,14 @@ async function reviewShipRow(id) {
 export async function reviewShip(ctx, id) {
   const { config } = ctx;
   const { user } = await requireReviewer(ctx);
-  const ship = await reviewShipRow(id);
+  let ship = await reviewShipRow(id);
+  if (ship.status === 'pending' && (ship.dup_checked_at == null || ship.dup_status === 'error' || Date.now() - ship.dup_checked_at > DUP_RECHECK_MS)) {
+    try {
+      ship = await checkDuplicates(config, ship.id);
+    } catch (e) {
+      console.error(`Duplicate check of ship ${ship.id}: ${e.message}`);
+    }
+  }
   const game = await getRow(ship.game_id);
   const owner = await db.get('SELECT * FROM users WHERE id = $1', ship.user_id);
   let live = null;
@@ -382,6 +460,8 @@ export async function reviewShip(ctx, id) {
       hours: d.hackatime_seconds != null ? hours(d.hackatime_seconds) : null, gameVersion: d.game_version, createdAt: d.created_at,
     })),
     sync: await syncStatusOf(ship.id),
+    admin: isAdmin(user),
+    duplicateSources: { unified: Boolean(config.unified), cupid: Boolean(config.airtable) },
     coinsPerHour: config.ysws.coinsPerHour,
     maxMultiplier: config.ysws.maxMultiplier,
   });
@@ -390,18 +470,20 @@ export async function reviewShip(ctx, id) {
 function checkCanDecide(ship, user) {
   if (ship.status !== 'pending') throw new HttpError(409, `This ship was already ${ship.status}.`, { code: 'decided' });
   if (user && ship.user_id === user.id) throw new HttpError(403, "You can't review your own ship.", { code: 'own-ship' });
+  if (ship.hold && !isAdmin(user)) throw heldError();
   const holder = claimHolder(ship);
   if (holder && (!user || holder !== user.id)) throw new HttpError(409, 'Another reviewer has this ship open right now.', { code: 'claimed' });
 }
 
 /**
  * The part of an UPDATE's WHERE that lets reviewer $<n> decide a ship: it's
- * still pending, it isn't theirs, and nobody else holds a live claim on it.
+ * still pending, it isn't theirs, it isn't held for the admins (unless they
+ * are one), and nobody else holds a live claim on it.
  * Checked in the UPDATE itself, so two reviewers at the same moment can't
  * both get it (the second waits for the first's row lock, then sees its
  * change and matches nothing).
  */
-const decidable = (n, now) => `status = 'pending' AND user_id IS DISTINCT FROM $${n}
+const decidable = (n, now, admin) => `status = 'pending' AND user_id IS DISTINCT FROM $${n}${admin ? '' : ' AND hold IS NULL'}
   AND (claimed_by IS NULL OR claimed_until <= ${Number(now)} OR claimed_by = $${n})`;
 
 /** After an UPDATE matched nothing: the reason, from the row as it is now. */
@@ -419,7 +501,7 @@ export async function claimShip(ctx, id) {
   checkCanDecide(ship, user);
   const now = Date.now();
   const until = now + ctx.config.ysws.claimMinutes * 60_000;
-  const res = await db.run(`UPDATE ships SET claimed_by = $1, claimed_until = $2 WHERE id = $3 AND ${decidable(1, now)}`, user.id, until, ship.id);
+  const res = await db.run(`UPDATE ships SET claimed_by = $1, claimed_until = $2 WHERE id = $3 AND ${decidable(1, now, isAdmin(user))}`, user.id, until, ship.id);
   if (!res.rowCount) {
     await whyNot(ship.id, user);
     throw new HttpError(409, 'Another reviewer has this ship open right now.', { code: 'claimed' });
@@ -469,6 +551,7 @@ export async function approveShip(ctx, id) {
   }
   const additional = cleanText('additional', body.additional, LIMITS.feedback, { label: 'additional justification', words: false });
   const feedback = cleanText('feedback', body.feedback, LIMITS.feedback, { label: 'feedback', words: false });
+  const duplicateJustification = await duplicateGate(config, ship, user, body);
   const fromHours = Math.round(approvedHours * config.ysws.coinsPerHour);
   const bonus = Math.round(fromHours * (multiplier - 1));
   const total = fromHours + bonus;
@@ -478,9 +561,11 @@ export async function approveShip(ctx, id) {
   // the YSWS job and the log, all or nothing, once.
   const decided = await db.tx(async () => {
     const row = await db.get(`UPDATE ships SET status = 'approved', reviewer_id = $1, reviewer_name = $2, reviewed_at = $3, approved_seconds = $4,
-        justification = $5, feedback = $6, coins = $7, bonus_coins = $8, features = $10, additional = $11, claimed_by = NULL, claimed_until = NULL
-      WHERE id = $9 AND ${decidable(1, now)} RETURNING *`,
-    user?.id ?? null, nameOf(user), now, approvedSeconds, justification || null, feedback || null, total, bonus, ship.id, features, additional || null);
+        justification = $5, feedback = $6, coins = $7, bonus_coins = $8, features = $10, additional = $11, dup_justification = $12,
+        claimed_by = NULL, claimed_until = NULL, hold = NULL
+      WHERE id = $9 AND ${decidable(1, now, isAdmin(user))} RETURNING *`,
+    user?.id ?? null, nameOf(user), now, approvedSeconds, justification || null, feedback || null, total, bonus, ship.id, features, additional || null,
+    duplicateJustification);
     if (!row) throw await whyNot(ship.id, user);
     await db.run('UPDATE games SET shipped_seconds = GREATEST(shipped_seconds, $1), approved_seconds = approved_seconds + $2 WHERE id = $3',
       row.tracked_seconds, approvedSeconds, row.game_id);
@@ -494,6 +579,83 @@ export async function approveShip(ctx, id) {
   return json({ ship: shipView(decided, ctx.origin, { full: true }), coins: total });
 }
 
+/**
+ * Before an approval: the duplicate check again, fresh. A database that
+ * doesn't answer stops it (an outage is never "no match"). A match no
+ * admin let through holds the ship, so only an admin goes on, with a
+ * reason; one they let through uses the reason they gave then. Returns the
+ * duplicate justification for the record, or null.
+ */
+async function duplicateGate(config, ship, user, body) {
+  const checked = await checkDuplicates(config, ship.id);
+  if (checked.hold && !isAdmin(user)) throw heldError();
+  const errors = parse(checked.dup_errors, []);
+  if (errors.length) {
+    throw new HttpError(503, `Cupid couldn’t check whether this game is already in a YSWS database (${errors.join('; ')}). Try again in a minute.`, { code: 'duplicate-check' });
+  }
+  const matches = parse(checked.dup_matches, []);
+  if (!matches.length) return null;
+  const cleared = new Set(parse(checked.dup_cleared, []));
+  const given = cleanText('duplicateJustification', body.duplicateJustification, LIMITS.feedback, { label: 'duplicate justification', words: false });
+  const reason = given || (matches.every((m) => cleared.has(matchKey(m))) ? checked.dup_justification : '');
+  if ([...(reason || '')].length < DUP_JUSTIFICATION_MIN) {
+    throw new HttpError(422, `This game’s code is already in ${matches.map(describeMatch).join('; ')}. Say what this ship adds, in ${DUP_JUSTIFICATION_MIN} characters or more. It goes to the YSWS database as the duplicate justification.`, { field: 'duplicateJustification' });
+  }
+  return reason;
+}
+
+/** POST /api/review/ships/<id>/hold {kind: 'admin' | 'fraud', reason}: sends the ship to the admins, as Terra's "Move review" does. */
+export async function holdShip(ctx, id) {
+  const { config } = ctx;
+  const { user, actor } = await requireReviewer(ctx);
+  const body = await readJson(ctx.request);
+  const kind = body.kind;
+  if (!HOLD_KINDS.includes(kind)) throw new HttpError(422, 'Send it to an admin, or report it as possible fraud.', { field: 'kind' });
+  const reason = cleanText('reason', body.reason, LIMITS.feedback, { label: 'reason', required: true, words: false });
+  if ([...reason].length < HOLD_REASON_MIN) {
+    throw new HttpError(422, `Say what you saw, in ${HOLD_REASON_MIN} characters or more, so the admin knows where to look.`, { field: 'reason' });
+  }
+  const ship = await reviewShipRow(id);
+  checkCanDecide(ship, user);
+  const now = Date.now();
+  const row = await db.get(`UPDATE ships SET hold = $1, hold_note = $2, hold_by = $3, hold_at = $4, claimed_by = NULL, claimed_until = NULL,
+      release_note = NULL, release_by = NULL, released_at = NULL
+    WHERE id = $5 AND ${decidable(6, now, isAdmin(user))} RETURNING *`, kind, reason, nameOf(user), now, ship.id, user?.id ?? null);
+  if (!row) throw await whyNot(ship.id, user);
+  await logAction(actor, kind === 'fraud' ? 'send-fraud' : 'send-admin', `ship:${row.id}`, reason.slice(0, 200));
+  await post(config, 'adminChannel', `${esc(nameOf(user))} ${kind === 'fraud' ? 'reported possible fraud in' : 'sent an admin'} “${esc(row.title)}”:\n${quote(reason)}\n${config.publicOrigin}/review?ship=${row.id}`);
+  return json({ ship: shipView(row, ctx.origin, { full: true }) });
+}
+
+/**
+ * POST /api/review/ships/<id>/unhold {note}: an admin sends a held ship
+ * back to the reviewers, with a note for them. For a duplicate, the note
+ * says why it isn't one (40 characters or more) and goes to the YSWS
+ * database; those matches don't hold the ship again.
+ */
+export async function unholdShip(ctx, id) {
+  const { user, actor } = await requireReviewer(ctx);
+  if (!isAdmin(user)) throw new HttpError(403, 'Only admins can send a held ship back.');
+  const body = await readJson(ctx.request);
+  const ship = await reviewShipRow(id);
+  if (ship.status !== 'pending') throw new HttpError(409, `This ship was already ${ship.status}.`, { code: 'decided' });
+  if (!ship.hold) throw new HttpError(409, 'This ship isn’t held.', { code: 'not-held' });
+  const note = cleanText('note', body.note, LIMITS.feedback, { label: 'note', required: true, words: false });
+  const duplicate = ship.hold === 'duplicate';
+  if (duplicate && [...note].length < DUP_JUSTIFICATION_MIN) {
+    throw new HttpError(422, `Say why it isn’t a duplicate, in ${DUP_JUSTIFICATION_MIN} characters or more: what’s new since then. It goes to the YSWS database as the duplicate justification.`, { field: 'note' });
+  }
+  const cleared = new Set(parse(ship.dup_cleared, []));
+  if (duplicate) for (const m of parse(ship.dup_matches, [])) cleared.add(matchKey(m));
+  const now = Date.now();
+  const row = await db.get(`UPDATE ships SET hold = NULL, release_note = $1, release_by = $2, released_at = $3, dup_cleared = $4,
+      dup_justification = CASE WHEN $5 THEN $1 ELSE dup_justification END
+    WHERE id = $6 AND status = 'pending' AND hold = $7 RETURNING *`, note, nameOf(user), now, JSON.stringify([...cleared]), duplicate, ship.id, ship.hold);
+  if (!row) throw new HttpError(409, 'Someone else changed this ship just now. Reload it.', { code: 'changed' });
+  await logAction(actor, 'release-hold', `ship:${row.id}`, `${ship.hold}: ${note.slice(0, 180)}`);
+  return json({ ship: shipView(row, ctx.origin, { full: true }) });
+}
+
 /** POST /api/review/ships/<id>/reject {feedback}: feedback is required, so the owner knows what to fix. */
 export async function rejectShip(ctx, id) {
   const { user, actor } = await requireReviewer(ctx);
@@ -504,8 +666,8 @@ export async function rejectShip(ctx, id) {
   const now = Date.now();
   const decided = await db.tx(async () => {
     const row = await db.get(`UPDATE ships SET status = 'rejected', reviewer_id = $1, reviewer_name = $2, reviewed_at = $3, feedback = $4,
-        claimed_by = NULL, claimed_until = NULL
-      WHERE id = $5 AND ${decidable(1, now)} RETURNING *`, user?.id ?? null, nameOf(user), now, feedback, ship.id);
+        claimed_by = NULL, claimed_until = NULL, hold = NULL
+      WHERE id = $5 AND ${decidable(1, now, isAdmin(user))} RETURNING *`, user?.id ?? null, nameOf(user), now, feedback, ship.id);
     if (!row) throw await whyNot(ship.id, user);
     await dmUser(ctx.config, row.user_id, `A reviewer sent “${esc(row.title)}” back. What to change:\n${quote(feedback)}\nFix it, post a devlog from the editor and ship it again: ${ctx.config.publicOrigin}/play/${row.game_id}`);
     await logAction(actor, 'reject', `ship:${row.id}`, feedback.slice(0, 200));

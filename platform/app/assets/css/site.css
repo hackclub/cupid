@@ -423,6 +423,7 @@ img.avatar { display: inline-block; }
 .panel.tint-blue { background: var(--tint-blue); color: var(--tint-blue-fg); }
 .panel.tint-green { background: var(--tint-green); color: var(--tint-green-fg); }
 .panel.tint-violet { background: var(--tint-violet); color: var(--tint-violet-fg); }
+.panel.tint-orange { background: var(--tint-orange); color: var(--tint-orange-fg); }
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 
 /* An open section in the gray zone: no box, a big title. */
@@ -927,6 +928,8 @@ table.data tr:hover td { background: var(--hover-row); }
 .queue-item img, .queue-item .ph { width: 56px; height: 42px; object-fit: cover; background: var(--bg-2); border-radius: 2px; }
 .queue-item .t { font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .queue-item .m { font-size: 11px; opacity: 0.8; }
+.dup-list { margin: 0; padding-left: 18px; }
+.dup-list li + li { margin-top: 4px; }
 .decide { display: grid; gap: 12px; }
 .decide-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .decide .reasons { gap: 6px; margin-top: 6px; }

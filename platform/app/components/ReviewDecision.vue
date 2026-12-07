@@ -1,18 +1,26 @@
 <script setup lang="ts">
 // The decision on a waiting ship: approving it (hours, a bonus multiplier, the evidence
-// for the YSWS database, feedback) or sending it back with feedback. Emits
-// done once it's decided.
+// for the YSWS database, feedback) or sending it back with feedback. A
+// reviewer can also send it to an admin, or report it as possible fraud,
+// with a reason (as in Terra). Emits done once it's decided or sent.
 const props = defineProps<{ data: any }>();
 const emit = defineEmits<{ done: [] }>();
 
 const ship = props.data.ship;
 const suggested: number = ship.suggestedHours;
 
+// The duplicate check found the game's code elsewhere: approving needs a
+// reason, unless an admin already gave one for these matches.
+const dup = ship.duplicates || {};
+const matches: any[] = dup.matches || [];
+const allCleared = matches.every((m) => (dup.cleared || []).includes(`${m.source}:${m.id}`));
+
 const form = reactive<Record<string, any>>({
   hours: String(suggested), multiplier: '1', justification: '', features: '', additional: '', feedback: '',
+  duplicateJustification: allCleared ? dup.justification || '' : '', reason: '',
 });
 const errors = reactive<Record<string, string>>({
-  hours: '', multiplier: '', justification: '', features: '', additional: '', feedback: '', form: '',
+  hours: '', multiplier: '', justification: '', features: '', additional: '', feedback: '', duplicateJustification: '', reason: '', kind: '', form: '',
 });
 
 const hrs = computed(() => Number(form.hours) || 0);
@@ -22,12 +30,12 @@ const total = computed(() => fromHours.value + Math.round(fromHours.value * ((Nu
 const multipliers = computed(() => Array.from({ length: Math.round(((props.data.maxMultiplier ?? 1) - 1) * 10) + 1 }, (_, i) => String(Math.round((1 + i / 10) * 10) / 10)));
 // What a reviewer checks before approving (like Shipwrecked's checklist):
 // Approve works once they're all ticked. Each one can be checked on this
-// page: reviewers don't get Telescreen or the maker's heartbeats.
+// page: reviewers don't get Telescreen or the maker's heartbeats. Cupid
+// looks for duplicates by itself.
 const CHECKS = [
   { key: 'played', text: 'I played the game, and it runs.' },
   { key: 'devlogs', text: 'The devlogs match what’s in the game.' },
   { key: 'hours', text: 'The hours fit the work in the devlogs and commits.' },
-  { key: 'unique', text: 'It isn’t already in the Unified YSWS database.' },
 ];
 const checked = reactive<Record<string, boolean>>({});
 const allChecked = computed(() => CHECKS.every((c) => checked[c.key]));
@@ -51,6 +59,9 @@ const formError = ref<HTMLElement | null>(null);
 const approveEl = ref<HTMLButtonElement | null>(null);
 const approving = ref(false);
 const rejecting = ref(false);
+// Sending it to an admin ('admin') or reporting fraud ('fraud'): the reason's field shows.
+const sendKind = ref<'admin' | 'fraud' | null>(null);
+const holding = ref(false);
 
 /** Runs fn with a button showing it's busy. */
 async function busy<T>(flag: Ref<boolean>, fn: () => Promise<T>) {
@@ -82,9 +93,21 @@ async function approve() {
   try {
     const r = await busy(approving, () => send(`/api/review/ships/${ship.id}/approve`, {
       hours: form.hours, multiplier: form.multiplier, justification: form.justification, features: form.features, additional: form.additional, feedback: form.feedback,
+      duplicateJustification: matches.length ? form.duplicateJustification : undefined,
     }));
     burst(approveEl.value, 24);
     toast(`Approved. ${props.data.owner?.displayName || 'The maker'} gets ${r.coins} coins.`, 'good');
+    emit('done');
+  } catch (err) {
+    showError(err);
+  }
+}
+
+async function hold() {
+  if (!sendKind.value || holding.value) return;
+  try {
+    await busy(holding, () => send(`/api/review/ships/${ship.id}/hold`, { kind: sendKind.value, reason: form.reason }));
+    toast(sendKind.value === 'fraud' ? 'Reported to the admins.' : 'Sent to the admins.');
     emit('done');
   } catch (err) {
     showError(err);
@@ -119,6 +142,12 @@ async function reject() {
       <textarea v-model="form.justification" class="c-input area wide" name="justification" maxlength="2000" />
       <span class="error" data-error-for="justification">{{ errors.justification }}</span>
     </div>
+    <div v-if="matches.length" class="field">
+      <label>Duplicate justification</label>
+      <span class="hint">This game’s code is already somewhere else (see Duplicates above). Say what this ship adds, in 40 characters or more. It goes to the YSWS database.</span>
+      <textarea v-model="form.duplicateJustification" class="c-input area wide" name="duplicateJustification" maxlength="2000" />
+      <span class="error" data-error-for="duplicateJustification">{{ errors.duplicateJustification }}</span>
+    </div>
     <div class="field">
       <label>Specific technical features</label>
       <span class="hint">For the YSWS database; the maker doesn’t see it. What took real work, for example realtime multiplayer, procedurally generated levels or save files, not “a fun game”.</span>
@@ -145,6 +174,22 @@ async function reject() {
     <div class="decide-actions">
       <button ref="approveEl" type="submit" :class="['c-btn', 'green', 'big', 'cta', { busy: approving }]" value="approve" :disabled="approving" :aria-disabled="!allChecked" :title="allChecked ? '' : 'Tick each check first'"><span v-if="approving" class="spinner" aria-hidden="true" /><Icon name="check" :size="18" />Approve</button>
       <button type="button" :class="['c-btn', 'danger', 'big', { busy: rejecting }]" :disabled="rejecting" @click="reject"><span v-if="rejecting" class="spinner" aria-hidden="true" /><Icon name="x" :size="18" />Needs changes</button>
+    </div>
+    <div v-if="!data.admin" class="send-on mt-16">
+      <div class="row">
+        <span class="fine">Not sure?</span>
+        <button type="button" class="c-btn small" :aria-pressed="String(sendKind === 'admin')" @click="sendKind = sendKind === 'admin' ? null : 'admin'">Send to an admin</button>
+        <button type="button" class="c-btn small" :aria-pressed="String(sendKind === 'fraud')" @click="sendKind = sendKind === 'fraud' ? null : 'fraud'">Report fraud</button>
+      </div>
+      <div v-if="sendKind" class="field mt-8">
+        <label for="hold-reason">{{ sendKind === 'fraud' ? 'What looks like fraud' : 'What an admin should look at' }}</label>
+        <span class="hint">20 characters or more. The maker doesn’t see it: they still see “in review”.</span>
+        <textarea id="hold-reason" v-model="form.reason" class="c-input area wide" name="reason" maxlength="2000" />
+        <span class="error" data-error-for="reason">{{ errors.reason || errors.kind }}</span>
+        <div class="row mt-8">
+          <button type="button" :class="['c-btn', { busy: holding }]" :disabled="holding" @click="hold"><span v-if="holding" class="spinner" aria-hidden="true" />{{ sendKind === 'fraud' ? 'Report it' : 'Send it' }}</button>
+        </div>
+      </div>
     </div>
   </form>
 </template>
