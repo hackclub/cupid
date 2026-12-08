@@ -3,8 +3,11 @@
 // dialog): signing in, the form, and the game's link afterwards. Posting a
 // devlog uploads the game with it: the first one makes the game's page. Its buttons change
 // with what it shows, so they go in the dialog's own footer (footer). The
-// site's side (packing, uploading, deleting) is publish.js's: site.
-import { ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue';
+// site's side (packing, uploading, deleting) is publish.js's: site. The
+// devlog being written is kept in this browser, per project, until it's
+// posted (utils/drafts.ts): closing the dialog or the editor doesn't lose it.
+import { ref, shallowRef, computed, watch, onMounted, onBeforeUnmount } from 'vue';
+import { loadDraft, saveDraft, clearDraft } from '../../utils/drafts';
 import { confirmDialog, showMenu, toast } from '../ui.js';
 import { isGithubRequired, refreshAccount, signOut } from '../account.js';
 import PublishSignIn from './PublishSignIn.vue';
@@ -47,7 +50,19 @@ const viewFor = (u) => (!u ? 'signin' : githubRequired.value && !u.github ? 'git
 const view = ref(viewFor(user.value)); // 'signin' | 'github' | 'form' | 'done'
 const title = ref(props.existing?.title || props.project.name);
 const description = ref(props.existing?.description || '');
-const devlog = ref('');
+const draftKey = `devlog.${props.project.id}`;
+const draft = loadDraft(draftKey);
+const devlog = ref(typeof draft?.value === 'string' ? draft.value : '');
+const draftAt = ref(devlog.value ? draft.at : null);
+watch(devlog, (text) => {
+  saveDraft(draftKey, text, !text.trim());
+  draftAt.value = null; // the note goes once it's edited
+});
+function discardDraft() {
+  devlog.value = '';
+  draftAt.value = null;
+  clearDraft(draftKey);
+}
 // The first devlog's screenshot is the game's cover too, unless unticked.
 const cover = ref(!props.existing);
 const thumb = shallowRef(null); // the screenshot: {blob, url, label}
@@ -161,6 +176,8 @@ async function doPublish() {
       say: (text) => { progress.value = text; },
     });
     result.value = res;
+    clearDraft(draftKey);
+    draftAt.value = null;
     progress.value = '';
     done.value = { url: res.url, updated: Boolean(existing.value) };
     view.value = 'done';
@@ -254,6 +271,7 @@ onBeforeUnmount(() => {
     v-model:description="description"
     v-model:devlog="devlog"
     v-model:cover="cover"
+    :draft-at="draftAt"
     :user="user"
     :existing="existing"
     :thumb="thumb"
@@ -262,6 +280,7 @@ onBeforeUnmount(() => {
     :limits="limits"
     @choose-thumb="chooseThumb"
     @sign-out="onSignOut"
+    @discard-draft="discardDraft"
   />
   <PublishDone v-else-if="view === 'done'" :url="done.url" :updated="done.updated" />
   <Teleport :to="footer" :disabled="!footer">

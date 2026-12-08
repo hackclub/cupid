@@ -933,6 +933,7 @@ table.data tr:hover td { background: var(--hover-row); }
 .decide { display: grid; gap: 12px; }
 .decide-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .decide .reasons { gap: 6px; margin-top: 6px; }
+.decide .draft-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 10px; }
 .decide .checks { margin: 0; padding: 10px 12px; border: 1px solid var(--strip-line); background: var(--surface-2); display: grid; gap: 6px; }
 .decide .checks legend { padding: 0 4px; font-weight: bold; }
 .decide .check { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }

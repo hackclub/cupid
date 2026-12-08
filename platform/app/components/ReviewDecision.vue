@@ -4,7 +4,9 @@
 // need justification notes, as in Ari: internal, and 100 characters or more
 // to approve. A
 // reviewer can also send it to an admin, or report it as possible fraud,
-// with a reason (as in Terra). Emits done once it's decided or sent.
+// with a reason (as in Terra). Emits done once it's decided or sent. What
+// they've typed is kept in this browser until then (utils/drafts.ts), so
+// leaving the page and coming back finds it again.
 const props = defineProps<{ data: any }>();
 const emit = defineEmits<{ done: [] }>();
 
@@ -21,6 +23,34 @@ const form = reactive<Record<string, any>>({
   hours: String(suggested), multiplier: '1', justification: '', features: '', auditNote: '', feedback: '',
   duplicateJustification: allCleared ? dup.justification || '' : '', reason: '',
 });
+// The draft: the form and whether the reason's field is open, per reviewer and ship.
+const sendKind = ref<'admin' | 'fraud' | null>(null);
+const draftKey = `review.${useAccount().account.value.user?.username ?? 'reviewer'}.${ship.id}`;
+const blank = JSON.stringify({ ...form, sendKind: null });
+const restoredAt = ref<number | null>(null);
+let restoring = true;
+onMounted(() => {
+  const d = loadDraft<Record<string, any>>(draftKey);
+  if (d?.value && typeof d.value === 'object') {
+    for (const k of Object.keys(form)) if (typeof d.value[k] === 'string') form[k] = d.value[k];
+    if (d.value.sendKind === 'admin' || d.value.sendKind === 'fraud') sendKind.value = d.value.sendKind;
+    restoredAt.value = d.at;
+  }
+  nextTick(() => { restoring = false; });
+});
+watch([form, sendKind], () => {
+  if (restoring) return;
+  const now = JSON.stringify({ ...form, sendKind: sendKind.value });
+  saveDraft(draftKey, { ...form, sendKind: sendKind.value }, now === blank);
+  restoredAt.value = null; // the note goes once it's edited
+}, { deep: true });
+function discardDraft() {
+  Object.assign(form, JSON.parse(blank));
+  sendKind.value = null;
+  restoredAt.value = null;
+  clearDraft(draftKey);
+}
+
 const errors = reactive<Record<string, string>>({
   hours: '', multiplier: '', justification: '', features: '', auditNote: '', feedback: '', duplicateJustification: '', reason: '', kind: '', form: '',
 });
@@ -65,8 +95,7 @@ const formError = ref<HTMLElement | null>(null);
 const approveEl = ref<HTMLButtonElement | null>(null);
 const approving = ref(false);
 const rejecting = ref(false);
-// Sending it to an admin ('admin') or reporting fraud ('fraud'): the reason's field shows.
-const sendKind = ref<'admin' | 'fraud' | null>(null);
+// sendKind: sending it to an admin ('admin') or reporting fraud ('fraud') shows the reason's field.
 const holding = ref(false);
 
 /** Runs fn with a button showing it's busy. */
@@ -101,6 +130,7 @@ async function approve() {
       hours: form.hours, multiplier: form.multiplier, justification: form.justification, features: form.features, auditNote: form.auditNote, feedback: form.feedback,
       duplicateJustification: matches.length ? form.duplicateJustification : undefined,
     }));
+    clearDraft(draftKey);
     burst(approveEl.value, 24);
     toast(`Approved. ${props.data.owner?.displayName || 'The maker'} gets ${r.coins} coins.`, 'good');
     emit('done');
@@ -113,6 +143,7 @@ async function hold() {
   if (!sendKind.value || holding.value) return;
   try {
     await busy(holding, () => send(`/api/review/ships/${ship.id}/hold`, { kind: sendKind.value, reason: form.reason }));
+    clearDraft(draftKey);
     toast(sendKind.value === 'fraud' ? 'Reported to the admins.' : 'Sent to the admins.');
     emit('done');
   } catch (err) {
@@ -123,6 +154,7 @@ async function hold() {
 async function reject() {
   try {
     await busy(rejecting, () => send(`/api/review/ships/${ship.id}/reject`, { feedback: form.feedback, auditNote: form.auditNote }));
+    clearDraft(draftKey);
     toast('The ship was sent back with your feedback.');
     emit('done');
   } catch (err) {
@@ -134,6 +166,7 @@ async function reject() {
 <template>
   <form ref="formEl" class="panel decide" novalidate @submit.prevent="approve">
     <h3>Your decision</h3>
+    <p v-if="restoredAt" class="draft-note fine">This is what you wrote {{ timeAgo(restoredAt) }} and didn’t send. <button type="button" class="c-btn small" @click="discardDraft">Discard it</button></p>
     <div class="row">
       <div class="field"><label>Hours <span class="subtle">(Hackatime tracked {{ hoursText(suggested) }})</span></label><input v-model="form.hours" class="c-input" name="hours" type="number" min="0" max="1000" step="0.1" inputmode="decimal"><span class="error" data-error-for="hours">{{ errors.hours }}</span></div>
       <div v-if="multipliers.length > 1" class="field"><label>Quality bonus</label><select v-model="form.multiplier" class="c-input" name="multiplier"><option v-for="m in multipliers" :key="m" :value="m">{{ m === '1' ? 'None' : `×${m}` }}</option></select><span class="error" data-error-for="multiplier">{{ errors.multiplier }}</span></div>

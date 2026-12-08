@@ -5,6 +5,7 @@
 // screenshot's menu is its too ('choose-thumb' with the screenshot button).
 import { ref, watch, onBeforeUnmount } from 'vue';
 import EditorIcon from './EditorIcon.vue';
+import { timeAgo } from '../../utils/format';
 
 const props = defineProps({
   user: { type: Object, required: true },
@@ -14,12 +15,14 @@ const props = defineProps({
   progress: { type: String, default: '' },
   error: { type: String, default: '' },
   limits: { type: Object, required: true },
+  /** When the devlog's unsent draft was saved, if it was restored. */
+  draftAt: { type: Number, default: null },
 });
 const title = defineModel('title', { type: String, default: '' });
 const description = defineModel('description', { type: String, default: '' });
 const devlog = defineModel('devlog', { type: String, default: '' });
 const cover = defineModel('cover', { type: Boolean, default: false });
-const emit = defineEmits(['choose-thumb', 'sign-out']);
+const emit = defineEmits(['choose-thumb', 'sign-out', 'discard-draft']);
 
 const devlogInput = ref(null);
 const titleInput = ref(null);
@@ -60,7 +63,9 @@ defineExpose({
   </div>
   <div class="publish-grid">
     <div style="display: grid; gap: 12px; align-content: start">
-      <div class="field"><label>What did you work on?</label><textarea ref="devlogInput" v-model="devlog" class="input" :maxlength="String(limits.devlog)" rows="5" placeholder="What you built or fixed, and what you're working on next." aria-label="What did you work on?" spellcheck="true" /></div>
+      <div class="field"><label>What did you work on?</label><textarea ref="devlogInput" v-model="devlog" class="input" :maxlength="String(limits.devlog)" rows="5" placeholder="What you built or fixed, and what you're working on next." aria-label="What did you work on?" spellcheck="true" />
+        <div v-if="draftAt" class="setting-desc publish-draft">This is what you wrote {{ timeAgo(draftAt) }} and didn’t post. <button type="button" class="btn small ghost" @click="emit('discard-draft')">Discard it</button></div>
+      </div>
       <template v-if="!existing">
         <div class="field"><label>Game title</label><input ref="titleInput" v-model="title" class="input" :maxlength="String(limits.title)" aria-label="Game title" spellcheck="true"></div>
         <div class="field"><label>Game description</label><textarea v-model="description" class="input" :maxlength="String(limits.description)" rows="3" placeholder="What is your game? How do you play it? List the keys, the goal and anything else that a player needs to know." aria-label="Game description" /></div>

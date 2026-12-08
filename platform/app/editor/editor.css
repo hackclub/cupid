@@ -1403,6 +1403,7 @@ kbd {
 .publish-thumb:hover::after { content: "Change"; position: absolute; inset: auto 0 0; padding: 6px; background: var(--fg); color: var(--bg); }
 .publish-check { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; cursor: pointer; }
 .publish-check input { margin: 0; accent-color: var(--pink); }
+.publish-draft { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .publish-details { margin-top: 14px; font-size: 12.5px; }
 .publish-details summary { cursor: pointer; font-weight: 700; color: var(--fg-subtle); }
 .publish-details[open] summary { color: var(--fg); }
