@@ -25,7 +25,8 @@ const tone = computed(() => {
 const deltaText = computed(() => {
   if (props.delta == null) return '';
   if (Math.abs(props.delta) < 0.005) return 'no change';
-  const size = props.points ? `${Math.round(Math.abs(props.delta) * 100)} pts` : pct(Math.abs(props.delta));
+  const pts = Math.round(Math.abs(props.delta) * 100);
+  const size = props.points ? `${pts} ${pts === 1 ? 'pt' : 'pts'}` : pct(Math.abs(props.delta));
   return `${props.delta > 0 ? '▲' : '▼'} ${size}`;
 });
 </script>

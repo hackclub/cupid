@@ -11,12 +11,14 @@ const props = withDefaults(defineProps<{
   series: Series[];
   label: string;
   format?: (v: number) => string;
+  valueFormat?: (v: number) => string;
   xFormat?: (l: string) => string;
+  tipFormat?: (l: string) => string;
   height?: number;
   partialLast?: boolean;
   /** A level to compare against, such as a budget: a thin gray line. */
   reference?: { value: number; label: string } | null;
-}>(), { format: undefined, xFormat: shortDay, height: 200, partialLast: false, reference: null });
+}>(), { format: undefined, valueFormat: undefined, xFormat: shortDay, tipFormat: undefined, height: 200, partialLast: false, reference: null });
 
 const wrap = ref<HTMLElement | null>(null);
 const width = ref(640);
@@ -28,6 +30,8 @@ onMounted(() => {
 onBeforeUnmount(() => ro?.disconnect());
 
 const fmt = (v: number) => (props.format ? props.format(v) : num(v));
+const vFmt = (v: number) => (props.valueFormat ? props.valueFormat(v) : fmt(v));
+const tipFmt = (l: string) => (props.tipFormat ? props.tipFormat(l) : props.xFormat(l));
 const n = computed(() => props.labels.length);
 const max = computed(() => Math.max(props.reference?.value ?? 0, ...props.series.flatMap((s) => s.data.filter((v): v is number => v != null))));
 const ticks = computed(() => niceTicks(max.value, 4, !props.format));
@@ -91,11 +95,21 @@ function key(e: KeyboardEvent) {
 }
 const tipLeft = computed(() => (active.value === null ? 0 : x(active.value)));
 const tipFlip = computed(() => tipLeft.value > width.value * 0.6);
-// The legend shows the hovered point, or the last finished one.
+// The legend shows the hovered point, or the last finished point with data.
+const legendIdx = computed(() => {
+  if (active.value !== null) return active.value;
+  const limit = props.partialLast && n.value > 1 ? n.value - 2 : n.value - 1;
+  for (let i = limit; i >= 0; i--) {
+    if (props.series.some((s) => s.data[i] != null)) return i;
+  }
+  for (let i = n.value - 1; i >= 0; i--) {
+    if (props.series.some((s) => s.data[i] != null)) return i;
+  }
+  return -1;
+});
 const legendValue = (s: Series) => {
-  const last = lastIndex(s);
-  const i = active.value ?? (props.partialLast && last === n.value - 1 && last > 0 ? last - 1 : last);
-  return i >= 0 && s.data[i] != null ? fmt(s.data[i]!) : '–';
+  const i = legendIdx.value;
+  return i >= 0 && s.data[i] != null ? vFmt(s.data[i]!) : '–';
 };
 </script>
 
@@ -103,7 +117,8 @@ const legendValue = (s: Series) => {
   <div ref="wrap" class="an-chart">
     <ul v-if="series.length > 1 || reference" class="an-legend">
       <li v-for="s in series" :key="s.key"><svg width="16" height="8" aria-hidden="true"><line x1="0" y1="4" x2="16" y2="4" :stroke="s.color" stroke-width="2" stroke-linecap="round" /></svg>{{ s.label }} <b>{{ legendValue(s) }}</b></li>
-      <li v-if="reference"><svg width="16" height="8" aria-hidden="true"><line x1="0" y1="4" x2="16" y2="4" stroke="#8f879f" stroke-width="1" stroke-dasharray="3 2" /></svg>{{ reference.label }} <b>{{ fmt(reference.value) }}</b></li>
+      <li v-if="reference"><svg width="16" height="8" aria-hidden="true"><line x1="0" y1="4" x2="16" y2="4" stroke="#8f879f" stroke-width="1" stroke-dasharray="3 2" /></svg>{{ reference.label }} <b>{{ vFmt(reference.value) }}</b></li>
+      <li v-if="legendIdx >= 0" class="an-legend-at">{{ tipFmt(labels[legendIdx]!) }}<template v-if="partialLast && legendIdx === n - 1"> (so far)</template></li>
     </ul>
     <svg
       :width="width" :height="height" :viewBox="`0 0 ${width} ${height}`" role="img" :aria-label="label" tabindex="0" class="an-svg"
@@ -132,10 +147,10 @@ const legendValue = (s: Series) => {
       <rect :x="padL" :y="0" :width="Math.max(0, plotW)" :height="height" fill="transparent" />
     </svg>
     <div v-if="active !== null" :class="['an-tip', { flip: tipFlip }]" :style="{ left: `${tipLeft}px` }" role="status">
-      <div class="an-tip-head">{{ xFormat(labels[active]!) }}<span v-if="partialLast && active === n - 1"> (so far)</span></div>
+      <div class="an-tip-head">{{ tipFmt(labels[active]!) }}<span v-if="partialLast && active === n - 1"> (so far)</span></div>
       <div v-for="s in series" :key="s.key" class="an-tip-row">
         <svg width="12" height="8" aria-hidden="true"><line x1="0" y1="4" x2="12" y2="4" :stroke="s.color" stroke-width="2" stroke-linecap="round" /></svg>
-        <b>{{ s.data[active] == null ? '–' : fmt(s.data[active]!) }}</b> <span>{{ s.label }}</span>
+        <b>{{ s.data[active] == null ? '–' : vFmt(s.data[active]!) }}</b> <span>{{ s.label }}</span>
       </div>
     </div>
   </div>

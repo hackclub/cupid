@@ -146,6 +146,8 @@ export async function analyticsActivity(ctx) {
     dayNum(r.prev.from < r.from ? r.prev.from : r.from), dayNum(r.to),
   );
   const playsOn = new Map(played.map((p) => [dayOf(p.day * DAY), p]));
+  // Each player once, however many days they played.
+  const playersInRange = (await db.get('SELECT COUNT(DISTINCT viewer)::int AS n FROM plays WHERE day >= $1 AND day <= $2', dayNum(r.from), dayNum(r.to))).n;
 
   const days = r.days.map((day) => ({
     day,
@@ -197,7 +199,7 @@ export async function analyticsActivity(ctx) {
       hoursPrev: sumHours(daysBetween(r.prev.from, r.prev.to)),
       coders: distinct(coders, r.from, r.to),
       codersPrev: distinct(coders, r.prev.from, r.prev.to),
-      players: days.reduce((s, d) => s + d.players, 0),
+      players: playersInRange,
     },
     days: days.map((d) => ({ ...d, states: states.get(d.day) })),
     weeks: weeks.map((w) => {
@@ -311,8 +313,8 @@ const FUNNEL = [
   { key: 'verified', name: 'Verified for YSWS' },
   { key: 'shipped_at', name: 'Shipped' },
   { key: 'approved_at', name: 'Hours approved' },
-  { key: 'second_approved_at', name: 'Approved twice' },
   { key: 'ordered_at', name: 'Ordered from the shop' },
+  { key: 'second_approved_at', name: 'Approved twice' },
 ];
 
 /**
@@ -368,15 +370,15 @@ export async function analyticsGrowth(ctx) {
   const totals = await db.get(`SELECT
     (SELECT COUNT(*) FROM users WHERE status = 'active')::int AS users,
     (SELECT COUNT(*) FROM users WHERE status = 'active' AND verification_status = 'verified' AND ysws_eligible)::int AS verified,
-    (SELECT COUNT(*) FROM games)::int AS games,
-    (SELECT COUNT(*) FROM devlogs)::int AS devlogs,
-    (SELECT COUNT(*) FROM ships)::int AS ships`);
+    (SELECT COUNT(*) FROM games g JOIN users u ON u.id = g.owner_id WHERE u.status = 'active')::int AS games,
+    (SELECT COUNT(*) FROM devlogs d JOIN users u ON u.id = d.user_id WHERE u.status = 'active')::int AS devlogs,
+    (SELECT COUNT(*) FROM ships s JOIN users u ON u.id = s.user_id WHERE u.status = 'active')::int AS ships`);
 
   const made = await db.all(
     `SELECT 'signups' AS k, created_at AS at FROM users WHERE status = 'active' AND created_at >= $1 AND created_at < $2
-     UNION ALL SELECT 'games', created_at FROM games WHERE created_at >= $1 AND created_at < $2
-     UNION ALL SELECT 'devlogs', created_at FROM devlogs WHERE created_at >= $1 AND created_at < $2
-     UNION ALL SELECT 'ships', created_at FROM ships WHERE created_at >= $1 AND created_at < $2`,
+     UNION ALL SELECT 'games', g.created_at FROM games g JOIN users u ON u.id = g.owner_id WHERE u.status = 'active' AND g.created_at >= $1 AND g.created_at < $2
+     UNION ALL SELECT 'devlogs', d.created_at FROM devlogs d JOIN users u ON u.id = d.user_id WHERE u.status = 'active' AND d.created_at >= $1 AND d.created_at < $2
+     UNION ALL SELECT 'ships', s.created_at FROM ships s JOIN users u ON u.id = s.user_id WHERE u.status = 'active' AND s.created_at >= $1 AND s.created_at < $2`,
     Math.min(r.prev.start, r.start), r.end,
   );
   const per = new Map(r.days.map((d) => [d, { day: d, signups: 0, games: 0, devlogs: 0, ships: 0, users: 0 }]));
@@ -411,7 +413,7 @@ export async function analyticsGrowth(ctx) {
       FROM ships WHERE status = 'approved' GROUP BY user_id
     ) a ON a.user_id = u.id
     LEFT JOIN (SELECT user_id, MIN(created_at) AS at FROM orders GROUP BY user_id) o ON o.user_id = u.id
-    LEFT JOIN (SELECT user_id, SUM(delta) AS coins FROM ledger WHERE reason IN ('ship', 'bonus') GROUP BY user_id) c ON c.user_id = u.id
+    LEFT JOIN (SELECT user_id, SUM(delta) AS coins FROM ledger WHERE reason IN ('ship', 'bonus') OR (reason = 'adjust' AND delta > 0) GROUP BY user_id) c ON c.user_id = u.id
     WHERE u.status = 'active'`);
   const activity = await db.all(
     "SELECT d.user_id, d.day, d.ms FROM daily_activity d JOIN users u ON u.id = d.user_id WHERE u.status = 'active' AND d.ms > 0",
@@ -489,7 +491,7 @@ export async function analyticsGrowth(ctx) {
       weeks: churn,
     },
     cohorts,
-    heard: { answers: answers.length, top: heard, other: heardOther },
+    heard: { answers: heardSorted.reduce((s, [, n]) => s + n, 0), top: heard, other: heardOther },
     games: await topGames(r),
   });
 }
@@ -532,7 +534,7 @@ export async function analyticsReview(ctx) {
   const weeks = programWeeks(r.firstDay, r.today);
   const ships = await db.all(`SELECT s.id, s.status, s.created_at, s.reviewed_at, s.new_seconds, s.approved_seconds, s.coins, s.bonus_coins,
       s.reviewer_id, s.reviewer_name, s.hold, s.claimed_until, s.nps, s.flag
-    FROM ships s JOIN users u ON u.id = s.user_id WHERE u.status = 'active'`);
+    FROM ships s`);
   const pending = ships.filter((s) => s.status === 'pending');
   const waiting = pending.filter((s) => !s.hold);
   const waits = waiting.map((s) => now - s.created_at);
@@ -556,7 +558,7 @@ export async function analyticsReview(ctx) {
   const weekAgo = now - 7 * DAY;
   now_.arrived7 = ships.filter((s) => s.created_at >= weekAgo).length;
   now_.decided7 = decided.filter((s) => s.reviewed_at >= weekAgo).length;
-  now_.daysToClear = now_.decided7 ? round1(pending.length / (now_.decided7 / 7)) : null;
+  now_.daysToClear = now_.decided7 ? round1(waiting.length / (now_.decided7 / 7)) : null;
 
   // Each day: ships in, decisions out, and how many were waiting at its end.
   const days = r.days.map((day) => {
@@ -745,7 +747,7 @@ export async function analyticsEconomy(ctx) {
       day,
       earned: sumIf(on, earned),
       spent: sumIf(on, spent),
-      ordered: orders.filter((o) => on(o.created_at)).length,
+      ordered: orders.filter((o) => o.status !== 'rejected' && on(o.created_at)).length,
       fulfilled: orders.filter((o) => o.status === 'fulfilled' && on(o.updated_at)).length,
     };
   });

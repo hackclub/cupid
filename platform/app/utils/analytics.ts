@@ -12,9 +12,15 @@ export const POLES = { bad: '#c4271e', neutral: '#b9b2c6', good: '#1f6fd1' };
 
 export const num = (n: number | null | undefined, digits = 0) =>
   n == null || Number.isNaN(n) ? '–' : n.toLocaleString('en-US', { maximumFractionDigits: digits });
+export const fixed = (n: number | null | undefined, digits = 2) =>
+  n == null || Number.isNaN(n) ? '–' : n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 export const pct = (f: number | null | undefined, digits = 0) => (f == null || Number.isNaN(f) ? '–' : `${(f * 100).toFixed(digits)}%`);
 export const hrs = (h: number | null | undefined) => (h == null ? '–' : `${num(h, h < 100 ? 1 : 0)} h`);
 export const days = (d: number | null | undefined) => (d == null ? '–' : `${num(d, d < 10 ? 1 : 0)} day${d === 1 ? '' : 's'}`);
+export const countOf = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
+/** Dollars formatted with exact cents (or whole dollars for large approximate totals). */
+export const dollars = (n: number | null | undefined, alwaysCents = false) =>
+  n == null || Number.isNaN(n) ? '–' : `$${alwaysCents || Math.abs(n) < 100 ? fixed(n, 2) : num(n, 0)}`;
 /** Hours as "40 min", "5.2 h" or "3.1 days". */
 export function waitText(h: number | null | undefined): string {
   if (h == null) return '–';

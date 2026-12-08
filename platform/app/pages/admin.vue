@@ -83,14 +83,22 @@ onMounted(async () => {
 });
 
 // Overview: what needs someone now (each links to it), then the analytics.
-function todo(s: any): [number | string, string, string][] {
+type TodoItem = { value: string; label: string; sub?: string; href: string; tone: 'idle' | 'action' | 'bad' };
+function todo(s: any): TodoItem[] {
+  const waiting = Math.max(0, (s.shipsPending || 0) - (s.shipsHeld || 0));
+  const held = s.shipsHeld || 0;
+  const orders = s.ordersPending || 0;
+  const games = s.reportsOpen || 0;
+  const comments = s.commentsReported || 0;
+  const syncW = s.syncWaiting || 0;
+  const syncF = s.syncFailed || 0;
   return [
-    [s.shipsPending - (s.shipsHeld || 0), 'ships waiting for review', '/review'],
-    [s.shipsHeld || 0, 'ships held for admins', '/review'],
-    [s.ordersPending, 'orders to send', '#orders'],
-    [s.reportsOpen, 'reported games', '#reports'],
-    [s.commentsReported || 0, 'reported comments', '#reports'],
-    [`${s.syncWaiting} / ${s.syncFailed}`, 'YSWS sync waiting / failed', '#sync'],
+    { value: num(waiting), label: waiting === 1 ? 'Ship waiting for review' : 'Ships waiting for review', href: '/review', tone: waiting > 0 ? 'action' : 'idle' },
+    { value: num(held), label: held === 1 ? 'Ship held for admins' : 'Ships held for admins', href: '/review', tone: held > 0 ? 'action' : 'idle' },
+    { value: num(orders), label: orders === 1 ? 'Order to send' : 'Orders to send', href: '#orders', tone: orders > 0 ? 'action' : 'idle' },
+    { value: num(games), label: games === 1 ? 'Reported game' : 'Reported games', href: '#reports', tone: games > 0 ? 'action' : 'idle' },
+    { value: num(comments), label: comments === 1 ? 'Reported or hidden comment' : 'Reported or hidden comments', href: '#reports', tone: comments > 0 ? 'action' : 'idle' },
+    { value: `${num(syncW)} / ${num(syncF)}`, label: 'YSWS sync', sub: 'waiting / failed', href: '#sync', tone: syncF > 0 ? 'bad' : syncW > 0 ? 'action' : 'idle' },
   ];
 }
 
@@ -197,11 +205,22 @@ const TABS: [string, string][] = [['overview', 'Overview'], ['users', 'People'],
             <button v-if="view.data.gallery?.open" type="button" :class="['c-btn', 'small', { busy: galleryBusy }]" :disabled="galleryBusy" @click="setGallery(false)"><span v-if="galleryBusy" class="spinner" aria-hidden="true" />Close the gallery</button>
             <button v-else type="button" :class="['c-btn', 'small', 'primary', { busy: galleryBusy }]" :disabled="galleryBusy" @click="galleryDialog = true"><span v-if="galleryBusy" class="spinner" aria-hidden="true" />Open the gallery</button>
           </div>
-          <div class="an-todo mb-24">
-            <template v-for="([v, l, href], i) in todo(view.data)" :key="i">
-              <NuxtLink v-if="href.startsWith('/')" class="an-stat link" :to="href"><span class="an-stat-value">{{ String(v) }}</span><span class="an-stat-label">{{ l }}</span></NuxtLink>
-              <a v-else class="an-stat link" :href="href"><span class="an-stat-value">{{ String(v) }}</span><span class="an-stat-label">{{ l }}</span></a>
-            </template>
+          <div class="an-todo-wrap">
+            <h2 class="an-h">What needs doing</h2>
+            <div class="an-todo">
+              <template v-for="(item, i) in todo(view.data)" :key="i">
+                <NuxtLink v-if="item.href.startsWith('/')" :class="['an-stat', 'link', item.tone]" :to="item.href">
+                  <span class="an-stat-value">{{ item.value }}</span>
+                  <span class="an-stat-label">{{ item.label }}</span>
+                  <span v-if="item.sub" class="an-stat-sub">{{ item.sub }}</span>
+                </NuxtLink>
+                <a v-else :class="['an-stat', 'link', item.tone]" :href="item.href">
+                  <span class="an-stat-value">{{ item.value }}</span>
+                  <span class="an-stat-label">{{ item.label }}</span>
+                  <span v-if="item.sub" class="an-stat-sub">{{ item.sub }}</span>
+                </a>
+              </template>
+            </div>
           </div>
           <AdminAnalytics />
         </template>

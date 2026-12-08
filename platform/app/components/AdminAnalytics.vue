@@ -100,11 +100,11 @@ const updated = computed(() => (loadedAt.value ? new Date(loadedAt.value).toISOS
       <label class="an-date"><span>From</span><input class="c-input" type="date" name="from" :value="range?.from" :min="range?.firstDay" :max="today" @change="pickDate('from', ($event.target as HTMLInputElement).value)"></label>
       <label class="an-date"><span>To</span><input class="c-input" type="date" name="to" :value="range?.to" :min="range?.from" :max="today" @change="pickDate('to', ($event.target as HTMLInputElement).value)"></label>
       <span v-if="custom" class="c-chip violet">{{ range.days }} days</span>
-      <span class="fine an-note">Days are UTC. The range sets the daily charts and the totals; weekly tables show every week. Changes compare with the same number of days just before.</span>
+      <span class="fine an-note">All dates are in UTC. Daily charts and range figures cover these dates, while weekly panels cover every week since the first signup. Percentage changes compare this range with the same number of days just before it.</span>
     </div>
 
-    <div v-if="failure" class="notice bad row between mb-16"><span>Couldn’t load the {{ VIEWS.find((v) => v.id === view)?.label.toLowerCase() }} numbers: {{ failure }}</span><button type="button" class="c-btn small" @click="load">Try again</button></div>
-    <div v-if="!data && !failure" class="an-loading"><span class="spinner" aria-hidden="true" /> Loading the numbers…</div>
+    <div v-if="failure" class="notice bad row between mb-16"><span>Couldn’t load {{ VIEWS.find((v) => v.id === view)?.label }} analytics: {{ failure }}</span><button type="button" class="c-btn small" @click="load">Try again</button></div>
+    <div v-if="!data && !failure" class="an-loading"><span class="spinner" aria-hidden="true" /> Loading analytics…</div>
     <div v-if="data && shown" :class="{ 'an-stale': loading || shown !== view }" :aria-busy="loading ? 'true' : 'false'">
       <AnalyticsActivity v-if="shown === 'activity'" :data="data" />
       <AnalyticsGrowth v-else-if="shown === 'growth'" :data="data" />
