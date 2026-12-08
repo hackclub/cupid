@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Admin › Overview › This week: who's active (GET /api/admin/analytics/activity).
+// Admin › Overview › Activity: who's active (GET /api/admin/analytics/activity).
 const props = defineProps<{ data: any }>();
 const d = computed(() => props.data);
 const show = reactive<Record<string, boolean>>({});

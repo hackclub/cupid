@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Admin › Overview: the program's analytics, in four views like Terra's
-// (This week, Growth, Review pipeline, Economy), for a range of UTC days.
+// (Activity, Growth, Review pipeline, Economy), for a range of UTC days.
 // The view and the range live in the address (?view=growth&from=…&to=…).
 // While a view reloads, the old one stays, paler, rather than flashing.
 import '~/assets/css/analytics.css';
@@ -9,7 +9,7 @@ const route = useRoute();
 const router = useRouter();
 
 const VIEWS = [
-  { id: 'activity', label: 'This week' },
+  { id: 'activity', label: 'Activity' },
   { id: 'growth', label: 'Growth' },
   { id: 'review', label: 'Review pipeline' },
   { id: 'economy', label: 'Economy' },
