@@ -6,7 +6,8 @@
 // - the unified YSWS database, with its own read-only token
 //   (AIRTABLE_UNIFIED_TOKEN); rows filed under Cupid alone are left out,
 //   since the next check covers those;
-// - Cupid's own Airtable, leaving out the game's own record.
+// - Cupid's own Airtable, leaving out the game's own records (one per
+//   approved ship).
 //
 // Rows are fetched by a substring of the URL's canonical form and kept only
 // when their canonical form is the same, so a scheme, "www.", case, a
@@ -143,13 +144,13 @@ async function unifiedMatches(config, repo, codeUrl) {
 }
 
 /** Records of other games in Cupid's own Airtable with this Code URL. */
-async function cupidMatches(config, repo, codeUrl, { gameId, recordId }) {
+async function cupidMatches(config, repo, codeUrl, { gameId, recordIds }) {
   const clause = urlClause('Code URL', codeUrl);
   if (!clause) return [];
   const ownPage = canonicalUrl(`${config.publicOrigin}/play/${gameId}`);
   const rows = await listRecords(config.airtable, clause, ['Code URL', 'Playable URL']);
   return rows
-    .filter((r) => typeof r?.id === 'string' && r.id !== recordId && canonicalUrl(r.fields?.['Code URL']) === repo)
+    .filter((r) => typeof r?.id === 'string' && !recordIds.includes(r.id) && canonicalUrl(r.fields?.['Code URL']) === repo)
     .filter((r) => canonicalUrl(r.fields?.['Playable URL']) !== ownPage)
     .map((r) => ({
       source: 'cupid',
@@ -166,10 +167,10 @@ async function cupidMatches(config, repo, codeUrl, { gameId, recordId }) {
  * errors}: status is 'match', 'error' (a source didn't answer and nothing
  * matched), 'ok', or 'off' (neither database is set up).
  */
-export async function findDuplicates(config, { codeUrl, gameId, recordId = null }) {
+export async function findDuplicates(config, { codeUrl, gameId, recordIds = [] }) {
   const sources = [];
   if (config.unified) sources.push(['Unified YSWS', (repo) => unifiedMatches(config, repo, codeUrl)]);
-  if (config.airtable) sources.push(['Cupid', (repo) => cupidMatches(config, repo, codeUrl, { gameId, recordId })]);
+  if (config.airtable) sources.push(['Cupid', (repo) => cupidMatches(config, repo, codeUrl, { gameId, recordIds })]);
   if (!sources.length) return { status: 'off', matches: [], errors: [] };
   const repo = canonicalUrl(codeUrl);
   if (!repo) return { status: 'ok', matches: [], errors: [] };

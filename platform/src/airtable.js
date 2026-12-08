@@ -4,9 +4,13 @@
 // AIRTABLE_TOKEN and AIRTABLE_BASE_ID are set; approvals queue up in
 // sync_queue either way, so turning it on later sends what waited.
 //
-// One record per game: the first approved ship creates it (and its id is
-// kept on the game); later approved ships update its hours and its
-// Justification fields. Field names follow the YSWS template
+// One record per approved ship, an update too, as Save Point, tty, Survive
+// and Battletown make them: each claims only its own hours (a ship counts
+// the time since the game's last approved ship), and an update says which
+// earlier records it follows in its duplicate justification, which the
+// unified database's automation asks for when a Code URL is there already.
+// The record's id is kept on the ship's queue job (sync_queue.record_id), so
+// sending it again updates it. Field names follow the YSWS template
 // ("Optional - Override Hours Spent", "Justification - …").
 //
 // Name, email, birthday and address come live from Hack Club Auth when the
@@ -17,7 +21,7 @@
 // More than one pod can run the worker: a job is leased (locked_until) by
 // an UPDATE that picks it with FOR UPDATE SKIP LOCKED, so two workers never
 // take the same one, and a game's later job waits while an earlier one of
-// the same game is still waiting (its record must exist first). A lease that
+// the same game is still waiting, so its records go in in order. A lease that
 // runs out (the pod died mid-send) lets another worker take the job again.
 
 import { db } from './db.js';
@@ -81,94 +85,80 @@ function raisedOf(s) {
 }
 
 /**
- * A game's justification, in the YSWS template's separate "Justification -
+ * A ship's justification, in the YSWS template's separate "Justification -
  * …" fields, as Ari sends a review's (hackatime_projects, hackatime_user_id,
  * technical_features, deflation_reason) and as other Hack Club YSWS programs
- * fill them in. Airtable's "Automation - Unified Justification" formula joins
- * them for the YSWS database. Only reviewers and the YSWS database see them,
- * never the maker.
+ * fill them in (Survive's app/services/airtable/submission.rb, tty's
+ * server/unified.mjs). Airtable's "Automation - Unified Justification"
+ * formula joins them for the YSWS database. Only reviewers and the YSWS
+ * database see them, never the maker.
  *
- * One record per game, so they cover every approved ship of it up to and
- * including uptoShipId, oldest first, each labelled "Ship 1: …" when there's
- * more than one: each Hackatime project with the dates of all its ships, the
- * maker's Hackatime user ID, the specific technical features, the deflation
- * justification (only for ships approved with fewer hours than Hackatime
- * tracked), and as the additional justification the hours and who approved
- * them (bonfire's format), for a re-ship what it updates, the reviewer's
- * justification notes, and the game's page and number of devlogs. Empty
- * fields are null.
+ * Each Hackatime project with its dates, the maker's Hackatime user ID, the
+ * specific technical features, the deflation justification (only when fewer
+ * hours were approved than Hackatime tracked, in tty's words), and as the
+ * additional justification the hours and who approved them, for an update
+ * tty's update statement, the reviewer's justification notes, and the game's
+ * page and number of devlogs. For an update, the duplicate justification
+ * names the earlier approved ships of the game and says that this record
+ * claims only the hours since then (Save Point's app/models/airtable_fields.rb).
+ * Empty fields are null.
  */
-export async function justificationFor(gameId, uptoShipId, origin = '') {
-  const approved = await db.all(`SELECT s.*, (SELECT COUNT(*) FROM devlogs d WHERE d.game_id = s.game_id AND d.created_at <= s.created_at) AS devlog_count
-    FROM ships s WHERE s.game_id = $1 AND s.status = 'approved' AND s.id <= $2 ORDER BY s.reviewed_at ASC, s.id ASC`, gameId, uptoShipId);
-  const several = approved.length > 1;
-  const label = (i, text) => (several ? `Ship ${i + 1}: ${text}` : text);
-  const projects = new Map(); // name -> {from, to} (ISO days, over all ships)
-  const features = [];
-  const deflations = [];
-  const additional = [];
-  let hackatimeUser = null;
-  let total = 0;
-  approved.forEach((s, i) => {
-    const before = total;
-    total += s.approved_seconds;
-    const ranges = parse(s.ranges);
-    for (const name of Object.keys(ranges).length ? Object.keys(ranges) : Object.keys(parse(s.breakdown))) {
-      const r = ranges[name] || {};
-      const had = projects.get(name) || {};
-      projects.set(name, {
-        from: [had.from, r.from].filter(Boolean).sort()[0] || null,
-        to: [had.to, r.to].filter(Boolean).sort().at(-1) || null,
-      });
-    }
-    if (s.hackatime_user) hackatimeUser = s.hackatime_user;
-    if (s.features) features.push(label(i, s.features));
-    const deflation = deflationOf(s);
-    if (deflation) deflations.push(label(i, deflation));
-    const h = airtableHours(s.approved_seconds);
-    const lines = [
-      several
-        ? `${h} new hours approved on ${stamp(s.reviewed_at)} by ${s.reviewer_name}, for a total of ${airtableHours(total)} hours.`
-        : `${h} hours approved on ${stamp(s.reviewed_at)} by ${s.reviewer_name}.`,
-      `Hackatime tracked ${airtableHours(s.new_seconds)} hours of new time for this ship.`,
-    ];
-    if (i > 0) lines.push(`This updates a project that was submitted to this program before, with ${airtableHours(before)} hours approved then. What the update consists of, from the maker: ${s.note || 'no note.'}`);
-    const raised = raisedOf(s);
-    if (raised) lines.push(raised);
-    if (s.audit_note) lines.push(`Justification notes: ${s.audit_note}`);
-    additional.push(label(i, lines.join(' ')));
-  });
-  const last = approved.at(-1);
-  if (several) additional.unshift(`${airtableHours(total)}h total tracked via Hackatime. ${approved.length} updates submitted.`);
-  if (last) additional.push(`Game page: ${origin}/play/${gameId}. Devlogs: ${last.devlog_count}.`);
-  const range = (r) => (r.from || r.to ? ` ${r.from ? usDay(r.from) : '?'}-${r.to ? usDay(r.to) : '?'}` : '');
-  const text = (list) => list.join('\n\n') || null;
+export async function justificationFor(shipId, origin = '') {
+  const s = await db.get(`SELECT s.*, (SELECT COUNT(*) FROM devlogs d WHERE d.game_id = s.game_id AND d.created_at <= s.created_at) AS devlog_count
+    FROM ships s WHERE s.id = $1`, shipId);
+  const earlier = await db.all(`SELECT id, approved_seconds, reviewed_at FROM ships WHERE game_id = $1 AND status = 'approved' AND id < $2
+    ORDER BY id`, s.game_id, s.id);
+  const ranges = parse(s.ranges);
+  const names = Object.keys(ranges).length ? Object.keys(ranges) : Object.keys(parse(s.breakdown));
+  const range = (r) => (r?.from || r?.to ? ` ${usDay(r.from)}-${usDay(r.to)}` : '');
+  const h = airtableHours(s.approved_seconds);
+  const before = earlier.reduce((sum, e) => sum + e.approved_seconds, 0);
+  const additional = [
+    `${h} hours approved on ${stamp(s.reviewed_at)} by ${s.reviewer_name}. Hackatime tracked ${airtableHours(s.new_seconds)} hours of new time for this ship.`,
+  ];
+  if (earlier.length) {
+    additional.unshift(`This is an update to a project previously submitted to the same program. It was previously approved for ${airtableHours(before)} hours. The submitter has since: ${s.note || 'no note.'} Approving ${h} hours for the update only, tracked after the previous approval.`);
+  }
+  const raised = raisedOf(s);
+  if (raised) additional.push(raised);
+  if (s.audit_note) additional.push(`Justification notes: ${s.audit_note}`);
+  additional.push(`Game page: ${origin}/play/${s.game_id}. Devlogs: ${s.devlog_count}.`);
+  // Save Point's duplicate(): the earlier ships, and what this record claims.
+  const duplicate = [s.dup_justification];
+  if (earlier.length) {
+    const days = Object.values(ranges);
+    const from = days.map((r) => r.from).filter(Boolean).sort()[0];
+    const to = days.map((r) => r.to).filter(Boolean).sort().at(-1) || new Date(s.created_at).toISOString().slice(0, 10);
+    duplicate.push(`This updates ${earlier.length === 1 ? 'an earlier Cupid ship' : `${earlier.length} earlier Cupid ships`} of this game `
+      + `(${earlier.map((e) => `${usDay(new Date(e.reviewed_at).toISOString().slice(0, 10))}, ${airtableHours(e.approved_seconds)} hours`).join('; ')}).`);
+    duplicate.push(`This record claims only the ${h} hours since then${from ? `, ${usDay(from)}-${usDay(to)}` : ''}.`);
+  }
   return {
-    totalSeconds: total,
+    seconds: s.approved_seconds,
     fields: {
-      'Justification - Hackatime Project Name(s) + Date Range(s)': [...projects].map(([name, r]) => name + range(r)).join(', ') || null,
-      'Justification - Submitter Hackatime ID': hackatimeUser ? String(hackatimeUser) : null,
-      'Justification - Specific Technical Features': text(features),
-      'Justification - Deflation Justification': text(deflations),
-      'Justification - Additional Justification': text(additional),
+      'Justification - Hackatime Project Name(s) + Date Range(s)': names.map((n) => n + range(ranges[n])).join(', ') || null,
+      'Justification - Submitter Hackatime ID': s.hackatime_user ? String(s.hackatime_user) : null,
+      'Justification - Specific Technical Features': s.features || null,
+      'Justification - Deflation Justification': deflationOf(s),
+      'Justification - Additional Justification': additional.join('\n\n'),
+      'Optional - Override Duplicate Justification': duplicate.filter(Boolean).join(' ') || null,
     },
   };
 }
 
 /** The fields for a ship's record. identity: from Hack Club Auth (hackclub.js). */
 export async function recordFields(config, { ship, game, identity, create }) {
-  const { fields: justification, totalSeconds } = await justificationFor(game.id, ship.id, config.publicOrigin);
+  const { fields: justification, seconds } = await justificationFor(ship.id, config.publicOrigin);
   const fields = {
-    'Optional - Override Hours Spent': airtableHours(totalSeconds),
-    // Left empty, as the template intends: text here replaces the
-    // Justification fields in the YSWS database. An update clears it (the
-    // text that Cupid used to write there).
+    // Only this ship's hours: the time since the game's last approved ship.
+    'Optional - Override Hours Spent': airtableHours(seconds),
+    // Left empty, as the template intends (Survive's submission.rb): text
+    // here replaces the Justification fields in the YSWS database.
     'Optional - Override Hours Spent Justification': null,
     ...justification,
   };
-  // Why it isn't a duplicate, when the duplicate check found its code elsewhere (src/duplicates.js).
-  if (ship.dup_justification) fields['Optional - Override Duplicate Justification'] = ship.dup_justification;
-  // An update sends the empty ones as null, which clears them.
+  // Sending it again updates these and clears the empty ones (null), as
+  // Survive does, so a record never keeps what no longer applies.
   if (!create) return fields;
 
   const origin = config.publicOrigin;
@@ -224,9 +214,10 @@ async function sendJob(config, job) {
   if (!ship || ship.status !== 'approved') throw Object.assign(new Error('the ship is no longer approved'), { final: true });
   const game = await db.get('SELECT * FROM games WHERE id = $1', ship.game_id);
   if (!game) throw Object.assign(new Error('the game was deleted'), { final: true });
-  if (game.airtable_record_id) {
-    await airtableRequest(config, 'PATCH', `/${encodeURIComponent(game.airtable_record_id)}`, { fields: await recordFields(config, { ship, game, create: false }) });
-    return game.airtable_record_id;
+  // Sent before (the job was sent again): update its record.
+  if (job.record_id) {
+    await airtableRequest(config, 'PATCH', `/${encodeURIComponent(job.record_id)}`, { fields: await recordFields(config, { ship, game, create: false }) });
+    return job.record_id;
   }
   const user = await db.get('SELECT * FROM users WHERE id = $1', ship.user_id);
   if (!user) throw Object.assign(new Error('the account was deleted'), { final: true });
@@ -234,7 +225,8 @@ async function sendJob(config, job) {
   const data = await airtableRequest(config, 'POST', '', { records: [{ fields: await recordFields(config, { ship, game, identity, create: true }) }] });
   const id = data?.records?.[0]?.id;
   if (typeof id !== 'string') throw new Error('Airtable didn’t return a record id');
-  await db.run('UPDATE games SET airtable_record_id = $1 WHERE id = $2', id, game.id);
+  // Kept at once, so a failure after this can't make a second record.
+  await db.run('UPDATE sync_queue SET record_id = $1 WHERE id = $2', id, job.id);
   return id;
 }
 
@@ -255,7 +247,7 @@ async function leaseJob() {
     RETURNING *`, now, now + LEASE_MS);
 }
 
-/** Sends due jobs, one at a time, oldest first (a game's update waits for its record). Safe to run on several pods at once. */
+/** Sends due jobs, one at a time, oldest first (a game's update waits for its earlier ship). Safe to run on several pods at once. */
 export async function syncDue(config, limit = 20) {
   let done = 0;
   for (let i = 0; i < limit; i++) {

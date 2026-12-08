@@ -309,11 +309,14 @@ const matchKey = (m) => `${m.source}:${m.id}`;
  * ship's row as it is now.
  */
 export async function checkDuplicates(config, shipId) {
-  const ship = await db.get(`SELECT s.*, g.github_url, g.airtable_record_id FROM ships s LEFT JOIN games g ON g.id = s.game_id
+  const ship = await db.get(`SELECT s.*, g.github_url FROM ships s LEFT JOIN games g ON g.id = s.game_id
     WHERE s.id = $1`, shipId);
   if (!ship || ship.status !== 'pending') return ship;
   const codeUrl = ship.repo_url || ship.github_url;
-  const found = await findDuplicates(config, { codeUrl, gameId: ship.game_id, recordId: ship.airtable_record_id });
+  // The game's own records in Cupid's Airtable, one per approved ship, aren't duplicates.
+  const own = await db.all(`SELECT q.record_id FROM sync_queue q JOIN ships s ON s.id = q.ship_id
+    WHERE s.game_id = $1 AND q.record_id IS NOT NULL`, ship.game_id);
+  const found = await findDuplicates(config, { codeUrl, gameId: ship.game_id, recordIds: own.map((r) => r.record_id) });
   const now = Date.now();
   let row = await db.get(`UPDATE ships SET dup_status = $1, dup_matches = $2, dup_errors = $3, dup_checked_at = $4 WHERE id = $5 RETURNING *`,
     found.status, JSON.stringify(found.matches), JSON.stringify(found.errors), now, ship.id);

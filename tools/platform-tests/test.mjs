@@ -34,7 +34,7 @@ import { suggestedHours } from '../../platform/src/ships.js';
 import { airtableString, canonicalUrl, urlClause } from '../../platform/src/duplicates.js';
 import { UNIFIED_YSWS_BASE } from '../../platform/src/config.js';
 import { purgeHeartbeats, sendOnce } from '../../platform/src/heartbeats.js';
-import { runSlackOnce } from '../../platform/src/slack.js';
+import { runSlackOnce, startSlackWorker, stopSlackWorker } from '../../platform/src/slack.js';
 import { runGithubOnce } from '../../platform/src/githubrepos.js';
 import { fakeR2 } from './r2-standin.mjs';
 
@@ -114,6 +114,11 @@ let dropDatabase = async () => {};
 const hc = fakeHackclub(HC);
 const ht = fakeHackatime(HT);
 const at = fakeAirtable(AT);
+/** A ship's record in the Airtable stand-in (its id is kept on the ship's queue job), or null. */
+const recordOfShip = async (shipId) => {
+  const q = await db.get('SELECT record_id FROM sync_queue WHERE ship_id = $1', shipId);
+  return q?.record_id ? at.records.get(q.record_id) ?? null : null;
+};
 // The unified YSWS database, which the site only reads (duplicates).
 const UN = { token: `pat${randomBytes(8).toString('hex')}`, baseId: UNIFIED_YSWS_BASE, table: 'tblzWWGUYHVH7Zyqf' };
 const un = fakeAirtable({ ...UN, fields: new Set(['YSWS–Name', 'Code URL', 'Playable URL', 'Approved At']) });
@@ -216,7 +221,12 @@ async function githubTests() {
 async function slackTests() {
   section('Slack');
   await test('the bot welcomes people into the channel, tells reviewers and admins, and DMs decisions', async () => {
-    await runSlackOnce(siteConfig);
+    // The background worker pauses for these tests: while it runs, runSlackOnce does nothing.
+    stopSlackWorker();
+    await eventually(async () => {
+      await runSlackOnce(siteConfig);
+      return (await db.get("SELECT COUNT(*)::int AS n FROM slack_queue WHERE status = 'waiting' AND next_at <= $1", Date.now())).n === 0;
+    }, 'the Slack queue to empty');
     const calls = sl.calls;
     const posts = (channel) => calls.filter((c) => c.method === 'chat.postMessage' && c.channel === channel).map((c) => c.text);
     assert.ok(calls.some((c) => c.method === 'conversations.invite' && c.channel === 'C0CUPID01' && c.users === 'U0ADA'), 'no invite');
@@ -248,6 +258,7 @@ async function slackTests() {
     row = await db.get('SELECT * FROM slack_queue WHERE id = $1', id);
     assert.equal(row.status, 'failed');
     assert.equal(row.last_error, 'channel_not_found');
+    startSlackWorker(siteConfig);
   });
   await test('names and feedback are escaped for Slack', async () => {
     const { esc, quote } = await import('../../platform/src/slack.js');
@@ -1211,14 +1222,14 @@ async function tests() {
     assert.equal(f['Justification - Submitter Hackatime ID'], String(ada.hackatimeId));
     assert.equal(f['Justification - Specific Technical Features'], FEATURES);
     assert.equal(f['Justification - Deflation Justification'], 'Deflated from 3.3 hours to 3 hours. Not counting the desktop project.');
-    assert.match(f['Justification - Additional Justification'], /^3 hours approved on .* UTC by .*\. Hackatime tracked 3\.3 hours of new time for this ship\. Justification notes: Played it through twice/);
+    assert.match(f['Justification - Additional Justification'], /^3 hours approved on .* UTC by .*\. Hackatime tracked 3\.3 hours of new time for this ship\.\n\nJustification notes: Played it through twice/);
     assert.equal(f['Justification - Lapse Links, comma-separated'], undefined);
     assert.match(f.Description, /^Jumpy\n\nJump over more things\./);
     assert.equal(f['How did you hear about this?'], 'A friend');
     assert.equal(f['How can we improve?'], 'More examples');
     assert.equal(f.Screenshot[0].url, `${BASE}/api/games/${game.id}/thumbnail.png?v=2`);
-    const g = await db.get('SELECT airtable_record_id FROM games WHERE id = $1', game.id);
-    assert.match(g.airtable_record_id, /^rec/);
+    const q = await db.get('SELECT record_id FROM sync_queue WHERE ship_id = $1', ship.id);
+    assert.match(q.record_id, /^rec/);
   });
   await test('a reviewer can’t review their own ship', async () => {
     const own = await person('rev3-t');
@@ -1270,30 +1281,48 @@ async function tests() {
     assert.equal(r.status, 201);
     ship = r.data.ship;
   });
-  await test('a second approval updates the same record: total hours, two entries', async () => {
+  await test('a second approval makes a second record: only the new hours, and what it updates', async () => {
     at.failNext = 1;
     const r = await call('POST', `/api/review/ships/${ship.id}/approve`, { session: rev2.session, body: { feedback: 'Fixed, nice.', features: FEATURES, auditNote: AUDIT } });
     assert.equal(r.status, 200, JSON.stringify(r.data));
-    const rec = await eventually(() => {
-      const x = [...at.records.values()][0];
-      return x.fields['Optional - Override Hours Spent'] === 5 ? x : null;
-    }, 'the record to update', 8000);
-    assert.equal(at.records.size, 1);
-    const extra = rec.fields['Justification - Additional Justification'];
-    assert.match(extra, /^5h total tracked via Hackatime\. 2 updates submitted\.\n\nShip 1: 3 new hours approved .* for a total of 3 hours\./);
-    assert.match(extra, /\n\nShip 2: 2 new hours approved .* for a total of 5 hours\./);
-    assert.match(rec.fields['Justification - Specific Technical Features'], /^Ship 1: .*\n\nShip 2: /);
-    assert.match(rec.fields['Justification - Deflation Justification'], /^Ship 1: Deflated from 3\.3 hours to 3 hours\./);
-    // An update sends the hours and the Justification fields, and clears the override.
-    const patch = at.requests.filter((q) => q.method === 'PATCH').at(-1);
-    assert.deepEqual(Object.keys(patch.body.fields).sort(), ['Justification - Additional Justification', 'Justification - Deflation Justification',
-      'Justification - Hackatime Project Name(s) + Date Range(s)', 'Justification - Specific Technical Features', 'Justification - Submitter Hackatime ID',
-      'Optional - Override Hours Spent', 'Optional - Override Hours Spent Justification']);
-    assert.equal(patch.body.fields['Optional - Override Hours Spent Justification'], null);
-    assert.equal('Optional - Override Hours Spent Justification' in rec.fields, false);
+    const rec = await eventually(() => recordOfShip(ship.id), 'the second record', 8000);
+    assert.equal(at.records.size, 2);
+    const f = rec.fields;
+    // A whole record, as the first ship's, with only this ship's hours.
+    assert.equal(f['Code URL'], 'https://github.com/ada/jumpy');
+    assert.equal(f['First Name'], 'ada-t');
+    assert.equal(f['Optional - Override Hours Spent'], 2);
+    assert.equal(f['Optional - Override Hours Spent Justification'], undefined);
+    assert.equal(f['Justification - Specific Technical Features'], FEATURES);
+    assert.equal(f['Justification - Deflation Justification'], undefined);
+    // tty's update statement, and Save Point's duplicate justification, which Unified's automation asks for.
+    assert.match(f['Justification - Additional Justification'], /^This is an update to a project previously submitted to the same program\. It was previously approved for 3 hours\. The submitter has since: .* Approving 2 hours for the update only, tracked after the previous approval\.\n\n2 hours approved on .* UTC by /);
+    assert.match(f['Optional - Override Duplicate Justification'], /^This updates an earlier Cupid ship of this game \(\d+\/\d+\/\d{4}, 3 hours\)\. This record claims only the 2 hours since then, \d+\/\d+\/\d{4}-\d+\/\d+\/\d{4}\.$/);
+    // The first record is as it was.
+    const first = [...at.records.values()].find((x) => x !== rec);
+    assert.equal(first.fields['Optional - Override Hours Spent'], 3);
+    assert.equal(first.fields['Optional - Override Duplicate Justification'], undefined);
     const sync = await call('GET', '/api/admin/sync', { token: ADMIN });
     assert.ok(sync.data.jobs.every((j) => j.status === 'done'), JSON.stringify(sync.data.jobs));
     assert.ok(sync.data.jobs.some((j) => j.attempts === 2));
+  });
+  await test('sending a record again updates it, and clears what no longer applies', async () => {
+    const job = (await call('GET', '/api/admin/sync', { token: ADMIN })).data.jobs.find((j) => j.shipId === ship.id);
+    const id = job.recordId;
+    at.records.get(id).fields['Optional - Override Hours Spent Justification'] = 'Old text';
+    at.records.get(id).fields['Justification - Deflation Justification'] = 'Old deflation';
+    const r = await call('POST', `/api/admin/sync/${job.id}/retry`, { token: ADMIN });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.recordId, id);
+    assert.equal(at.records.size, 2);
+    const patch = at.requests.filter((q) => q.method === 'PATCH').at(-1);
+    assert.equal(patch.id, id);
+    assert.equal(patch.body.fields['Optional - Override Hours Spent Justification'], null);
+    const f = at.records.get(id).fields;
+    assert.equal(f['Optional - Override Hours Spent'], 2);
+    assert.equal('Optional - Override Hours Spent Justification' in f, false);
+    assert.equal('Justification - Deflation Justification' in f, false);
+    assert.match(f['Optional - Override Duplicate Justification'], /^This updates an earlier Cupid ship/);
   });
 
   section('Coins and the shop');
@@ -1636,7 +1665,7 @@ async function raceTests() {
       const done = await Promise.all([syncDue(siteConfig), syncDue(siteConfig)]);
       assert.equal(done[0] + done[1], 3);
       assert.equal(posts() - before, 3);
-      for (const id of games) assert.match((await db.get('SELECT airtable_record_id FROM games WHERE id = $1', id)).airtable_record_id, /^rec/);
+      for (const id of games) assert.match((await db.get('SELECT q.record_id FROM sync_queue q JOIN ships s ON s.id = q.ship_id WHERE s.game_id = $1', id)).record_id, /^rec/);
       assert.equal((await db.get("SELECT COUNT(*) AS n FROM sync_queue WHERE status <> 'done'")).n, 0);
     } finally {
       startSyncWorker(siteConfig);
@@ -1951,10 +1980,7 @@ async function holdTests() {
     assert.equal((await call('GET', `/api/review/ships/${held.id}`, asReviewer)).data.ship.hold, null);
     r = await act(asReviewer, held.id, 'approve', ok);
     assert.equal(r.status, 200, JSON.stringify(r.data));
-    const rec = await eventually(async () => {
-      const g = await db.get('SELECT airtable_record_id FROM games WHERE id = $1', held.gameId);
-      return g?.airtable_record_id && at.records.get(g.airtable_record_id);
-    }, 'the record');
+    const rec = await eventually(() => recordOfShip(held.id), 'the record');
     assert.equal(rec.fields['Optional - Override Duplicate Justification'], why);
   });
 
@@ -2086,10 +2112,7 @@ async function ruleTests() {
     assert.equal(r.data.coins, 70);
   });
   await test('the YSWS record carries the evidence: projects and dates, Hackatime ID, features, deflation, the rest', async () => {
-    const rec = await eventually(async () => {
-      const g = await db.get('SELECT airtable_record_id FROM games WHERE id = $1', caps.id);
-      return g?.airtable_record_id && at.records.get(g.airtable_record_id);
-    }, 'the record');
+    const rec = await eventually(() => recordOfShip(caps.ship.id), 'the record');
     const f = rec.fields;
     const [y, mo, d] = new Date().toISOString().slice(0, 10).split('-').map(Number);
     assert.equal(f['Code URL'], `https://github.com/${caps.p.username}/game-${caps.id}`);
@@ -2115,18 +2138,17 @@ async function ruleTests() {
     assert.ok(q.start_date, 'no start date for a re-ship');
     const a = await call('POST', `/api/review/ships/${r.data.ship.id}/approve`, { token: ADMIN, body: { features: 'A boss fight with three phases.', auditNote: AUDIT } });
     assert.equal(a.status, 200, JSON.stringify(a.data));
-    const rec = await eventually(async () => {
-      const g = await db.get('SELECT airtable_record_id FROM games WHERE id = $1', caps.id);
-      const x = at.records.get(g.airtable_record_id);
-      return x?.fields['Optional - Override Hours Spent'] === 9 ? x : null;
-    }, 'the record to update');
-    const extra = rec.fields['Justification - Additional Justification'];
-    assert.match(extra, /^9h total tracked via Hackatime\. 2 updates submitted\./);
-    assert.match(extra, /\n\nShip 2: 2 new hours approved .* This updates a project that was submitted to this program before, with 7 hours approved then\. What the update consists of, from the maker: Added a boss fight\./);
-    assert.equal(rec.fields['Justification - Specific Technical Features'], 'Ship 1: Procedurally generated levels and save files.\n\nShip 2: A boss fight with three phases.');
+    const rec = await eventually(() => recordOfShip(r.data.ship.id), 'the update’s record');
+    const f = rec.fields;
+    const [y, mo, d] = new Date().toISOString().slice(0, 10).split('-').map(Number);
+    assert.equal(f['Optional - Override Hours Spent'], 2);
+    assert.match(f['Justification - Additional Justification'], /^This is an update to a project previously submitted to the same program\. It was previously approved for 7 hours\. The submitter has since: Added a boss fight\. Approving 2 hours for the update only, tracked after the previous approval\./);
+    assert.equal(f['Justification - Specific Technical Features'], 'A boss fight with three phases.');
     // Only the first ship was deflated.
-    assert.equal(rec.fields['Justification - Deflation Justification'], 'Ship 1: Deflated from 13 hours to 7 hours. Half of the levels are the tutorial’s.');
-    assert.equal(rec.fields['Justification - Hackatime Project Name(s) + Date Range(s)'].split(', ').length, 1);
+    assert.equal(f['Justification - Deflation Justification'], undefined);
+    assert.equal(f['Justification - Hackatime Project Name(s) + Date Range(s)'].split(', ').length, 1);
+    assert.ok(f['Optional - Override Duplicate Justification'].startsWith(`This updates an earlier Cupid ship of this game (${mo}/${d}/${y}, 7 hours). This record claims only the 2 hours since then, `), f['Optional - Override Duplicate Justification']);
+    assert.equal((await recordOfShip(caps.ship.id)).fields['Optional - Override Hours Spent'], 7);
   });
 
   let banned;
