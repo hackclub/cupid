@@ -1161,6 +1161,18 @@ async function tests() {
     assert.equal(r.data.owner.hackatimeTrust, 'blue');
     assert.equal(r.data.ship.note, 'Try the second level.');
   });
+  await test('admins get the maker’s projects in Telescreen, and other reviewers don’t', async () => {
+    const telescreen = async (who) => (await call('GET', `/api/review/ships/${ship.id}`, who)).data.telescreenUrl;
+    // The stand-in's Hackatime IDs aren't numeric, like real ones are: no link.
+    assert.equal(await telescreen({ token: ADMIN }), null);
+    await db.run('UPDATE ships SET hackatime_user = $1 WHERE id = $2', '12345', ship.id);
+    try {
+      assert.equal(await telescreen({ token: ADMIN }), 'https://telescreen.hackclub.com/workbench/hackatime/overview?u=12345&p=jumpy,jumpy-desktop');
+      assert.equal(await telescreen({ session: rev.session }), null);
+    } finally {
+      await db.run('UPDATE ships SET hackatime_user = $1 WHERE id = $2', ada.hackatimeId, ship.id);
+    }
+  });
   await test('a claim stops another reviewer from deciding it', async () => {
     assert.equal((await call('POST', `/api/review/ships/${ship.id}/claim`, { session: rev.session })).status, 200);
     assert.equal((await call('POST', `/api/review/ships/${ship.id}/claim`, { session: rev2.session })).status, 409);

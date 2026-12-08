@@ -287,6 +287,19 @@ function claimHolder(ship, now = Date.now()) {
 /** Admins (and the admin token, with no user) decide held ships. */
 const isAdmin = (user) => !user || hasRole(user, 'admin');
 
+// Telescreen's Hackatime workbench, built the way Save Point builds it
+// (hackclub/savepoint app/models/telescreen.rb; Stardance and Fellow use the
+// same address). Only admins get it: other reviewers don't get Telescreen.
+const TELESCREEN_HACKATIME = 'https://telescreen.hackclub.com/workbench/hackatime/overview';
+
+/** The maker's Hackatime projects in Telescreen, or null without a numeric Hackatime ID. */
+export function telescreenUrl(hackatimeId, projects = []) {
+  const id = String(hackatimeId ?? '');
+  if (!/^\d+$/.test(id)) return null;
+  const names = projects.filter(Boolean);
+  return `${TELESCREEN_HACKATIME}?u=${id}${names.length ? `&p=${names.map(encodeURIComponent).join(',')}` : ''}`;
+}
+
 const heldError = () => new HttpError(403, 'This ship waits for an admin. It comes back to the queue when they send it back.', { code: 'held' });
 
 // ---------------------------------------------------------------------------
@@ -417,6 +430,7 @@ export async function reviewShip(ctx, id) {
   const otherGames = await db.all(`SELECT s.*, g.title AS current_title FROM ships s JOIN games g ON g.id = s.game_id
     WHERE s.user_id = $1 AND s.game_id <> $2 ORDER BY s.created_at DESC LIMIT 20`, ship.user_id, ship.game_id);
   const devlogs = await db.all('SELECT id, body, image_ext, hackatime_seconds, game_version, created_at FROM devlogs WHERE game_id = $1 ORDER BY created_at DESC LIMIT 100', ship.game_id);
+  const counted = Object.keys(parse(ship.breakdown, {}));
   const claimer = claimHolder(ship) ? await db.get('SELECT username, display_name FROM users WHERE id = $1', ship.claimed_by) : null;
   return json({
     ship: shipView(ship, ctx.origin, { full: true }),
@@ -466,6 +480,10 @@ export async function reviewShip(ctx, id) {
     })),
     sync: await syncStatusOf(ship.id),
     admin: isAdmin(user),
+    // The projects that this ship counted, else the game's projects now.
+    telescreenUrl: isAdmin(user)
+      ? telescreenUrl(ship.hackatime_user || owner?.hackatime_id, counted.length ? counted : (game ? projectsOf(game) : []))
+      : null,
     duplicateSources: { unified: Boolean(config.unified), cupid: Boolean(config.airtable) },
     coinsPerHour: config.ysws.coinsPerHour,
     maxMultiplier: config.ysws.maxMultiplier,

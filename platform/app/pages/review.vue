@@ -119,6 +119,16 @@ const codeNotes = computed(() => {
   return notes;
 });
 
+// An update: the game has an approved ship from before this one, and this
+// ship counts only the time since then, never the game's whole total.
+const approvedEarlier = computed(() => {
+  const d = data.value;
+  if (!d) return [];
+  return d.history.filter((s: any) => s.status === 'approved' && s.createdAt < d.ship.createdAt).sort((a: any, b: any) => b.createdAt - a.createdAt);
+});
+const lastApproved = computed(() => approvedEarlier.value[0] || null);
+const approvedBefore = computed(() => approvedEarlier.value.reduce((t: number, s: any) => t + (s.approvedHours || 0), 0));
+
 const hours = computed(() => {
   const d = data.value;
   if (!d) return null;
@@ -131,9 +141,26 @@ const hours = computed(() => {
       all: hoursText(hrs),
       now: live?.breakdown?.[name] != null ? hoursText(live.breakdown[name]) : '–',
     })),
-    since: ship.since ? `Counted from ${day(ship.since)}, when the last approved ship was shipped, to ${day(ship.createdAt)}.` : `All the time tracked until ${day(ship.createdAt)}.`,
+    since: lastApproved.value && ship.since
+      ? `Counted from ${day(ship.since)}, when the last approved ship was shipped, to ${day(ship.createdAt)}. The game has ${hoursText(ship.trackedHours)} in all, with the earlier ships.`
+      : ship.since ? `Counted from ${day(ship.since)} to ${day(ship.createdAt)}.` : `All the time tracked until ${day(ship.createdAt)}.`,
   };
 });
+
+/**
+ * Where a devlog falls: in this ship, after it, or in an earlier ship. A
+ * devlog keeps the game's total when it was posted, so in an update its
+ * hours so far are that total minus the total at the last approved ship.
+ */
+function devlogTag(d: any): [string, string] {
+  const ship = data.value.ship;
+  const last = lastApproved.value;
+  const what = last ? 'update' : 'ship';
+  if (d.createdAt > ship.createdAt) return ['After this ship', ''];
+  if (last && d.createdAt <= last.createdAt) return ['Earlier ship', ''];
+  if (d.hours == null) return [`In this ${what}`, 'blue'];
+  return [`${hoursText(Math.max(0, last ? d.hours - last.trackedHours : d.hours))} into this ${what}`, 'blue'];
+}
 
 // The duplicate check (src/duplicates.js): what it found, and where it looked.
 const duplicates = computed(() => {
@@ -242,6 +269,7 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
               <div class="row mb-8">
                 <StatusChip :status="data.ship.status" />
                 <span class="c-chip blue">v{{ data.ship.gameVersion }}</span>
+                <span class="c-chip blue">{{ lastApproved ? 'Update · ' : '' }}{{ hoursText(data.ship.hours) }}</span>
                 <span v-if="data.claim && !data.claim.byYou" class="c-chip orange">Opened by {{ data.claim.by }}</span>
                 <span v-if="data.ship.flag === 'hackatime-banned'" class="c-chip bad">Out of the queue: Hackatime ban</span>
                 <span v-if="data.ship.hold" :class="['c-chip', HOLD[data.ship.hold.kind]?.[1]]">Held: {{ HOLD[data.ship.hold.kind]?.[0] }}</span>
@@ -321,6 +349,7 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
                   <span v-if="trust" :class="['c-chip', trust[1]]">{{ trust[0] }}</span><span v-else class="muted">{{ data.owner?.hackatimeTrust || 'unknown' }}</span>
                   <span v-if="data.owner?.hackatimeId" class="mono">ID {{ data.owner.hackatimeId }}</span>
                   <CopyButton v-if="data.owner?.hackatimeId" :text="String(data.owner.hackatimeId)" label="Copy the ID" />
+                  <a v-if="data.telescreenUrl" :href="data.telescreenUrl" rel="noopener" target="_blank">Open the projects in Telescreen</a>
                 </span>
               </dd>
               <dt>Slack</dt>
@@ -334,14 +363,13 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
 
           <section class="panel tint-blue">
             <div class="row between">
-              <div><div class="c-label inherit">New time in this ship</div><div class="big-hours">{{ hoursText(data.ship.hours) }}</div></div>
-              <div><div class="c-label inherit">Tracked for the game in all</div><div>{{ hoursText(data.ship.trackedHours) }}</div></div>
-              <div><div class="c-label inherit">Approved in earlier ships</div><div>{{ hoursText(data.game?.approvedHoursTotal || 0) }}</div></div>
+              <div><div class="c-label inherit">{{ lastApproved ? 'Hours in this update' : 'Hours in this ship' }}</div><div class="big-hours">{{ hoursText(data.ship.hours) }}</div></div>
+              <div v-if="lastApproved"><div class="c-label inherit">Approved before this update</div><div>{{ hoursText(approvedBefore) }} in {{ approvedEarlier.length }} ship{{ approvedEarlier.length === 1 ? '' : 's' }}</div></div>
             </div>
             <p class="fine mt-8">{{ hours.since }}</p>
             <div v-if="hours.rows.length" class="table-wrap mt-16">
               <table class="data">
-                <thead><tr><th>Hackatime project</th><th>In this ship</th><th>In all, now</th></tr></thead>
+                <thead><tr><th>Hackatime project</th><th>{{ lastApproved ? 'In this update' : 'In this ship' }}</th><th>Up to now</th></tr></thead>
                 <tbody>
                   <tr v-for="r in hours.rows" :key="r.name">
                     <td class="mono">{{ r.name }}</td><td><b>{{ r.all }}</b></td><td>{{ r.now }}</td>
@@ -349,7 +377,7 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
                 </tbody>
               </table>
             </div>
-            <p v-if="hours.live" class="fine mt-8">Now: {{ hoursText(hours.live.sinceLastApproved) }} since the last approved ship.</p>
+            <p v-if="hours.live" class="fine mt-8">Up to now, with the time after it was shipped: {{ hoursText(hours.live.sinceLastApproved) }}.</p>
             <p v-if="data.hoursError" class="fine mt-8">Couldn’t get the current hours from Hackatime: {{ data.hoursError }}</p>
           </section>
 
@@ -374,7 +402,7 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
             <h3>Devlogs ({{ data.devlogs.length }})</h3>
             <div v-if="data.devlogs.length" class="timeline mt-16">
               <article v-for="(d, i) in data.devlogs" :key="d.id ?? i" class="entry">
-                <div class="entry-head">{{ timeAgo(d.createdAt) }}<span class="c-chip">v{{ d.gameVersion }}</span><span v-if="d.hours != null" class="c-chip blue">{{ hoursText(d.hours) }}</span></div>
+                <div class="entry-head">{{ timeAgo(d.createdAt) }}<span class="c-chip">v{{ d.gameVersion }}</span><span :class="['c-chip', devlogTag(d)[1]]">{{ devlogTag(d)[0] }}</span></div>
                 <div class="entry-body"><p class="prose">{{ d.body }}</p><img v-if="d.image" :src="d.image" alt="" loading="lazy" @click="lightbox(d.image)"></div>
               </article>
             </div>
