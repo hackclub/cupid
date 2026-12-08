@@ -1,0 +1,116 @@
+/* Admin › Overview: the analytics (components/AdminAnalytics.vue and
+ * components/analytics/). Charts follow the dataviz rules: thin marks,
+ * hairline solid grid, text in text colors (never the series color), a
+ * legend for two or more series, and a table for every chart. */
+
+.an-top, .an-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.an-top { margin-bottom: 10px; }
+.an-filters { padding: 8px 10px; margin-bottom: 16px; background: var(--surface-2); border: 1px solid var(--box-line); border-radius: 4px; }
+.an-date { display: inline-flex; align-items: center; gap: 6px; font: bold 11px/1 var(--font-ui); color: var(--fg-muted); }
+.an-date .c-input { min-height: 26px; padding: 2px 6px; font-size: 12px; }
+.an-note { flex-basis: 100%; }
+.an-loading { padding: 28px; text-align: center; color: var(--fg-muted); }
+.an-stale { opacity: 0.55; }
+
+.an-view, .an-panel, .an-grid2 > div { container-type: inline-size; }
+.an-view > * + * { margin-top: 16px; }
+.an-view > .box + .box { margin-top: 16px; }
+.an-h { margin: 0 0 6px; font: bold 12px/1.3 var(--font-ui); color: var(--title); }
+.an-view > .an-h { margin-bottom: -6px; }
+.an-view > .an-h:not(:first-child) { margin-top: 20px; }
+
+/* Numbers in a row. */
+.an-stats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+/* A row of numbers never leaves one alone on a line: 3 or 4 across, 5 or 6 when there's room. */
+@container (min-width: 600px) {
+  .an-stats { grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); }
+  .an-stats:has(> :nth-child(3):last-child) { --cols: 3; }
+  .an-stats:has(> :nth-child(5):last-child), .an-stats:has(> :nth-child(6):last-child) { --cols: 3; }
+}
+@container (min-width: 860px) {
+  .an-stats:has(> :nth-child(5):last-child) { --cols: 5; }
+  .an-stats:has(> :nth-child(6):last-child) { --cols: 6; }
+}
+.an-stats.small { margin-bottom: 14px; }
+.an-stat { display: grid; align-content: start; gap: 3px; padding: 10px 12px; background: #fff; border: 1px solid var(--box-line); border-radius: 4px; color: inherit; text-decoration: none; }
+.an-stats.small .an-stat { background: var(--surface-2); }
+a.an-stat:hover { background: var(--hover-row); border-color: #f0b6cd; text-decoration: none; color: inherit; }
+a.an-stat::after { content: none; }
+.an-stat-label { font: bold 11px/1.3 var(--font-ui); color: var(--fg-muted); }
+.an-stat-value { font: bold 24px/1.1 var(--font-display); color: var(--title); }
+.an-stats.small .an-stat-value { font-size: 20px; }
+.an-stat-sub, .an-vs { font-size: 11px; line-height: 1.35; color: var(--fg-muted); font-weight: normal; }
+.an-delta { font: bold 11px/1.35 var(--font-ui); }
+.an-delta.good { color: var(--ok); }
+.an-delta.bad { color: var(--bad); }
+.an-delta.same { color: var(--fg-muted); }
+
+/* Panels. */
+.an-panel { background: #fff; }
+.an-panel .box-head { flex-wrap: wrap; }
+.an-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font: normal 12px/1 var(--font-ui); text-shadow: none; }
+.an-desc { margin: 0 0 12px; font-size: 12px; line-height: 1.5; color: var(--fg-muted); max-width: 820px; }
+.an-foot { margin: 12px 0 0; font-size: 11px; color: var(--fg-muted); }
+.an-grid2 { display: grid; gap: 16px; grid-template-columns: 1fr; }
+@container (min-width: 780px) { .an-grid2 { grid-template-columns: 1fr 1fr; } }
+.an-grid2 > .box + .box { margin-top: 0; }
+.an-grid2 > .box { min-width: 0; }
+
+/* Charts. */
+.an-chart { position: relative; min-width: 0; }
+.an-svg { display: block; max-width: 100%; overflow: visible; font: 10px var(--font-ui); }
+.an-svg:focus { outline: none; }
+.an-svg:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+.an-grid line { stroke: #ece8f2; stroke-width: 1; shape-rendering: crispEdges; }
+.an-grid line.base { stroke: #c9c2d6; }
+.an-grid text { fill: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.an-ref { stroke: #8f879f; stroke-width: 1; stroke-dasharray: 3 2; }
+.an-cross line { stroke: #8f879f; stroke-width: 1; shape-rendering: crispEdges; }
+.an-band { fill: rgba(43, 26, 82, 0.06); }
+.an-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 6px; padding: 0; list-style: none; font-size: 11px; color: var(--fg-muted); }
+.an-legend li { display: inline-flex; align-items: center; gap: 5px; }
+.an-legend b { color: var(--fg); }
+.an-tip {
+  position: absolute; top: 28px; z-index: 5; min-width: 120px; padding: 6px 8px; pointer-events: none; translate: 10px 0;
+  background: #fff; border: 1px solid var(--box-line); border-radius: 4px; box-shadow: 0 2px 6px var(--shadow-color); font-size: 11px; white-space: nowrap;
+}
+.an-tip.flip { translate: calc(-100% - 10px) 0; }
+.an-tip-head { margin-bottom: 3px; font-weight: bold; color: var(--fg-muted); }
+.an-tip-row { display: flex; align-items: center; gap: 5px; }
+.an-tip-row b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.an-tip-row span { color: var(--fg-muted); }
+.an-tip-row.total { margin-top: 2px; padding-top: 3px; padding-left: 17px; border-top: 1px dashed var(--dash); }
+
+/* Ranked bars. */
+.an-meters { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.an-meters li { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name fig" "track track"; gap: 3px 10px; align-items: baseline; }
+@container (min-width: 520px) { .an-meters li { grid-template-columns: minmax(140px, 34%) minmax(0, 1fr) auto; grid-template-areas: "name track fig"; align-items: center; } }
+.an-meter-name { grid-area: name; font-size: 12px; overflow-wrap: anywhere; }
+.an-meter-sub { display: block; font-size: 11px; color: var(--fg-muted); }
+.an-meter-track { grid-area: track; height: 10px; background: #e3ecfa; border-radius: 5px; overflow: hidden; }
+.an-meter-track span { display: block; height: 100%; min-width: 2px; background: #1f6fd1; border-radius: 5px; }
+.an-meter-fig { grid-area: fig; font: bold 12px/1.2 var(--font-ui); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+
+/* One whole split into parts (NPS). */
+.an-seg { display: flex; gap: 2px; height: 10px; margin: 4px 0 8px; }
+.an-seg span { display: block; height: 100%; border-radius: 5px; }
+.an-seg .bad { background: #c4271e; }
+.an-seg .neutral { background: #b9b2c6; }
+.an-seg .good { background: #1f6fd1; }
+
+/* Tables. */
+.an-table th.n, .an-table td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.an-table tr.current td:not(.share, .drop, .cell) { background: #fdf6fa; }
+.an-table .c-chip { margin-left: 6px; }
+/* A cell shaded by its share (retention, the weekly loop): one blue, light to dark. */
+/* Dark text up to 70%, white from there (both clear 4.5:1 where they're used). */
+.an-heat td.cell, .an-loop td.share { background: color-mix(in srgb, #0f4a96 calc(var(--share, 0) * 100%), #fff); }
+.an-heat td.cell { color: var(--fg); }
+.an-heat td.dark, .an-loop td.dark { color: #fff; }
+.an-loop td.dark .fine { color: rgba(255, 255, 255, 0.85); }
+.an-loop td.drop { background: color-mix(in srgb, #d6286b calc(var(--drop, 0) * 60%), #fff); }
+.an-heat tr:hover td.cell, .an-loop tr:hover td.share, .an-loop tr:hover td.drop { filter: brightness(0.97); }
+
+/* Admin › Overview, above the analytics: what needs someone now. */
+.an-todo { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.an-todo .an-stat-value { font-size: 20px; color: var(--pink); }

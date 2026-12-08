@@ -61,6 +61,7 @@ import {
   adminBan, adminUnban, adminDeleteUser, adminAdjustCoins, adminRemoveAvatar, adminBanAddress, adminUnbanAddress, adminAddressBans,
   adminLog, adminSync, adminSyncRetry, adminRequestInfo, adminRestoreComment, adminGallery,
 } from './admin.js';
+import { analyticsActivity, analyticsGrowth, analyticsReview, analyticsEconomy } from './analytics.js';
 import { startSyncWorker, stopSyncWorker } from './airtable.js';
 import { startSlackWorker, stopSlackWorker } from './slack.js';
 import * as githubrepos from './githubrepos.js';
@@ -149,6 +150,10 @@ const API = [
   ['POST', new RegExp(`^/api/review/ships/${NUM}/unhold$`), unholdShip],
 
   ['GET', /^\/api\/admin\/stats$/, adminStats],
+  ['GET', /^\/api\/admin\/analytics\/activity$/, analyticsActivity],
+  ['GET', /^\/api\/admin\/analytics\/growth$/, analyticsGrowth],
+  ['GET', /^\/api\/admin\/analytics\/review$/, analyticsReview],
+  ['GET', /^\/api\/admin\/analytics\/economy$/, analyticsEconomy],
   ['POST', /^\/api\/admin\/gallery$/, adminGallery],
   ['GET', /^\/api\/admin\/reports$/, adminReports],
   ['GET', /^\/api\/admin\/log$/, adminLog],

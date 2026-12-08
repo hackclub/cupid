@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// Admin: the numbers and opening the gallery, people (roles, bans, coins,
-// avatars), the shop, orders (with shipping addresses), reported games and
-// comments, the YSWS database sync and the log. The tab is in the address
-// (#users, #orders…).
+// Admin: what needs doing, the analytics and opening the gallery, people
+// (roles, bans, coins, avatars), the shop, orders (with shipping addresses),
+// reported games and comments, the YSWS database sync and the log. The tab
+// is in the address (#users, #orders…).
 useHead({
   title: 'Admin',
   meta: [
@@ -82,18 +82,15 @@ onMounted(async () => {
   render();
 });
 
-// Overview
-const TILE_COLORS = ['pink', 'yellow', 'blue', 'green', 'violet', 'orange'];
-function tiles(s: any): [any, string, string?][] {
+// Overview: what needs someone now (each links to it), then the analytics.
+function todo(s: any): [number | string, string, string][] {
   return [
-    [s.dau?.today ?? 0, `DAU today (${s.dau?.minMinutes ?? 10}m+)`],
-    [s.dau?.avg7d ?? 0, '7-day avg DAU'],
-    [s.users, 'people'], [s.verified, 'verified'], [s.games, 'games'], [s.devlogs, 'devlogs'],
-    [s.shipsPending, 'ships waiting', '/review'], [s.shipsApproved, 'ships approved'], [hoursText(s.hoursApproved), 'approved'],
-    [s.coinsOut, 'coins given'], [s.coinsSpent, 'coins spent'], [s.ordersPending, 'orders to send', '#orders'],
-    [s.reportsOpen, 'reported games', '#reports'], [s.commentsReported || 0, 'reported comments', '#reports'], [`${s.syncWaiting}/${s.syncFailed}`, 'sync waiting / failed', '#sync'],
-    [s.nps?.score == null ? '–' : `${s.nps.score > 0 ? '+' : ''}${s.nps.score}`, `NPS (9–10 minus 0–6), from ${s.nps?.answers || 0} answer${s.nps?.answers === 1 ? '' : 's'}`],
-    [s.shipsFlagged || 0, 'ships taken out of the queue (Hackatime bans)'],
+    [s.shipsPending - (s.shipsHeld || 0), 'ships waiting for review', '/review'],
+    [s.shipsHeld || 0, 'ships held for admins', '/review'],
+    [s.ordersPending, 'orders to send', '#orders'],
+    [s.reportsOpen, 'reported games', '#reports'],
+    [s.commentsReported || 0, 'reported comments', '#reports'],
+    [`${s.syncWaiting} / ${s.syncFailed}`, 'YSWS sync waiting / failed', '#sync'],
   ];
 }
 
@@ -200,28 +197,13 @@ const TABS: [string, string][] = [['overview', 'Overview'], ['users', 'People'],
             <button v-if="view.data.gallery?.open" type="button" :class="['c-btn', 'small', { busy: galleryBusy }]" :disabled="galleryBusy" @click="setGallery(false)"><span v-if="galleryBusy" class="spinner" aria-hidden="true" />Close the gallery</button>
             <button v-else type="button" :class="['c-btn', 'small', 'primary', { busy: galleryBusy }]" :disabled="galleryBusy" @click="galleryDialog = true"><span v-if="galleryBusy" class="spinner" aria-hidden="true" />Open the gallery</button>
           </div>
-          <div class="steps tiles stagger">
-            <template v-for="([v, l, href], i) in tiles(view.data)" :key="i">
-              <NuxtLink v-if="href && href.startsWith('/')" :class="['step', TILE_COLORS[i % TILE_COLORS.length]]" :to="href"><span class="num">{{ String(v) }}</span><p>{{ l }}</p></NuxtLink>
-              <a v-else-if="href" :class="['step', TILE_COLORS[i % TILE_COLORS.length]]" :href="href"><span class="num">{{ String(v) }}</span><p>{{ l }}</p></a>
-              <div v-else :class="['step', TILE_COLORS[i % TILE_COLORS.length]]"><span class="num">{{ String(v) }}</span><p>{{ l }}</p></div>
+          <div class="an-todo mb-24">
+            <template v-for="([v, l, href], i) in todo(view.data)" :key="i">
+              <NuxtLink v-if="href.startsWith('/')" class="an-stat link" :to="href"><span class="an-stat-value">{{ String(v) }}</span><span class="an-stat-label">{{ l }}</span></NuxtLink>
+              <a v-else class="an-stat link" :href="href"><span class="an-stat-value">{{ String(v) }}</span><span class="an-stat-label">{{ l }}</span></a>
             </template>
           </div>
-          <section v-if="view.data.dau?.days?.length" class="box mt-24">
-            <h2>Daily active users ({{ view.data.dau.minMinutes }}+ min logged, UTC)</h2>
-            <div class="table-wrap">
-              <table class="data">
-                <thead><tr><th>Day (UTC)</th><th>Active users ({{ view.data.dau.minMinutes }}m+)</th><th>Coding hours</th></tr></thead>
-                <tbody>
-                  <tr v-for="d in view.data.dau.days" :key="d.day">
-                    <td class="mono">{{ d.day }}</td>
-                    <td><b>{{ d.users }}</b></td>
-                    <td class="mono">{{ hoursText(d.hours) }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <AdminAnalytics />
         </template>
 
         <AdminPeople v-else-if="view.tab === 'users'" :initial="view.data.users" />

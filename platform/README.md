@@ -666,6 +666,7 @@ or admin's session, or `ADMIN_TOKEN`.
 | `GET /api/review/queue`; `GET /api/review/ships/<id>` | staff | |
 | `POST /api/review/ships/<id>/claim`, `/release`, `/approve` (`{hours, justification, multiplier, feedback}`), `/reject` (`{feedback}`) | staff | |
 | `GET /api/admin/stats`, `/users?q=&role=`, `/users/<name>`, `/reports` (`{games, comments}`), `/log`, `/sync`, `/addresses`, `/request` | admin | |
+| `GET /api/admin/analytics/activity`, `/growth`, `/review`, `/economy` (`?from=YYYY-MM-DD&to=YYYY-MM-DD`, UTC days; the last 30 days by default) | admin | Admin › Overview's charts: each answers its range, the same number of days before it, and the weeks since the first account. A user counts toward DAU on a day with 15+ minutes of coding time |
 | `POST /api/admin/users/<name>/role`, `/ban`, `/unban`, `/coins`; `DELETE /api/admin/users/<name>`, `/users/<name>/avatar` | admin | |
 | `POST /api/admin/games/<id>/hide`, `/restore`; `DELETE /api/admin/games/<id>` | admin | |
 | `POST /api/admin/comments/<id>/restore` | admin | Show a hidden comment again and close its reports |

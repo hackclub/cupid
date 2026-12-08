@@ -465,6 +465,7 @@ async function main() {
     await raceTests();
     await ruleTests();
     await holdTests();
+    await analyticsTests();
     await socialTests();
     await slackTests();
     await githubTests();
@@ -1011,33 +1012,33 @@ async function tests() {
     assert.deepEqual(userRes.data.projects, { 'Draft One': 120, 'Draft Two': 3060, Empty: 0 });
     assert.equal((await call('POST', '/api/heartbeats/projects', { token: dee.token, body: { projects: 'bad' } })).status, 400);
   });
-  await test('DAU counts active users with at least 10 minutes logged, surviving heartbeat purges', async () => {
+  await test('DAU counts active users with at least 15 minutes logged, surviving heartbeat purges', async () => {
     const before = (await call('GET', '/api/admin/stats', { token: ADMIN })).data.dau;
-    assert.equal(before.minMinutes, 10);
+    assert.equal(before.minMinutes, 15);
     assert.equal(before.days.length, 14);
     const todayStart = Date.parse(`${before.days[0].day}T00:00:00Z`);
     const baseAt = todayStart + 60_000;
 
-    // 8 minutes (5 heartbeats 2 min apart = 480s) does not reach the 10-minute DAU threshold.
+    // 14 minutes (8 heartbeats 2 min apart = 840s) does not reach the 15-minute DAU threshold.
     const shortUser = await person('dau-short');
     const gShort = b64url(randomBytes(32));
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 8; i++) {
       await db.run("INSERT INTO heartbeats (guest_id, at, project, entity, category) VALUES ($1, $2, 'p', 'main.lua', 'coding')", guestHash(gShort), baseAt + i * 120_000);
     }
     await call('POST', '/api/heartbeats/claim', { token: shortUser.token, body: { guest: gShort } });
     let stats = (await call('GET', '/api/admin/stats', { token: ADMIN })).data.dau;
-    assert.equal(stats.today, before.today, '8 minutes should not count toward DAU');
+    assert.equal(stats.today, before.today, '14 minutes should not count toward DAU');
 
-    // One more 2-minute gap via a live heartbeat crosses 10 minutes (600s) and counts.
+    // One more 2-minute gap via a live heartbeat crosses 15 minutes (960s) and counts.
     await call('POST', '/api/heartbeats', { token: shortUser.token, body: { heartbeat: beat('more.lua') } });
     stats = (await call('GET', '/api/admin/stats', { token: ADMIN })).data.dau;
-    assert.equal(stats.today, before.today + 1, '10+ minutes counts toward DAU');
+    assert.equal(stats.today, before.today + 1, '15+ minutes counts toward DAU');
 
-    // A second user with 12 minutes on yesterday's UTC day still counts after sent heartbeats are purged.
+    // A second user with 16 minutes on yesterday's UTC day still counts after sent heartbeats are purged.
     const yestUser = await person('dau-yest');
     const gYest = b64url(randomBytes(32));
     const yestStart = todayStart - 86400_000 + 60_000;
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 9; i++) {
       await db.run("INSERT INTO heartbeats (guest_id, at, project, entity, category, sent_at) VALUES ($1, $2, 'p', 'main.lua', 'coding', $2)", guestHash(gYest), yestStart + i * 120_000);
     }
     await call('POST', '/api/heartbeats/claim', { token: yestUser.token, body: { guest: gYest } });
@@ -2328,6 +2329,109 @@ function withChunk(bytes, type, data, crc = null) {
 }
 
 const putAvatar = (p, bytes, opts = {}) => call('PUT', '/api/account/avatar', { session: p.session, body: bytes, headers: { 'Content-Type': 'image/png' }, ...opts });
+
+async function analyticsTests() {
+  section('Analytics');
+  const get = (view, query = '') => call('GET', `/api/admin/analytics/${view}${query}`, { token: ADMIN });
+  await test('the four views answer admins only, for the last 30 days unless asked', async () => {
+    const plain = await person(uniqueName('an-u'));
+    await db.run("UPDATE users SET role = 'reviewer' WHERE username = $1", plain.username);
+    for (const view of ['activity', 'growth', 'review', 'economy']) {
+      const r = await get(view);
+      assert.equal(r.status, 200, `${view}: ${JSON.stringify(r.data)}`);
+      assert.equal(r.data.range.days, 30, view);
+      assert.equal(r.data.range.to, new Date().toISOString().slice(0, 10));
+      assert.equal((await call('GET', `/api/admin/analytics/${view}`, { session: plain.session })).status, 403);
+      assert.equal((await call('GET', `/api/admin/analytics/${view}`, { token: 'wrong' })).status, 401);
+    }
+    assert.equal((await get('activity', '?from=2026-13-01')).status, 422);
+    assert.equal((await get('activity', '?from=yesterday')).data.field, 'from');
+    assert.equal((await get('activity', '?from=2026-03-10&to=2026-03-01')).status, 422);
+    const r = await get('growth', '?from=2026-03-01&to=2099-01-01');
+    assert.equal(r.data.range.to, new Date().toISOString().slice(0, 10), 'never past today');
+    const w = await get('activity', '?from=2026-03-01&to=2026-03-07');
+    assert.equal(w.data.range.days, 7);
+    assert.deepEqual(w.data.range.prev, { from: '2026-02-22', to: '2026-02-28' });
+    assert.equal(w.data.days.length, 7);
+  });
+  await test('activity counts DAU at 15 minutes, everyone who coded, the hours and user states', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const day = (n) => new Date(Date.parse(`${today}T00:00:00Z`) - n * 86400_000).toISOString().slice(0, 10);
+    const before = (await get('activity', `?from=${day(9)}&to=${today}`)).data;
+    const a = await person(uniqueName('an-a'));
+    const b = await person(uniqueName('an-b'));
+    const ids = await db.all('SELECT id FROM users WHERE username = ANY($1) ORDER BY username = $2 DESC', [a.username, b.username], a.username);
+    const [ida, idb] = ids.map((x) => x.id);
+    // a: 20 minutes 9 days ago and 2 days ago (reactivated), 16 minutes yesterday (current).
+    for (const [d, ms] of [[day(9), 20 * 60_000], [day(2), 20 * 60_000], [day(1), 16 * 60_000]]) {
+      await db.run('INSERT INTO daily_activity (day, user_id, ms, last_at) VALUES ($1, $2, $3, 0)', d, ida, ms);
+    }
+    // b: 14 minutes yesterday: coded, but not a DAU day.
+    await db.run('INSERT INTO daily_activity (day, user_id, ms, last_at) VALUES ($1, $2, $3, 0)', day(1), idb, 14 * 60_000);
+    const after = (await get('activity', `?from=${day(9)}&to=${today}`)).data;
+    assert.equal(after.minMinutes, 15);
+    const on = (data, d) => data.days.find((x) => x.day === d);
+    assert.equal(on(after, day(1)).active, on(before, day(1)).active + 1);
+    assert.equal(on(after, day(1)).coded, on(before, day(1)).coded + 2);
+    assert.equal(Math.round((on(after, day(1)).hours - on(before, day(1)).hours) * 60), 30);
+    assert.equal(on(after, day(9)).states.new, on(before, day(9)).states.new + 1);
+    assert.equal(on(after, day(2)).states.reactivated, on(before, day(2)).states.reactivated + 1);
+    assert.equal(on(after, day(1)).states.current, on(before, day(1)).states.current + 1);
+    assert.equal(on(after, day(5)).states.atRiskWau, on(before, day(5)).states.atRiskWau + 1);
+    assert.equal(on(after, today).states.atRiskWau, on(before, today).states.atRiskWau + 1);
+    assert.equal(after.kpis.lastDay.active, before.kpis.lastDay.active + 1);
+    assert.equal(after.kpis.wau, before.kpis.wau + 1);
+    assert.equal(after.kpis.mau, before.kpis.mau + 1);
+    const week = after.weeks.find((x) => x.start <= day(1) && day(1) <= x.end);
+    assert.equal(week.stages[0].name, 'Coded 15+ min');
+    assert.ok(week.engaged >= week.stages[0].count);
+  });
+  await test('growth: a strict funnel for signups in the range, retention, cohorts and where people heard', async () => {
+    const g = (await get('growth')).data;
+    const stages = g.funnel.stages;
+    assert.equal(stages[0].name, 'Signed up');
+    assert.equal(stages[0].count, g.funnel.total);
+    assert.equal(g.funnel.total, g.totals.signupsInRange);
+    for (let i = 1; i < stages.length; i++) {
+      assert.ok(stages[i].count <= stages[i - 1].count, stages[i].name);
+      assert.ok(stages[i].reachedAnyOrder >= stages[i].count, stages[i].name);
+    }
+    const shippers = (await db.get(`SELECT COUNT(DISTINCT s.user_id)::int AS n FROM ships s JOIN users u ON u.id = s.user_id WHERE u.status = 'active'`)).n;
+    assert.equal(stages.find((x) => x.key === 'shipped_at').reachedAnyOrder, shippers);
+    assert.equal(g.days.at(-1).users, g.totals.users);
+    assert.equal(g.retention.reduce((s, c) => s + c.size, 0), g.totals.users);
+    assert.equal(g.cohorts.reduce((s, c) => s + c.signups, 0), g.totals.users);
+    assert.ok(g.heard.answers >= 0);
+  });
+  await test('review: the queue now, outcomes, hours by stage and each reviewer', async () => {
+    const r = (await get('review')).data;
+    const pending = (await db.get(`SELECT COUNT(*) FILTER (WHERE hold IS NULL)::int AS w, COUNT(*) FILTER (WHERE hold IS NOT NULL)::int AS h
+      FROM ships s JOIN users u ON u.id = s.user_id WHERE u.status = 'active' AND s.status = 'pending'`));
+    assert.equal(r.now.waiting, pending.w);
+    assert.equal(r.now.held.duplicate + r.now.held.fraud + r.now.held.admin, pending.h);
+    const decided = (await db.get(`SELECT COUNT(*) FILTER (WHERE s.status = 'approved')::int AS a, COUNT(*) FILTER (WHERE s.status = 'rejected')::int AS r
+      FROM ships s JOIN users u ON u.id = s.user_id WHERE u.status = 'active' AND s.reviewed_at >= $1`, Date.parse(`${r.range.from}T00:00:00Z`)));
+    assert.equal(r.outcomes.approved, decided.a);
+    assert.equal(r.outcomes.rejected, decided.r);
+    assert.equal(r.reviewers.reduce((s, x) => s + x.decided, 0), decided.a + decided.r);
+    assert.equal(r.stages.find((x) => x.key === 'approved').ships, (await db.get(`SELECT COUNT(*)::int AS n FROM ships s JOIN users u ON u.id = s.user_id WHERE u.status = 'active' AND s.status = 'approved'`)).n);
+    assert.equal(r.days.length, 30);
+    assert.equal(r.nps.ratings.length, 11);
+    assert.equal(r.nps.ratings.reduce((s, n) => s + n, 0), r.nps.answers);
+  });
+  await test('economy: coins earned and spent, per approved hour, and the shop', async () => {
+    const e = (await get('economy')).data;
+    const l = await db.get(`SELECT COALESCE(SUM(delta) FILTER (WHERE reason IN ('ship', 'bonus') OR (reason = 'adjust' AND delta > 0)), 0) AS earned,
+      COALESCE(-SUM(delta) FILTER (WHERE reason IN ('order', 'refund')), 0) AS spent FROM ledger`);
+    assert.equal(e.totals.earned, l.earned);
+    assert.equal(e.totals.spent, l.spent);
+    assert.equal(e.pricing.dollarsPerHour, 5);
+    assert.equal(e.weeks.reduce((s, w) => s + w.earned, 0), e.totals.earned);
+    assert.equal(e.days.length, 30);
+    const kept = (await db.get("SELECT COUNT(*)::int AS n FROM orders WHERE status <> 'rejected' AND created_at >= $1", Date.parse(`${e.range.from}T00:00:00Z`))).n;
+    assert.equal(e.shop.orders, kept);
+  });
+}
 
 async function socialTests() {
   section('Coins (they were hearts)');

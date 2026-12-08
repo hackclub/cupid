@@ -64,8 +64,8 @@ const KEEP_MS = 60 * 86400_000;
 const DAY_MS = 86400_000;
 /** Hackatime caps the time between two heartbeats at 2 minutes; so does today's total here. */
 const GAP_MS = 120_000;
-/** A user counts toward DAU for a day once they log at least 10 minutes of coding time. */
-export const DAU_MIN_MS = 10 * 60_000;
+/** A user counts toward DAU for a day once they log at least 15 minutes of coding time. */
+export const DAU_MIN_MS = 15 * 60_000;
 const TIMEOUT_MS = 30_000;
 
 export const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
