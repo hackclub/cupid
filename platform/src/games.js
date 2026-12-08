@@ -15,6 +15,7 @@ import {
   cleanTitle, cleanDescription, cleanNote, cleanEngineVersion, cleanText, inspectImage, inspectPng,
 } from './validate.js';
 import { hasDevlogSinceShip } from './devlogs.js';
+import { loopsDue } from './loops.js';
 
 const ID_RE = new RegExp(`^${ID_PATTERN}$`);
 const mb = (n) => `${Math.round((n / 1024 / 1024) * 10) / 10} MB`;
@@ -294,6 +295,7 @@ export async function publishGame(ctx) {
     for (const f of files) await save(f);
   });
   refreshGameHours(ctx.config, id, { force: true });
+  await loopsDue(user.id);
   return json({ id, game: publicGame(await getRow(id), ctx.origin) }, 201);
 }
 

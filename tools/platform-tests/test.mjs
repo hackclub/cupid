@@ -480,6 +480,7 @@ async function main() {
     await socialTests();
     await slackTests();
     await githubTests();
+    await loopsTests();
     await migrationTests();
     await fileChecks('PostgreSQL');
     await stopSite();
@@ -1327,7 +1328,7 @@ async function tests() {
     assert.equal(r.status, 200, JSON.stringify(r.data));
     assert.equal(r.data.recordId, id);
     assert.equal(at.records.size, 2);
-    const patch = at.requests.filter((q) => q.method === 'PATCH').at(-1);
+    const patch = at.requests.filter((q) => q.method === 'PATCH' && q.table === 'YSWS Project Submission').at(-1);
     assert.equal(patch.id, id);
     assert.equal(patch.body.fields['Optional - Override Hours Spent Justification'], null);
     const f = at.records.get(id).fields;
@@ -2933,6 +2934,88 @@ async function socialTests() {
 }
 
 /** The migrations on a database that already holds rows, as the live one does. */
+/** The Users table, which email-tools copies to Loops (src/loops.js). */
+async function loopsTests() {
+  section('Loops (the Users table)');
+  const LIST = 'cmxf83oiv085c0kx21yqs3k9f';
+  const iso = (ms) => new Date(Number(ms)).toISOString();
+  const rowsOf = (who) => [...at.users.entries()].filter(([, r]) => r.fields.Email === `${who}@example.test`);
+  const row = (who, check = () => true, what = 'the Users row') => eventually(() => {
+    const [r] = rowsOf(who);
+    return r && check(r[1].fields) ? r : null;
+  }, what, 8000);
+  const userOf = (p) => db.get('SELECT * FROM users WHERE username = $1', p.username);
+  // The people the earlier sections made would go first (the oldest first); they aren't what this checks.
+  await db.run('UPDATE users SET loops_due_at = NULL');
+
+  await test('everyone who signs up gets a row in the Users table, on Cupid’s Loops list', async () => {
+    const p = await signUp(uniqueName('loops'));
+    const [id, r] = await row(p.who);
+    const f = r.fields;
+    assert.equal(r.table, 'Users');
+    assert.equal(f.Name, `${p.who} Tester`);
+    assert.equal(f['First Name'], p.who);
+    assert.equal(f['Last Name'], 'Tester');
+    assert.equal(f['Loops - Special - setFullName'], `${p.who} Tester`);
+    assert.equal(f.Username, p.username);
+    assert.match(f['Slack ID'], /^U0/);
+    assert.equal(f['Loops List - Cupid'], LIST);
+    const u = await eventually(async () => { const x = await userOf(p); return x.loops_due_at === null && x; }, 'the sync to finish');
+    assert.equal(f['Loops - cupidSignUpAt'], iso(u.created_at));
+    assert.equal(u.loops_record_id, id);
+    assert.equal(u.loops_error, null);
+    // Nothing they haven't done yet, and no email kept on the account.
+    assert.equal(f['Loops - cupidCreatedProjectAt'], undefined);
+    assert.equal(f['Loops - cupidSubmittedProjectAt'], undefined);
+    assert.ok(!JSON.stringify(u).includes('@example.test'));
+  });
+
+  let m;
+  let id;
+  await test('making a game and shipping fill in its milestones, on the same row', async () => {
+    m = await maker('loopy');
+    const g = await db.get('SELECT created_at FROM games WHERE id = $1', m.id);
+    [id] = await row(m.p.who, (f) => f['Loops - cupidCreatedProjectAt'] === iso(g.created_at), 'the first game’s date');
+    m.ht.add(m.project, 2 * HOUR);
+    const r = await ship(m);
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    const [again, rec] = await row(m.p.who, (f) => f['Loops - cupidSubmittedProjectAt'], 'the first ship’s date');
+    assert.equal(again, id);
+    assert.equal(rec.fields['Loops - cupidSubmittedProjectAt'], iso(r.data.ship.createdAt));
+    assert.equal(rowsOf(m.p.who).length, 1);
+  });
+
+  await test('someone whose Hack Club sign-in has run out still gets their milestones, on their row by its id', async () => {
+    await db.run('UPDATE users SET hackclub_token = NULL WHERE username = $1', m.p.username);
+    delete at.users.get(id).fields['Loops - cupidCreatedProjectAt'];
+    const before = at.requests.length;
+    await db.run('UPDATE users SET loops_due_at = $2 WHERE username = $1', m.p.username, Date.now());
+    await row(m.p.who, (f) => f['Loops - cupidCreatedProjectAt'], 'the milestone again');
+    const sent = at.requests.slice(before).filter((q) => q.table === 'Users');
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].id, id);
+    assert.equal(sent[0].body.fields.Email, undefined);
+  });
+
+  await test('someone without a row who can’t be asked waits until they next sign in', async () => {
+    const p = await signUp(uniqueName('loops'));
+    await row(p.who);
+    await eventually(async () => (await userOf(p)).loops_due_at === null, 'the first sync');
+    at.users.delete((await userOf(p)).loops_record_id);
+    await db.run('UPDATE users SET hackclub_token = NULL, loops_record_id = NULL, loops_due_at = $2 WHERE username = $1', p.username, Date.now());
+    const waiting = await eventually(async () => { const u = await userOf(p); return u.loops_error && u; }, 'the sync to stop');
+    assert.equal(waiting.loops_due_at, null);
+    assert.match(waiting.loops_error, /sign in with Hack Club again/);
+    assert.equal(rowsOf(p.who).length, 0);
+    const cb = await hackclubCallback(p.who);
+    assert.equal(cb.status, 302);
+    await row(p.who, () => true, 'the row after signing in');
+    const u = await eventually(async () => { const x = await userOf(p); return x.loops_due_at === null && x; }, 'the sync to finish');
+    assert.equal(u.loops_error, null);
+    assert.equal(rowsOf(p.who).length, 1);
+  });
+}
+
 async function migrationTests() {
   section('Migrations');
   await test('0003 renames hearts to coins, and adds likes, comments and avatars, on a database with data', async () => {
@@ -2957,6 +3040,8 @@ async function migrationTests() {
       for (const f of files.filter((x) => x >= '0003')) await pg.exec(readFileSync(dir + f, 'utf8'));
       const one = async (sql) => (await pg.query(sql)).rows[0];
       assert.deepEqual(await one('SELECT coins, bonus_coins FROM ships WHERE id = 1'), { coins: 25, bonus_coins: 5 });
+      // 0016: everyone already there waits to go to the Users table, the earliest first.
+      assert.equal(Number((await one('SELECT loops_due_at FROM users WHERE id = 1')).loops_due_at), t);
       assert.equal((await pg.query("SELECT column_name FROM information_schema.columns WHERE column_name LIKE '%heart%'")).rows.length, 0);
       assert.equal((await one('SELECT SUM(delta)::int AS n FROM ledger WHERE user_id = 1')).n, 25);
       assert.equal((await one("SELECT likes FROM games WHERE id = '0000000001'")).likes, 0);

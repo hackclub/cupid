@@ -38,6 +38,7 @@ import { hasDevlogSinceShip } from './devlogs.js';
 import { ensureGamePushed } from './githubrepos.js';
 import { hoursOf as hours } from './hours.js';
 import { describeMatch, findDuplicates } from './duplicates.js';
+import { loopsDue } from './loops.js';
 
 const SURVEY_MAX = 500;
 const FEATURES_MAX = 1000;
@@ -244,6 +245,7 @@ export async function shipGame(ctx, id) {
   // Is it already somewhere else? Looked up after the answer, so Airtable
   // never slows a ship down; the review page looks again.
   checkDuplicates(ctx.config, ship.id).catch((e) => console.error(`Duplicate check of ship ${ship.id}: ${e.message}`));
+  await loopsDue(user.id);
   return json({ ship: shipView(ship, ctx.origin) }, 201);
 }
 

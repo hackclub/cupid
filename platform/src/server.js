@@ -63,6 +63,7 @@ import {
 } from './admin.js';
 import { analyticsActivity, analyticsGrowth, analyticsReview, analyticsEconomy } from './analytics.js';
 import { startSyncWorker, stopSyncWorker } from './airtable.js';
+import { startLoopsWorker, stopLoopsWorker } from './loops.js';
 import { startSlackWorker, stopSlackWorker } from './slack.js';
 import * as githubrepos from './githubrepos.js';
 import { LIMITS } from './validate.js';
@@ -511,12 +512,14 @@ export async function startServices(config) {
   await ensureSecret(config);
   await initStorage(config);
   startSyncWorker(config);
+  startLoopsWorker(config);
   startSlackWorker(config);
   githubrepos.startGithubWorker(config);
   startStorageWorker(config);
   heartbeats.startHeartbeatWorker(config);
   return async function stop() {
     stopSyncWorker();
+    stopLoopsWorker();
     stopSlackWorker();
     githubrepos.stopGithubWorker();
     stopStorageWorker();

@@ -28,6 +28,7 @@ import { sealJson, unsealJson } from './seal.js';
 import { cleanDisplayName, cleanUsername } from './validate.js';
 import { checkAddress, noteAddress } from './bans.js';
 import { dm, invite } from './slack.js';
+import { loopsDue } from './loops.js';
 
 const FLOW_COOKIE = 'cupid_hackclub_flow';
 const PENDING_COOKIE = 'cupid_signup';
@@ -288,6 +289,7 @@ export async function callback(ctx) {
     await storeTokens(config, existing.id, tokens);
     await noteVerification(config, existing.id, identity);
     await noteAddress(ctx, existing.id);
+    await loopsDue(existing.id);
     const { token } = await createSession(existing.id, 'web');
     const res = redirect(next, 302, { 'Set-Cookie': clearFlow });
     res.headers.append('Set-Cookie', cookie(config, SESSION_COOKIE, token, { maxAge: SESSION_DAYS.web * 86400 }));
@@ -360,6 +362,7 @@ export async function signUp(ctx) {
   }
   if (tokens) await storeTokens(config, user.id, tokens);
   await noteAddress(ctx, user.id);
+  await loopsDue(user.id);
   const { token } = await createSession(user.id, 'web');
   const res = json({ user: await accountView(user, ctx.origin) }, 201, { 'Set-Cookie': cookie(config, SESSION_COOKIE, token, { maxAge: SESSION_DAYS.web * 86400 }) });
   res.headers.append('Set-Cookie', cookie(config, PENDING_COOKIE, '', { maxAge: 0 }));

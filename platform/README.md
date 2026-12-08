@@ -348,6 +348,36 @@ Method or Override Age Justification fields. If your table doesn't have a
 field that the site sends, Airtable rejects the record
 (`UNKNOWN_FIELD_NAME`), and the error shows up on the sync page.
 
+### Loops (the Users table)
+
+Hack Club programs reach Loops only through Airtable: the YSWS docs forbid
+calling the Loops API. Everyone who signs up gets a row in the base's
+**Users** table (`AIRTABLE_USERS_TABLE`), and Hack Club's email-tools copies
+its `Loops - …` fields to Loops. The row is Breadboard's, and the queue is
+Stardance's user sync. Signing up, signing in, making a game and shipping
+mark the person due (`users.loops_due_at`); a background worker sends due
+rows, the oldest first, and tries again later when sending fails. Everyone
+who signed up before this was added goes too.
+
+Cupid doesn't keep emails, so each send asks Hack Club Auth for the name and
+email. Someone whose Hack Club sign-in has run out keeps their row, which gets
+their milestones by its record id; someone without a row waits until they
+next sign in.
+
+| Field | From |
+| --- | --- |
+| Email | Hack Club (`primary_email`), lowercased. Rows are matched on it |
+| Name, First Name, Last Name, Loops - Special - setFullName | Hack Club |
+| Slack ID | Hack Club |
+| Username | Their Cupid username |
+| Loops - cupidSignUpAt | When they made their account |
+| Loops - cupidCreatedProjectAt | When they made their first game |
+| Loops - cupidSubmittedProjectAt | When they first shipped |
+| Loops List - Cupid | `LOOPS_LIST_ID`, which puts them on Cupid's mailing list |
+
+Empty values are left out, so a send never clears a field. The unified YSWS
+database counts Cupid's sign-ups from the `cupid…` events.
+
 ### Staff
 
 The people listed in `ADMIN_SLACK_IDS` (comma-separated Slack ids) become
@@ -486,6 +516,7 @@ platform/
   src/ledger.js       coins
   src/shop.js         the shop and orders
   src/airtable.js     the YSWS database sync
+  src/loops.js        the Users table, for Loops
   src/slack.js        the Slack bot (invites, DMs, staff posts)
   src/githubrepos.js  "Connect GitHub": a repository for each game
   src/admin.js        staff endpoints

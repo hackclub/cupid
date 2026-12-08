@@ -188,6 +188,10 @@ export function loadConfig(env = null) {
       token: env.AIRTABLE_TOKEN,
       baseId: env.AIRTABLE_BASE_ID,
       table: env.AIRTABLE_TABLE || 'YSWS Project Submission',
+      // Everyone who signed up, for Loops (src/loops.js), and the id of
+      // Cupid's Loops mailing list, which puts them on it.
+      usersTable: env.AIRTABLE_USERS_TABLE || 'Users',
+      loopsList: env.LOOPS_LIST_ID || 'cmxf83oiv085c0kx21yqs3k9f',
       url: (env.AIRTABLE_URL || 'https://api.airtable.com').replace(/\/+$/, ''),
       retryBaseMs: Math.max(10, int(env.AIRTABLE_RETRY_BASE_MS, 30_000)),
     } : null,

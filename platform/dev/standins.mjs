@@ -649,11 +649,22 @@ export const PROGRAM_FIELDS = new Set([
   'Justification - Alternate Tracking Method', 'Justification - Additional Justification',
 ]);
 
-/** Airtable's records API for one base: records by table, checking the token and the field names. */
-export function fakeAirtable({ token, baseId, fields = PROGRAM_FIELDS } = {}) {
+// The fields of Cupid's Users table, which email-tools copies to Loops (src/loops.js).
+export const USER_FIELDS = new Set([
+  'Name', 'Email', 'First Name', 'Last Name', 'Slack ID', 'Username', 'Loops - Special - setFullName',
+  'Loops - cupidSignUpAt', 'Loops - cupidCreatedProjectAt', 'Loops - cupidSubmittedProjectAt', 'Loops List - Cupid',
+]);
+
+/**
+ * Airtable's records API for one base: records by table, checking the token
+ * and the field names. The Users table's rows are kept apart (users), so the
+ * ship tests count only YSWS records.
+ */
+export function fakeAirtable({ token, baseId, fields = PROGRAM_FIELDS, usersTable = 'Users', userFields = USER_FIELDS } = {}) {
   let n = 0;
   const fake = {
     records: new Map(), // id -> {table, fields}
+    users: new Map(), // id -> {table, fields}: the Users table
     requests: [],
     failNext: 0,
     failReads: 0,
@@ -681,7 +692,31 @@ export function fakeAirtable({ token, baseId, fields = PROGRAM_FIELDS } = {}) {
           else this.failNext--;
           return send(503, { error: { type: 'SERVICE_UNAVAILABLE' } });
         }
-        const check = (f) => Object.keys(f || {}).find((k) => !fields.has(k));
+        const known = table === usersTable ? userFields : fields;
+        const rows = table === usersTable ? this.users : this.records;
+        const check = (f) => Object.keys(f || {}).find((k) => !known.has(k));
+        // An upsert: a record whose merge fields match is updated, otherwise one is made.
+        if (req.method === 'PATCH' && !m[3] && body.performUpsert) {
+          const on = body.performUpsert.fieldsToMergeOn || [];
+          const out = [];
+          const created = [];
+          const updated = [];
+          for (const r of body.records || []) {
+            const bad = check(r.fields);
+            if (bad) return send(422, { error: { type: 'UNKNOWN_FIELD_NAME', message: `Unknown field name: "${bad}"` } });
+            let hit = [...rows].find(([, x]) => x.table === table && on.every((k) => x.fields[k] === r.fields[k]));
+            if (hit) {
+              Object.assign(hit[1].fields, r.fields);
+              updated.push(hit[0]);
+            } else {
+              hit = [`rec${String(++n).padStart(14, '0')}`, { table, fields: { ...r.fields }, createdTime: new Date().toISOString() }];
+              rows.set(...hit);
+              created.push(hit[0]);
+            }
+            out.push({ id: hit[0], fields: hit[1].fields, createdTime: hit[1].createdTime });
+          }
+          return send(200, { records: out, createdRecords: created, updatedRecords: updated });
+        }
         if (req.method === 'POST' && !m[3]) {
           const out = [];
           for (const r of body.records || []) {
@@ -713,7 +748,7 @@ export function fakeAirtable({ token, baseId, fields = PROGRAM_FIELDS } = {}) {
           return send(200, { records });
         }
         if (req.method === 'PATCH' && m[3]) {
-          const rec = this.records.get(m[3]);
+          const rec = rows.get(m[3]);
           if (!rec) return send(404, { error: { type: 'NOT_FOUND' } });
           const bad = check(body.fields);
           if (bad) return send(422, { error: { type: 'UNKNOWN_FIELD_NAME', message: `Unknown field name: "${bad}"` } });

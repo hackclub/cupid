@@ -192,8 +192,13 @@ export async function recordFields(config, { ship, game, identity, create }) {
 }
 
 async function airtableRequest(config, method, path, body) {
+  return tableRequest(config, config.airtable.table, method, path, body);
+}
+
+/** One request to a table of Cupid's base (the Users table too: src/loops.js). */
+export async function tableRequest(config, table, method, path, body) {
   const at = config.airtable;
-  const res = await fetch(`${at.url}/v0/${encodeURIComponent(at.baseId)}/${encodeURIComponent(at.table)}${path}`, {
+  const res = await fetch(`${at.url}/v0/${encodeURIComponent(at.baseId)}/${encodeURIComponent(table)}${path}`, {
     method,
     headers: { Authorization: `Bearer ${at.token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
