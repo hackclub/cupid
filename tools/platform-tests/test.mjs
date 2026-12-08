@@ -1204,8 +1204,15 @@ async function tests() {
     assert.equal(f.Country, 'US');
     assert.equal(f.Birthday, '2009-04-12');
     assert.equal(f['Optional - Override Hours Spent'], 3);
-    assert.match(f['Optional - Override Hours Spent Justification'], /3 hours approved on .* UTC by /);
-    assert.match(f['Optional - Override Hours Spent Justification'], /Not counting the desktop project/);
+    // The separate Justification fields, as Ari sends them; the override stays empty, so Airtable's formula joins them.
+    assert.equal(f['Optional - Override Hours Spent Justification'], undefined);
+    const [y, mo, d] = new Date().toISOString().slice(0, 10).split('-').map(Number);
+    assert.match(f['Justification - Hackatime Project Name(s) + Date Range(s)'], new RegExp(`^jumpy \\d+/\\d+/\\d{4}-${mo}/${d}/${y}, jumpy-desktop \\d+/\\d+/\\d{4}-${mo}/${d}/${y}$`));
+    assert.equal(f['Justification - Submitter Hackatime ID'], String(ada.hackatimeId));
+    assert.equal(f['Justification - Specific Technical Features'], FEATURES);
+    assert.equal(f['Justification - Deflation Justification'], 'Deflated from 3.3 hours to 3 hours. Not counting the desktop project.');
+    assert.match(f['Justification - Additional Justification'], /^3 hours approved on .* UTC by .*\. Hackatime tracked 3\.3 hours of new time for this ship\. Justification notes: Played it through twice/);
+    assert.equal(f['Justification - Lapse Links, comma-separated'], undefined);
     assert.match(f.Description, /^Jumpy\n\nJump over more things\./);
     assert.equal(f['How did you hear about this?'], 'A friend');
     assert.equal(f['How can we improve?'], 'More examples');
@@ -1272,9 +1279,18 @@ async function tests() {
       return x.fields['Optional - Override Hours Spent'] === 5 ? x : null;
     }, 'the record to update', 8000);
     assert.equal(at.records.size, 1);
-    assert.match(rec.fields['Optional - Override Hours Spent Justification'], /^5h total tracked via Hackatime\. 2 updates submitted\.\n---\n2 new hours approved/);
+    const extra = rec.fields['Justification - Additional Justification'];
+    assert.match(extra, /^5h total tracked via Hackatime\. 2 updates submitted\.\n\nShip 1: 3 new hours approved .* for a total of 3 hours\./);
+    assert.match(extra, /\n\nShip 2: 2 new hours approved .* for a total of 5 hours\./);
+    assert.match(rec.fields['Justification - Specific Technical Features'], /^Ship 1: .*\n\nShip 2: /);
+    assert.match(rec.fields['Justification - Deflation Justification'], /^Ship 1: Deflated from 3\.3 hours to 3 hours\./);
+    // An update sends the hours and the Justification fields, and clears the override.
     const patch = at.requests.filter((q) => q.method === 'PATCH').at(-1);
-    assert.deepEqual(Object.keys(patch.body.fields).sort(), ['Optional - Override Hours Spent', 'Optional - Override Hours Spent Justification']);
+    assert.deepEqual(Object.keys(patch.body.fields).sort(), ['Justification - Additional Justification', 'Justification - Deflation Justification',
+      'Justification - Hackatime Project Name(s) + Date Range(s)', 'Justification - Specific Technical Features', 'Justification - Submitter Hackatime ID',
+      'Optional - Override Hours Spent', 'Optional - Override Hours Spent Justification']);
+    assert.equal(patch.body.fields['Optional - Override Hours Spent Justification'], null);
+    assert.equal('Optional - Override Hours Spent Justification' in rec.fields, false);
     const sync = await call('GET', '/api/admin/sync', { token: ADMIN });
     assert.ok(sync.data.jobs.every((j) => j.status === 'done'), JSON.stringify(sync.data.jobs));
     assert.ok(sync.data.jobs.some((j) => j.attempts === 2));
@@ -2075,18 +2091,19 @@ async function ruleTests() {
       return g?.airtable_record_id && at.records.get(g.airtable_record_id);
     }, 'the record');
     const f = rec.fields;
-    const text = f['Optional - Override Hours Spent Justification'];
     const [y, mo, d] = new Date().toISOString().slice(0, 10).split('-').map(Number);
     assert.equal(f['Code URL'], `https://github.com/${caps.p.username}/game-${caps.id}`);
     assert.equal(f['Optional - Override Hours Spent'], 7);
-    assert.ok(text.includes(`Hackatime projects: ${caps.project} ${mo}/${d}/${y}-${mo}/${d}/${y}.`), text);
-    assert.ok(text.includes(`Hackatime user ID: ${caps.p.hackatimeId}.`), text);
-    assert.match(text, /Hackatime tracked 13 hours of new time for this ship\./);
-    assert.doesNotMatch(text, /designing|AI coding|the caps/);
-    assert.match(text, /Specific technical features: Procedurally generated levels and save files\./);
-    assert.match(text, /Deflation justification: Deflated to 7 hours from 13 hours tracked\. Reviewer: Half of the levels are the tutorial’s\./);
-    assert.ok(text.includes(`Additional justification: ${CAPS_NOTES} Game page: ${BASE}/play/${caps.id}. Devlogs: 1.`), text);
-    assert.ok(!text.includes('This updates a project'));
+    assert.equal(f['Optional - Override Hours Spent Justification'], undefined);
+    assert.equal(f['Justification - Hackatime Project Name(s) + Date Range(s)'], `${caps.project} ${mo}/${d}/${y}-${mo}/${d}/${y}`);
+    assert.equal(f['Justification - Submitter Hackatime ID'], String(caps.p.hackatimeId));
+    assert.equal(f['Justification - Specific Technical Features'], 'Procedurally generated levels and save files.');
+    assert.equal(f['Justification - Deflation Justification'], 'Deflated from 13 hours to 7 hours. Half of the levels are the tutorial’s.');
+    const extra = f['Justification - Additional Justification'];
+    assert.match(extra, /Hackatime tracked 13 hours of new time for this ship\./);
+    assert.ok(extra.endsWith(`Justification notes: ${CAPS_NOTES}\n\nGame page: ${BASE}/play/${caps.id}. Devlogs: 1.`), extra);
+    assert.ok(!extra.includes('This updates a project'));
+    assert.doesNotMatch(Object.values(f).join('\n'), /designing|AI coding|the caps/);
   });
   await test('a re-ship counts only the time since the last approved ship, and its record says what it updates', async () => {
     caps.ht.add(caps.project, 2 * HOUR);
@@ -2103,10 +2120,13 @@ async function ruleTests() {
       const x = at.records.get(g.airtable_record_id);
       return x?.fields['Optional - Override Hours Spent'] === 9 ? x : null;
     }, 'the record to update');
-    const text = rec.fields['Optional - Override Hours Spent Justification'];
-    assert.match(text, /^9h total tracked via Hackatime\. 2 updates submitted\./);
-    assert.match(text, /This updates a project that was submitted to this program before, with 7 hours approved then\. What the update consists of, from the maker: Added a boss fight\./);
-    assert.match(text, /Deflation justification: None: the approved hours are the hours that Hackatime tracked\./);
+    const extra = rec.fields['Justification - Additional Justification'];
+    assert.match(extra, /^9h total tracked via Hackatime\. 2 updates submitted\./);
+    assert.match(extra, /\n\nShip 2: 2 new hours approved .* This updates a project that was submitted to this program before, with 7 hours approved then\. What the update consists of, from the maker: Added a boss fight\./);
+    assert.equal(rec.fields['Justification - Specific Technical Features'], 'Ship 1: Procedurally generated levels and save files.\n\nShip 2: A boss fight with three phases.');
+    // Only the first ship was deflated.
+    assert.equal(rec.fields['Justification - Deflation Justification'], 'Ship 1: Deflated from 13 hours to 7 hours. Half of the levels are the tutorial’s.');
+    assert.equal(rec.fields['Justification - Hackatime Project Name(s) + Date Range(s)'].split(', ').length, 1);
   });
 
   let banned;

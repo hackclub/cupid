@@ -314,9 +314,13 @@ place.
 
 Each game has one record. The first approved ship creates the record, and
 the record's id is stored on the game. Later ships update only the hours and
-the justification, as `docs/UNIFIED_DB_SPEC.md` in hackclub/bonfire
-describes. With `AIRTABLE_FIELDS=program` (the default), the site uses the
-fields of the "YSWS Project Submission" table from the YSWS template:
+the Justification fields, as `docs/UNIFIED_DB_SPEC.md` in hackclub/bonfire
+describes. The site uses the fields of the "YSWS Project Submission" table
+from the YSWS template. The justification goes into the template's separate
+Justification fields, as Ari sends a review's justification and as other
+Hack Club YSWS programs fill them in. The base's "Automation - Unified
+Justification" formula joins them. With more than one approved ship, each
+part is labelled "Ship 1:", "Ship 2:" and so on.
 
 | Field | From |
 | --- | --- |
@@ -328,14 +332,19 @@ fields of the "YSWS Project Submission" table from the YSWS template:
 | Address (Line 1), Address (Line 2), City, State / Province, ZIP / Postal Code, Country | The primary address on the person's Hack Club account |
 | GitHub Username | Taken from the Code URL, when it's on github.com |
 | Optional - Override Hours Spent | All approved hours for the game (rounded to one decimal place; whole numbers are sent as integers) |
-| Optional - Override Hours Spent Justification | The evidence for every approval, newest first (the maker never sees it): the hours, the date and the reviewer; the Hackatime projects with their dates; the maker's Hackatime ID; the time Hackatime tracked; the specific technical features; the deflation justification; for a later ship, what it updates and the hours approved before; and the reviewer's justification notes as the additional justification, with the game's page and its number of devlogs |
+| Optional - Override Hours Spent Justification | Left empty, because text here replaces the Justification fields. An update clears it |
+| Justification - Hackatime Project Name(s) + Date Range(s) | Each Hackatime project with the dates of its time, over all approved ships (`jumpy 11/20/2026-12/2/2026, …`) |
+| Justification - Submitter Hackatime ID | The maker's Hackatime user ID |
+| Justification - Specific Technical Features | What the reviewer wrote under the specific technical features |
+| Justification - Deflation Justification | Only for a ship approved with fewer hours than Hackatime tracked: the hours before and after, and the reviewer's reason |
+| Justification - Additional Justification | For each approval: the hours, the date and the reviewer, the time Hackatime tracked, for a later ship what it updates, the reason when more hours were approved than Hackatime tracked, and the reviewer's justification notes. Then the game's page and its number of devlogs |
 | Optional - Override Duplicate Justification | When the duplicate check found the game's code elsewhere: why it isn't a duplicate, from the admin who let it through or approved it |
 | How did you hear about this?, What are we doing well?, How can we improve? | Optional questions that people answer when they ship |
 
-`AIRTABLE_FIELDS=unified` writes straight into the unified database instead.
-It uses `Override Hours Spent`, `Override Hours Spent Justification` and the
-`YSWS` link (`AIRTABLE_YSWS_RECORD_ID`), and leaves out the questions. Empty
-fields are left out, as Airtable requires. If your table doesn't have a
+The maker never sees the Justification fields. A new record leaves out
+empty fields, as Airtable requires; an update sends them as empty, which
+clears them. The site never writes the Lapse Links, Alternate Tracking
+Method or Override Age Justification fields. If your table doesn't have a
 field that the site sends, Airtable rejects the record
 (`UNKNOWN_FIELD_NAME`), and the error shows up on the sync page.
 

@@ -5,9 +5,9 @@
 // sync_queue either way, so turning it on later sends what waited.
 //
 // One record per game: the first approved ship creates it (and its id is
-// kept on the game); later approved ships update its hours and the
-// justification's audit trail. Field names follow the YSWS template
-// ("Optional - Override Hours Spent", …).
+// kept on the game); later approved ships update its hours and its
+// Justification fields. Field names follow the YSWS template
+// ("Optional - Override Hours Spent", "Justification - …").
 //
 // Name, email, birthday and address come live from Hack Club Auth when the
 // record is made, and go nowhere else. Failures retry with backoff
@@ -62,64 +62,113 @@ const usDay = (day) => {
   return y && m && d ? `${m}/${d}/${y}` : '?';
 };
 
-/** Why the approved hours differ from what Hackatime tracked, or "None". */
+/**
+ * Why a ship's approved hours are fewer than Hackatime tracked
+ * ("Deflated from 13 hours to 7 hours. Reason"), or null when they aren't.
+ */
 function deflationOf(s) {
   const t = airtableHours(s.new_seconds);
   const a = airtableHours(s.approved_seconds);
-  if (a > t) return `Approved ${a} hours, more than the ${t} hours that Hackatime tracked: ${s.justification || 'no reason given.'}`;
-  if (a >= t) return 'None: the approved hours are the hours that Hackatime tracked.';
-  return [`Deflated to ${a} hours from ${t} hours tracked.`, s.justification ? `Reviewer: ${s.justification}` : ''].filter(Boolean).join(' ');
+  if (a >= t) return null;
+  return [`Deflated from ${t} hours to ${a} hours.`, s.justification].filter(Boolean).join(' ');
+}
+
+/** Why a ship's approved hours are more than Hackatime tracked, or null. */
+function raisedOf(s) {
+  const t = airtableHours(s.new_seconds);
+  const a = airtableHours(s.approved_seconds);
+  return a > t ? `Approved ${a} hours, more than the ${t} hours that Hackatime tracked: ${s.justification || 'no reason given.'}` : null;
 }
 
 /**
- * The evidence for a game's record ("Optional - Override Hours Spent
- * Justification"), newest ship first, up to and including uptoShipId. Only
- * reviewers and the YSWS database see it, never the maker. For each
- * approved ship: the hours and who approved them (bonfire's format), the
- * Hackatime projects with their dates, the maker's Hackatime user ID, the
- * tracked time, the specific technical features, the
- * deflation justification, for a re-ship what it updates, and any
- * reviewer's justification notes (as the additional justification) with the
- * game's page and number of devlogs.
+ * A game's justification, in the YSWS template's separate "Justification -
+ * …" fields, as Ari sends a review's (hackatime_projects, hackatime_user_id,
+ * technical_features, deflation_reason) and as other Hack Club YSWS programs
+ * fill them in. Airtable's "Automation - Unified Justification" formula joins
+ * them for the YSWS database. Only reviewers and the YSWS database see them,
+ * never the maker.
+ *
+ * One record per game, so they cover every approved ship of it up to and
+ * including uptoShipId, oldest first, each labelled "Ship 1: …" when there's
+ * more than one: each Hackatime project with the dates of all its ships, the
+ * maker's Hackatime user ID, the specific technical features, the deflation
+ * justification (only for ships approved with fewer hours than Hackatime
+ * tracked), and as the additional justification the hours and who approved
+ * them (bonfire's format), for a re-ship what it updates, the reviewer's
+ * justification notes, and the game's page and number of devlogs. Empty
+ * fields are null.
  */
 export async function justificationFor(gameId, uptoShipId, origin = '') {
   const approved = await db.all(`SELECT s.*, (SELECT COUNT(*) FROM devlogs d WHERE d.game_id = s.game_id AND d.created_at <= s.created_at) AS devlog_count
     FROM ships s WHERE s.game_id = $1 AND s.status = 'approved' AND s.id <= $2 ORDER BY s.reviewed_at ASC, s.id ASC`, gameId, uptoShipId);
+  const several = approved.length > 1;
+  const label = (i, text) => (several ? `Ship ${i + 1}: ${text}` : text);
+  const projects = new Map(); // name -> {from, to} (ISO days, over all ships)
+  const features = [];
+  const deflations = [];
+  const additional = [];
+  let hackatimeUser = null;
   let total = 0;
-  const entries = approved.map((s, i) => {
+  approved.forEach((s, i) => {
     const before = total;
     total += s.approved_seconds;
-    const h = airtableHours(s.approved_seconds);
     const ranges = parse(s.ranges);
-    const projects = Object.keys(ranges).length
-      ? Object.entries(ranges).map(([n, r]) => `${n} ${usDay(r.from)}-${usDay(r.to)}`).join(', ')
-      : Object.keys(parse(s.breakdown)).join(', ') || 'none linked';
-    const lines = [
-      approved.length === 1
-        ? `${h} hours approved on ${stamp(s.reviewed_at)} by ${s.reviewer_name}.`
-        : `${h} new hours approved on ${stamp(s.reviewed_at)} by ${s.reviewer_name}, for a total of ${airtableHours(total)} hours.`,
-      `Hackatime projects: ${projects}.`,
-      `Hackatime user ID: ${s.hackatime_user || 'unknown'}.`,
-      `Hackatime tracked ${airtableHours(s.new_seconds)} hours of new time for this ship.`,
-      `Specific technical features: ${s.features || 'not recorded.'}`,
-      `Deflation justification: ${deflationOf(s)}`,
-    ];
-    if (i > 0) {
-      lines.push(`This updates a project that was submitted to this program before, with ${airtableHours(before)} hours approved then. What the update consists of, from the maker: ${s.note || 'no note.'}`);
+    for (const name of Object.keys(ranges).length ? Object.keys(ranges) : Object.keys(parse(s.breakdown))) {
+      const r = ranges[name] || {};
+      const had = projects.get(name) || {};
+      projects.set(name, {
+        from: [had.from, r.from].filter(Boolean).sort()[0] || null,
+        to: [had.to, r.to].filter(Boolean).sort().at(-1) || null,
+      });
     }
-    lines.push(`Additional justification: ${s.audit_note || 'none.'} Game page: ${origin}/play/${gameId}. Devlogs: ${s.devlog_count}.`);
-    return lines.join('\n');
-  }).reverse();
-  const head = approved.length > 1 ? `${airtableHours(total)}h total tracked via Hackatime. ${approved.length} updates submitted.\n---\n` : '';
-  return { text: head + entries.join('\n---\n'), totalSeconds: total };
+    if (s.hackatime_user) hackatimeUser = s.hackatime_user;
+    if (s.features) features.push(label(i, s.features));
+    const deflation = deflationOf(s);
+    if (deflation) deflations.push(label(i, deflation));
+    const h = airtableHours(s.approved_seconds);
+    const lines = [
+      several
+        ? `${h} new hours approved on ${stamp(s.reviewed_at)} by ${s.reviewer_name}, for a total of ${airtableHours(total)} hours.`
+        : `${h} hours approved on ${stamp(s.reviewed_at)} by ${s.reviewer_name}.`,
+      `Hackatime tracked ${airtableHours(s.new_seconds)} hours of new time for this ship.`,
+    ];
+    if (i > 0) lines.push(`This updates a project that was submitted to this program before, with ${airtableHours(before)} hours approved then. What the update consists of, from the maker: ${s.note || 'no note.'}`);
+    const raised = raisedOf(s);
+    if (raised) lines.push(raised);
+    if (s.audit_note) lines.push(`Justification notes: ${s.audit_note}`);
+    additional.push(label(i, lines.join(' ')));
+  });
+  const last = approved.at(-1);
+  if (several) additional.unshift(`${airtableHours(total)}h total tracked via Hackatime. ${approved.length} updates submitted.`);
+  if (last) additional.push(`Game page: ${origin}/play/${gameId}. Devlogs: ${last.devlog_count}.`);
+  const range = (r) => (r.from || r.to ? ` ${r.from ? usDay(r.from) : '?'}-${r.to ? usDay(r.to) : '?'}` : '');
+  const text = (list) => list.join('\n\n') || null;
+  return {
+    totalSeconds: total,
+    fields: {
+      'Justification - Hackatime Project Name(s) + Date Range(s)': [...projects].map(([name, r]) => name + range(r)).join(', ') || null,
+      'Justification - Submitter Hackatime ID': hackatimeUser ? String(hackatimeUser) : null,
+      'Justification - Specific Technical Features': text(features),
+      'Justification - Deflation Justification': text(deflations),
+      'Justification - Additional Justification': text(additional),
+    },
+  };
 }
 
 /** The fields for a ship's record. identity: from Hack Club Auth (hackclub.js). */
 export async function recordFields(config, { ship, game, identity, create }) {
-  const { text, totalSeconds } = await justificationFor(game.id, ship.id, config.publicOrigin);
-  const fields = { 'Optional - Override Hours Spent': airtableHours(totalSeconds), 'Optional - Override Hours Spent Justification': text };
+  const { fields: justification, totalSeconds } = await justificationFor(game.id, ship.id, config.publicOrigin);
+  const fields = {
+    'Optional - Override Hours Spent': airtableHours(totalSeconds),
+    // Left empty, as the template intends: text here replaces the
+    // Justification fields in the YSWS database. An update clears it (the
+    // text that Cupid used to write there).
+    'Optional - Override Hours Spent Justification': null,
+    ...justification,
+  };
   // Why it isn't a duplicate, when the duplicate check found its code elsewhere (src/duplicates.js).
   if (ship.dup_justification) fields['Optional - Override Duplicate Justification'] = ship.dup_justification;
+  // An update sends the empty ones as null, which clears them.
   if (!create) return fields;
 
   const origin = config.publicOrigin;

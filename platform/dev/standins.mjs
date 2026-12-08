@@ -643,6 +643,10 @@ export const PROGRAM_FIELDS = new Set([
   'First Name', 'Last Name', 'Email', 'Screenshot', 'Description', 'GitHub Username', 'Address (Line 1)', 'Address (Line 2)',
   'City', 'State / Province', 'Country', 'ZIP / Postal Code', 'Birthday', 'Optional - Override Hours Spent',
   'Optional - Override Hours Spent Justification', 'Optional - Override Duplicate Justification',
+  'Optional - Override Age Justification', 'Justification - Hackatime Project Name(s) + Date Range(s)',
+  'Justification - Submitter Hackatime ID', 'Justification - Lapse Links, comma-separated',
+  'Justification - Specific Technical Features', 'Justification - Deflation Justification',
+  'Justification - Alternate Tracking Method', 'Justification - Additional Justification',
 ]);
 
 /** Airtable's records API for one base: records by table, checking the token and the field names. */
@@ -713,7 +717,11 @@ export function fakeAirtable({ token, baseId, fields = PROGRAM_FIELDS } = {}) {
           if (!rec) return send(404, { error: { type: 'NOT_FOUND' } });
           const bad = check(body.fields);
           if (bad) return send(422, { error: { type: 'UNKNOWN_FIELD_NAME', message: `Unknown field name: "${bad}"` } });
-          Object.assign(rec.fields, body.fields);
+          // A null clears the field, as on Airtable.
+          for (const [k, v] of Object.entries(body.fields || {})) {
+            if (v === null) delete rec.fields[k];
+            else rec.fields[k] = v;
+          }
           return send(200, { id: m[3], fields: rec.fields });
         }
         return send(404, { error: { type: 'NOT_FOUND' } });
