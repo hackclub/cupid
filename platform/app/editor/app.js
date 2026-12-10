@@ -14,6 +14,7 @@ import { ConsolePanel } from './console.js';
 import { Runner } from './runner.js';
 import { FileTree, readDataTransfer } from './file-tree.js';
 import { initLayout } from './layout.js';
+import { initPhone } from './phone.js';
 import { loadExampleIndex } from './templates.js';
 import { buildLove, buildWebExport, unzipToProjectFiles } from './exporter.js';
 import { createShareLink } from './share.js';
@@ -43,6 +44,7 @@ export function boot(root) {
     return;
   }
   booted = true;
+  initPhone();
   init(root).catch((e) => {
     console.error(e);
     state.booting = false;

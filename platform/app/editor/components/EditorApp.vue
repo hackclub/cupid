@@ -9,6 +9,7 @@ import { onMounted, ref } from 'vue';
 import { state } from '../store.js';
 import { boot } from '../app.js';
 import EditorTopBar from './EditorTopBar.vue';
+import EditorPhoneTabs from './EditorPhoneTabs.vue';
 import EditorSidebar from './EditorSidebar.vue';
 import EditorPane from './EditorPane.vue';
 import EditorGamePanel from './EditorGamePanel.vue';
@@ -22,9 +23,11 @@ onMounted(() => boot(root.value));
 
 <template>
   <!-- layout.js sets the panes' sizes on #app (a style) and adds .resizing while a splitter is dragged.
-       While the first-run screen covers it (no projects), it's inert. -->
-  <div id="app" ref="root" :class="{ booting: state.booting, 'sidebar-hidden': !state.sidebarVisible, resizing: state.dropping }" :inert="state.firstRun || undefined">
+       While the first-run screen covers it (no projects), it's inert.
+       On a phone, data-view says which view fills the screen (phone.css). -->
+  <div id="app" ref="root" :class="{ booting: state.booting, 'sidebar-hidden': !state.sidebarVisible, resizing: state.dropping }" :data-view="state.phone ? state.phoneView : undefined" :inert="state.firstRun || undefined">
     <EditorTopBar />
+    <EditorPhoneTabs v-if="state.phone" />
     <main id="workspace">
       <EditorSidebar />
       <div class="splitter v" data-split="sidebar" role="separator" aria-orientation="vertical" aria-label="Resize file panel" tabindex="0" />

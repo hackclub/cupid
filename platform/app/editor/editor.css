@@ -1426,22 +1426,25 @@ kbd {
 #btn-share .label, #btn-export .label { display: none; }
 #app .topbar :is(#btn-share, #btn-export) { padding: 0 8px; }
 
+/* When the bar hasn't room for everything (Connect GitHub, a long name, the
+   devlog nudge), labels turn into icons one at a time until it fits:
+   EditorTopBar.vue sets data-squeeze. Their titles say what they do. */
+.topbar[data-squeeze~="github"] #btn-github .label,
+.topbar[data-squeeze~="name"] .account-name,
+.topbar[data-squeeze~="save"] #btn-save .label,
+.topbar[data-squeeze~="devlog"] #btn-publish .label,
+.topbar[data-squeeze~="brand"] :is(.brand-name, .topbar-sep) { display: none; }
+#app .topbar[data-squeeze~="github"] #btn-github,
+#app .topbar[data-squeeze~="save"] #btn-save { padding: 0 8px; }
+
 @media (max-width: 1180px) {
   .account-btn .account-name { display: none; }
   .account-btn { padding: 0 4px; }
 }
 
+/* 860 px wide or less, and a phone on its side, is the phone layout:
+   phone.css. */
 @media (max-width: 860px) {
-  .brand-name, .topbar-sep { display: none; }
-  .project-btn { max-width: 160px; }
-  #workspace { flex-direction: column; overflow-y: auto; overflow-x: hidden; }
-  .splitter { display: none; }
-  #sidebar { width: auto; height: 260px; }
-  #editor-pane { min-width: 0; min-height: 60vh; flex: none; height: 60vh; }
-  #right-pane { width: auto; flex: none; }
-  #game-panel { height: auto; }
-  #game-stage { flex: none; height: min(75vw, 70vh); }
-  #console-panel { height: 280px; flex: none; }
   .projects-layout { grid-template-columns: minmax(0, 1fr); }
   .settings-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .settings-nav { flex-direction: row; overflow-x: auto; padding: 6px 8px; }
@@ -1449,14 +1452,6 @@ kbd {
   .settings-nav .nav-spacer { display: none; }
   .setting-row { flex-wrap: wrap; gap: 10px; }
   .publish-grid { grid-template-columns: minmax(0, 1fr); }
-  #btn-publish .label { display: none; }
-}
-
-/* A narrow top bar keeps the project's name and the run controls: Share
-   and Export (both also in the command palette), the coins and Help go.
-   (#app: the skin's own display would win over a plain class.) */
-@media (max-width: 700px) {
-  #btn-help, .project-actions, #btn-share, #btn-export, #app .topbar .coins { display: none; }
 }
 
 @media (max-width: 720px) {

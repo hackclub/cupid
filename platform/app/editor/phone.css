@@ -1,0 +1,107 @@
+/* The editor on a phone or a tablet: 860 px wide or less, or a phone on its
+ * side (PHONE_QUERY in settings.js). Loaded last, after the skin.
+ *
+ * One view fills the screen at a time: the code, the game, the files or
+ * the docs (with the guide and the console). The tabs under the top bar
+ * switch between them (EditorPhoneTabs.vue), and #app's data-view says which
+ * one shows. The others are hidden but keep their size, so the game and
+ * the code editor don't resize when you switch.
+ *
+ * The top bar keeps the project, Save, Run (and Stop while a game runs);
+ * the rest is in the ⋯ menu (store.js showMoreMenu). Things you tap are at
+ * least 36 px.
+ *
+ * A rule starts with :root:root:root where the skin (portal.css, whose
+ * rules start with :root:root:not([data-contrast="high"])) sets the same
+ * thing, so it wins in both looks. */
+
+@media (max-width: 860px), (pointer: coarse) and (max-height: 500px) {
+  /* ------------------------------------------------------------ The page */
+
+  /* The editor fills the part of the page above the touch keyboard
+     (phone.js sets --vv-h and --vv-top). Pulling down at the top of the
+     code doesn't reload the page. */
+  :root:has(#app[data-view]), :root:has(#app[data-view]) body { overscroll-behavior: none; }
+  #app {
+    --header-h: 40px;
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--vv-top, 0px);
+    height: var(--vv-h, 100dvh);
+    grid-template-rows: var(--topbar-h) auto minmax(0, 1fr);
+  }
+
+  /* ------------------------------------------------------------ Top bar */
+
+  #btn-sidebar, .topbar .site-actions, .topbar .utility-actions,
+  .run-controls #btn-restart, .run-controls #btn-pause, .run-controls #btn-stop:disabled,
+  #btn-share, #btn-export, .brand-name, .topbar-sep { display: none; }
+  #app .topbar { gap: 4px; padding-right: 4px; }
+  :root:root:root .brand { padding: 0 4px 0 2px; }
+  #app .topbar .project-actions { display: flex; }
+  :root:root:root .topbar .project-btn { flex: 0 1 auto; min-width: 0; max-width: none; padding: 0 6px 0 10px; }
+  :root:root:root .topbar :is(.btn, .icon-btn, .project-btn) { height: 40px; min-height: 40px; }
+  :root:root:root .topbar .icon-btn { width: 40px; }
+  :root:root:root .topbar #btn-save { padding: 0 10px; }
+  .run-controls .run-btn .label { display: inline; }
+  :root:root:root .topbar #btn-run { padding: 0 14px 0 11px; }
+
+  /* ------------------------------------------------------------ View tabs */
+
+  #phone-views { padding: 0; gap: 0; }
+  #phone-views .panel-tabs { flex: 1; }
+  #phone-views .panel-tab { flex: 1 1 0; justify-content: center; min-width: 0; padding: 0 4px; font-size: 13px; }
+  .phone-error-dot { width: 7px; height: 7px; background: var(--red); flex: none; }
+
+  /* ------------------------------------------------------------ Views */
+
+  #workspace { position: relative; display: block; overflow: hidden; }
+  #workspace > .splitter, #right-pane > .splitter { display: none; }
+  #workspace > :is(#sidebar, #editor-pane, #right-pane) {
+    position: absolute; inset: 0; width: auto; height: auto; min-width: 0; min-height: 0; visibility: hidden;
+  }
+  #right-pane > :is(#game-panel, #console-panel) { position: absolute; inset: 0; height: auto; flex: none; visibility: hidden; }
+  /* The Files view shows the file panel even when it's off on a wide screen. */
+  #app.sidebar-hidden #sidebar { display: flex; }
+  #app[data-view="code"] #editor-pane,
+  #app[data-view="files"] #sidebar,
+  #app[data-view="game"] #game-panel,
+  #app[data-view="docs"] #console-panel { visibility: visible; }
+  #game-panel > #game-stage { flex: 1; height: auto; }
+
+  /* ------------------------------------------------------------ Touch sizes */
+
+  .tab { padding: 0 2px 0 12px; }
+  .tab .tab-close { width: 32px; height: 32px; }
+  .tree-row { height: 40px; }
+  .tree-row .row-menu { width: 36px; height: 36px; opacity: 1; }
+  :root:root:root .panel-header .icon-btn { width: 36px; height: 36px; min-height: 36px; }
+  #console-panel .panel-header :is(.input.small, .select.small) { height: 32px; }
+  #statusbar { height: 32px; }
+  .status-item { height: 28px; }
+  /* The status bar keeps the cursor and Hackatime. */
+  #status-indent, #status-lang, #status-engine { display: none; }
+  .menu { min-width: 240px; max-height: calc(var(--vv-h, 100dvh) - 16px); overflow-y: auto; }
+  .menu-item { height: 40px; }
+
+  /* ------------------------------------------------------------ Hints for a keyboard and mouse */
+
+  #game-empty-text, #editor-empty .shortcut-list, .first-run-links > span { display: none; }
+
+  /* ------------------------------------------------------------ Dialogs and notes */
+
+  .settings-nav { flex-wrap: wrap; overflow: visible; }
+  #toasts {
+    left: 8px; right: 8px; bottom: auto; align-items: stretch;
+    top: calc(var(--vv-top, 0px) + var(--vv-h, 100dvh) - 8px); transform: translateY(-100%);
+  }
+  .toast { max-width: none; }
+}
+
+/* On most phones, Save is its icon, so the project's name fits beside Run
+   and Stop. It's lit when there's something to save. */
+@media (max-width: 400px) {
+  #btn-save .label { display: none; }
+  :root:root:root .topbar #btn-save { width: 40px; padding: 0; }
+}

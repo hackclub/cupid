@@ -15,7 +15,7 @@ const needsGithub = computed(() => Boolean(state.user && state.githubRequired &&
   <div id="account-area" class="account-area">
     <button v-if="!state.user" type="button" class="btn ghost" title="Sign in with Hack Club to publish and ship" @click="signInToSite"><EditorIcon name="user" :size="14" /><span class="label">Sign in</span></button>
     <template v-else>
-      <button v-if="needsGithub" type="button" class="btn small pink" title="Connect GitHub to create repositories automatically." @click="connectGithubToSite"><EditorIcon name="github" :size="13" /><span class="label">Connect GitHub</span></button>
+      <button v-if="needsGithub" id="btn-github" type="button" class="btn small pink" title="Connect GitHub to create repositories automatically." @click="connectGithubToSite"><EditorIcon name="github" :size="13" /><span class="label">Connect GitHub</span></button>
       <a :class="['coins', { bump: state.coinsBump }]" :href="`${siteUrl()}/account`" target="_blank" rel="noopener" :title="`You have ${n} coin${n === 1 ? '' : 's'}. Spend them in the shop.`"><span class="coin" aria-hidden="true" /><span class="n">{{ n }}</span></a>
       <button type="button" class="account-btn" aria-haspopup="menu" :title="`Signed in as @${state.user.username}`" @click="showAccountMenu($event.currentTarget)">
         <span class="avatar">{{ (name || '?').slice(0, 1) }}</span><span class="account-name">{{ name }}</span>

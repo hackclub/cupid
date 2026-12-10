@@ -11,7 +11,7 @@
 
 import { h as vh, markRaw, reactive, toRaw } from 'vue';
 import { openDialog, promptDialog, confirmDialog, showMenu, toast, downloadBlob, formatBytes, isMac, modKey } from './ui.js';
-import { settings } from './settings.js';
+import { settings, PHONE_QUERY } from './settings.js';
 import { openSettings } from './settings-dialog.js';
 import { openProjects } from './projects-dialog.js';
 import { openPicker } from './palette.js';
@@ -45,6 +45,8 @@ const LS = {
   },
 };
 
+export { PHONE_QUERY };
+
 export const state = reactive({
   // The open project. Entries are markRaw: their data is never watched.
   project: null,
@@ -75,6 +77,8 @@ export const state = reactive({
   gameTitle: 'Game',
   dropping: false, // files are being dragged over the page
   assetTools: null, // the asset tools that make new files (markRaw), once they've loaded
+  phone: matchMedia(PHONE_QUERY).matches, // phone.js keeps it current
+  phoneView: 'code', // on a phone, the view that fills the screen: code | game | files | docs
 
   // The Cupid site
   user: null, // account()
@@ -404,6 +408,7 @@ export async function openFile(path, { line, focus = false, persist = true } = {
   }
   state.active = path;
   state.emptyEditor = false;
+  if (state.phone) setPhoneView('code');
 
   if (assets.toolFor(path)) {
     editor.hide();
@@ -899,6 +904,7 @@ export async function run({ focus = settings.get('focusGameOnRun') } = {}) {
     toast('Add a main.lua to run the game.', { type: 'error' });
     return;
   }
+  if (state.phone) setPhoneView('game');
   if (settings.get('clearConsoleOnRun')) consolePanel.clear();
   consolePanel.separator(`Run · ${new Date().toLocaleTimeString()}`);
   state.errors.clear();
@@ -1243,7 +1249,17 @@ export function setSidebarVisible(visible, persist = true) {
 }
 
 export function toggleSidebar() {
-  setSidebarVisible(!state.sidebarVisible);
+  if (state.phone) setPhoneView(state.phoneView === 'files' ? 'code' : 'files');
+  else setSidebarVisible(!state.sidebarVisible);
+}
+
+/** On a phone: show one view (code, game, files or docs). Focus in the
+ *  view it leaves goes, so the touch keyboard closes. */
+export function setPhoneView(view) {
+  if (view === state.phoneView) return;
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && focused.closest('#workspace')) focused.blur();
+  state.phoneView = view;
 }
 
 /** Returns true when the event was a shortcut (and has been handled). */
@@ -1373,6 +1389,8 @@ export async function publish() {
     const errors = await reportCompat(files);
     if (errors) toast(`${errors} part${errors === 1 ? '' : 's'} of this game won't work on the web. See the console.`, { type: 'error', timeout: 6000 });
   }
+  // A hidden game may not draw, and the screenshot waits for its next frame.
+  if (state.phone && isActiveRun(state.runState)) setPhoneView('game');
   const res = await publishDialog({ project: toRaw(state.project), files, screenshot: () => parts.runner.screenshot() });
   refreshPublished();
   refreshUser();
@@ -1397,21 +1415,44 @@ export function connectGithubToSite() {
   }).catch((e) => toast(e.message, { type: 'error' }));
 }
 
-export function showAccountMenu(anchor) {
+/** The account menu's items, without Sign out (the ⋯ menu has them too). */
+function accountItems() {
   const user = state.user;
-  if (!user) return;
   const p = state.project && published(state.project.id);
   const pending = (state.ysws?.ships || []).filter((x) => x.status === 'pending').length;
   const n = coins();
   const needsGh = state.githubRequired && !user.github;
-  showMenu(anchor, [
+  return [
     { heading: `@${user.username}${user.verified === false ? ' · not verified yet' : ''}` },
     needsGh ? { label: 'Connect GitHub', icon: 'github', shortcut: 'required', action: connectGithubToSite } : null,
     p ? { label: 'This game\'s page (ship it here)', icon: 'rocket', action: () => window.open(p.url, '_blank', 'noopener') } : null,
     { label: 'Your games and ships', icon: 'user', shortcut: pending ? `${pending} in review` : undefined, action: () => openSite('/account') },
     { label: `Shop · ${n} coin${n === 1 ? '' : 's'}`, icon: 'coin', action: () => openSite('/shop') },
+  ];
+}
+
+const signOutItem = () => ({ label: 'Sign out', icon: 'logOut', action: () => signOut() });
+
+export function showAccountMenu(anchor) {
+  if (!state.user) return;
+  showMenu(anchor, [...accountItems(), '-', signOutItem()].filter(Boolean));
+}
+
+/** On a phone, the top bar's ⋯ button: what doesn't fit on the bar. */
+export function showMoreMenu(anchor) {
+  const user = state.user;
+  showMenu(anchor, [
+    { label: 'Post devlog', icon: 'pencil', shortcut: state.devlogNudge || undefined, action: publish },
+    { label: 'Copy share link', icon: 'link', action: share },
+    { label: 'Download .love', icon: 'package', action: exportLove },
+    { label: 'Export for web (.zip for itch.io)', icon: 'globe', action: exportWeb },
     '-',
-    { label: 'Sign out', icon: 'logOut', action: () => signOut() },
+    ...(user ? accountItems() : [{ label: 'Sign in', icon: 'user', action: signInToSite }]),
+    '-',
+    { label: 'Help', icon: 'help', action: () => showHelpMenu(anchor) },
+    { label: 'Settings', icon: 'settings', action: () => showSettings() },
+    user ? '-' : null,
+    user ? signOutItem() : null,
   ].filter(Boolean));
 }
 

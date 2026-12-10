@@ -9,6 +9,7 @@ import type { Component } from 'vue';
 import '~/editor/editor.css';
 import '~/editor/assets/assets.css';
 import '~/editor/portal.css';
+import '~/editor/phone.css';
 import EditorLoading from '~/editor/components/EditorLoading.vue';
 
 definePageMeta({ layout: false });
@@ -17,6 +18,9 @@ useHead({
   meta: [
     { name: 'description', content: 'Make LÖVE 12 games in your browser: code, sprites, sound effects and music. Ship them for the Cupid YSWS.' },
     { name: 'color-scheme', content: 'dark light' },
+    // On a phone, the touch keyboard shrinks the page instead of covering
+    // it, where the browser can (app/editor/phone.js).
+    { name: 'viewport', content: 'width=device-width, initial-scale=1, interactive-widget=resizes-content' },
   ],
   // The saved theme, before the first paint (see app/editor/settings.js).
   script: [{ innerHTML: THEME, tagPosition: 'head' }],

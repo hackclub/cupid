@@ -10,6 +10,10 @@ const OLD_KEYS = ['smitten.settings']; // the project's earlier name
 // site this copy of the editor belongs to isn't a preference.
 const FIXED = new Set(['platformUrl']);
 
+/** The editor on a phone or a tablet, one view at a time (phone.css): 860 px
+ * wide or less, or a touch screen 500 px tall or less (a phone on its side). */
+export const PHONE_QUERY = '(max-width: 860px), (pointer: coarse) and (max-height: 500px)';
+
 export const DEFAULTS = {
   // Appearance
   theme: 'system',          // 'system' | 'light' | 'dark'
@@ -18,7 +22,7 @@ export const DEFAULTS = {
   // Editor
   tabSize: 2,
   insertSpaces: true,
-  wordWrap: false,
+  wordWrap: matchMedia(PHONE_QUERY).matches, // on by default on a phone or a tablet
   lineNumbers: true,
   highlightActiveLine: true,
   closeBrackets: true,

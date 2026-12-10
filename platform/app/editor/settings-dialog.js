@@ -83,6 +83,7 @@ export function openSettings({ section = 'appearance', shortcutGroups = [] } = {
     title: 'Settings',
     body,
     className: 'settings-dialog',
-    onOpen: () => body.querySelector('.settings-search input')?.focus(),
+    // Not on a touch screen: there, focus in a field brings up the keyboard.
+    onOpen: () => { if (!matchMedia('(pointer: coarse)').matches) body.querySelector('.settings-search input')?.focus(); },
   }).finally(() => app.unmount());
 }
