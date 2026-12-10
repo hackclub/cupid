@@ -150,7 +150,7 @@ const plural = (n: number, one: string, many: string) => `${formatCount(n)} ${n 
         <button type="button" class="c-btn small" @click="load">Try again</button>
       </p>
       <p v-else-if="!items.length" class="notes-empty">
-        Nothing yet. Ship reviews, likes, comments and shop orders show up here.
+        No news yet, check back later!
       </p>
       <ul v-else class="notes-list">
         <li v-for="n in items" :key="n.id" :class="['note', { unread: n.unread }]">
