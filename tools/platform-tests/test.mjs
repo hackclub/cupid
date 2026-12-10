@@ -3061,6 +3061,23 @@ async function finalRejectTests() {
     assert.equal(r.status, 409);
     assert.equal(r.data.code, 'rejected');
   });
+
+  await test('the games list leaves out games whose last ship needs changes or was rejected', async () => {
+    const listed = async (mk) => (await call('GET', `/api/games?user=${mk.p.username}`)).data.games.some((g) => g.id === mk.id);
+    assert.equal(await listed(m), false);
+    assert.equal((await call('GET', `/api/games/${m.id}`)).status, 200);
+    const back = await maker('sent-back');
+    back.ht.add(back.project, 2 * HOUR);
+    let r = await ship(back);
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal(await listed(back), true);
+    r = await reject(reviewer, r.data.ship.id, { feedback: 'The game crashes when you reach level 2.', auditNote: 'It crashed on level 2.' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(await listed(back), false);
+    r = await ship(back);
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal(await listed(back), true);
+  });
 }
 
 async function notificationTests() {

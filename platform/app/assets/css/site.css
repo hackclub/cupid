@@ -673,7 +673,6 @@ img.avatar { display: inline-block; }
 .card-title { font: bold 13px/1.3 var(--font-ui); color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card:hover .card-title { color: var(--link-hover); text-decoration: underline; }
 .card-meta { font-size: 11px; color: var(--fg-muted); display: flex; gap: 4px 8px; align-items: center; flex-wrap: wrap; }
-.card-badge { position: absolute; top: 5px; left: 5px; z-index: 1; }
 .card.skeleton .thumb, .card.skeleton .line { background: var(--surface-3); border-color: transparent; animation: shimmer 1.1s ease-in-out infinite alternate; }
 .card.skeleton .thumb::after { display: none; }
 .card.skeleton .line { height: 10px; width: 60%; margin-top: 5px; border-radius: 2px; }

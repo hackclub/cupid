@@ -395,7 +395,8 @@ function selectGameFor(user, n) {
 /**
  * GET /api/games?sort=new|popular|liked|shipped&q=&user=&limit=&cursor=.
  * While the gallery is closed, the list is empty (with `gallery` saying
- * so), except for admins and for one person's games (profiles).
+ * so), except for admins and for one person's games (profiles). Games whose
+ * last ship needs changes or was rejected aren't listed.
  */
 export async function listGames(ctx) {
   const { url } = ctx;
@@ -409,8 +410,11 @@ export async function listGames(ctx) {
   const gallery = await galleryState();
   if (!gallery.open && !username && !isAdmin(ctx)) return json({ sort, q, games: [], next: null, gallery });
 
-  // Unlisted games (not shipped yet) are only on their own page.
-  const where = ["g.status = 'public'", 'g.listed', "u.status = 'active'"];
+  // Unlisted games (not shipped yet) are only on their own page. So are
+  // games whose last ship a reviewer sent back or an admin rejected, until
+  // they're shipped again.
+  const where = ["g.status = 'public'", 'g.listed', "u.status = 'active'",
+    "(SELECT s.status FROM ships s WHERE s.game_id = g.id ORDER BY s.created_at DESC, s.id DESC LIMIT 1) IS DISTINCT FROM 'rejected'"];
   const user = currentUser(ctx);
   const binds = user ? [user.id] : [];
   if (q) {

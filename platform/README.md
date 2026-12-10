@@ -676,7 +676,7 @@ or admin's session, or `ADMIN_TOKEN`.
 | Endpoint | Who | What |
 | --- | --- | --- |
 | `GET /api/config` | anyone | The editor's URL and origins, the player's origin, limits, the YSWS rules (`ysws: {shipMinHours, coinsPerHour, maxMultiplier, …}`), `gallery: {open}`, and which features are turned on |
-| `GET /api/games?sort=new\|popular\|liked\|shipped&q=&user=&limit=&cursor=` | anyone | Public games, each with `likes` (and `liked` when you're signed in), plus `gallery`. Empty while the gallery is closed, except with `user=` and for admins |
+| `GET /api/games?sort=new\|popular\|liked\|shipped&q=&user=&limit=&cursor=` | anyone | Public games, each with `likes` (and `liked` when you're signed in), plus `gallery`. Not games whose last ship needs changes or was rejected. Empty while the gallery is closed, except with `user=` and for admins |
 | `POST /api/games` | session or editor | Publish: multipart `meta` (`{title, description, engineVersion, remixOf, hackatimeProject}`), `game` (the .love), `thumbnail` (PNG) |
 | `GET /api/games/<id>` | anyone | A game with `likes`, `comments` (how many), `liked` when you're signed in, and `owner.avatar`; plus `hackatimeProjects`, `trackedSeconds` and `shippedSeconds` for its owner |
 | `PUT /api/games/<id>` | owner | Publish an update (same form; if there's no thumbnail, the old one is kept) |

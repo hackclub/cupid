@@ -15,9 +15,7 @@ const meta = computed(() => {
 
 <template>
   <NuxtLink class="card c-card" :to="`/play/${game.id}`">
-    <GameThumb :game="game">
-      <span v-if="game.approvedHours > 0" class="card-badge c-chip green">Shipped</span>
-    </GameThumb>
+    <GameThumb :game="game" />
     <div class="card-body">
       <h3 class="card-title" :title="game.title">{{ game.title }}</h3>
       <p v-if="meta.length" class="card-meta">
