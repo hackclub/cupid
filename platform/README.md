@@ -127,8 +127,11 @@ To try running the player on its own host (described below), add
   justification), and feedback for the maker. The hours start at what
   Hackatime tracked; fewer hours need a deflation justification, and more
   hours need a reason. To mark a ship as **Needs changes**, the reviewer
-  must write feedback and justification notes. Nobody can review their own
-  ship.
+  must write feedback and justification notes. An admin can also
+  **Reject** a game (Stardance's permanent rejection): the same feedback
+  and notes, and the game can't be shipped again (`ships.final`, migration
+  0018). Reviewers who think a game should go send it to an admin. Nobody
+  can review their own ship.
 - **Hackatime's trust level** is kept on the account each time Hackatime
   answers. When Hackatime bans an account, its waiting ships leave the queue
   with a note for the maker and a flag for admins, and it can't ship or
@@ -147,6 +150,17 @@ To try running the player on its own host (described below), add
   shipping.
 - **Likes:** people who are signed in can like a game once, but not their
   own. The gallery can sort by likes. Likes and plays never earn coins.
+- **Notifications:** the envelope in the banner lists the latest 20 things
+  that happened to you: a ship approved, sent back or rejected, a comment
+  or a like on your game, an order sent or refused, and coins an admin gave
+  or took. The
+  rules are Stardance's: nobody is told about what they did themselves,
+  opening the list reads everything, and likes on one game join one row
+  until you read it (liking again after an unlike says nothing). Reviewers
+  and admins aren't named, as in the Slack DMs. A notification goes with
+  its game or comment, and one about a hidden comment, or a comment by a
+  banned account, isn't listed. The banner asks for the count every two
+  minutes while the page is in view. Nothing is emailed.
 - **Comments:** people who are signed in can comment under a game (1 to
   1000 characters of plain text, `COMMENT_LIMIT_PER_HOUR` an hour). The
   author, the game's owner and admins can delete a comment. Anyone who is
@@ -511,6 +525,7 @@ platform/
   src/account.js      the account, sessions, the editor's sign-in, profiles
   src/games.js        publishing, playing, listing (and whether the gallery is open), likes, reporting, settings, the source page
   src/comments.js     comments, and their reports
+  src/notifications.js the envelope in the banner
   src/devlogs.js      devlogs and their screenshots
   src/ships.js        shipping and review
   src/ledger.js       coins
@@ -689,12 +704,15 @@ or admin's session, or `ADMIN_TOKEN`.
 | `GET/POST /api/auth/signup` | after Hack Club | Whether a sign-in is waiting for a username; `{username, displayName}` |
 | `POST /api/auth/signout` | session | |
 | `POST /api/auth/editor/code`, `/token`; `DELETE /token` | session; editor origin; editor | Signing in from the editor (the same as in Smitten; the popup posts `{type: 'cupid-sign-in', state, code}`) |
-| `GET /api/account` | session or editor | `{user: {username, displayName, avatar, hackclub, hackatime, verified, verification, yswsEligible, hackatimeBanned, role, coins, createdAt}, via, eligible}` |
+| `GET /api/account` | session or editor | `{user: {username, displayName, avatar, hackclub, hackatime, verified, verification, yswsEligible, hackatimeBanned, role, coins, createdAt, notifications}, via, eligible}`; `notifications` is how many are unread |
 | `PATCH, DELETE /api/account` | session | Change the display name; delete the account (`{confirm: username}`) |
 | `PUT, DELETE /api/account/avatar` | session | Upload an avatar (the PNG as the body); remove it. Both answer `{avatar}` |
 | `GET /api/account/ysws` | session or editor | `{coins, verification, eligible, hackatime, ships, minHours, coinsPerHour, siteUrl}` for the editor |
 | `GET /api/account/games`, `/ships`, `/ledger` | session or editor | |
 | `GET /api/account/orders`, `/sessions`; `DELETE /sessions/<id>`; `POST /sessions/revoke-others` | session | |
+| `GET /api/account/notifications` | session | `{notifications, unread}`: the latest 20, each `{id, type, unread, createdAt, link, title, actor, count, coins, delta, refund, item, text}` |
+| `GET /api/account/notifications/unread` | session | `{unread}` |
+| `POST /api/account/notifications/read` | session | Marks them all read; answers `{unread: 0}` |
 | `POST /api/account/claim` | session or editor | Smitten's editor uses this to claim old games; here it always returns nothing |
 | `POST /api/account/hackclub/refresh` | session | Fetch the verification status from Hack Club again |
 | `DELETE /api/account/hackatime` | session or editor | |
@@ -704,7 +722,7 @@ or admin's session, or `ADMIN_TOKEN`.
 | `POST /api/heartbeats/claim` (`{guest}`) | session or editor | Moves a guest's heartbeats to the account: `{moved}` |
 | `POST /api/heartbeats/projects` (`{guest?, projects: [...]}`) | editor, session or guest token | `{projects: {name: seconds}}`: tracked coding time per project name (kept heartbeats + Hackatime stats when connected) |
 | `GET /api/review/queue`; `GET /api/review/ships/<id>` | staff | |
-| `POST /api/review/ships/<id>/claim`, `/release`, `/approve` (`{hours, justification, multiplier, feedback}`), `/reject` (`{feedback}`) | staff | |
+| `POST /api/review/ships/<id>/claim`, `/release`, `/approve` (`{hours, justification, multiplier, feedback}`), `/reject` (`{feedback, auditNote, final}`; `final: true` is admin-only) | staff | |
 | `GET /api/admin/stats`, `/users?q=&role=`, `/users/<name>`, `/reports` (`{games, comments}`), `/log`, `/sync`, `/addresses`, `/request` | admin | |
 | `GET /api/admin/analytics/activity`, `/growth`, `/review`, `/economy` (`?from=YYYY-MM-DD&to=YYYY-MM-DD`, UTC days; the last 30 days by default) | admin | Admin › Overview's charts: each answers its range, the same number of days before it, and the weeks since the first account. A user counts toward DAU on a day with 15+ minutes of coding time |
 | `POST /api/admin/users/<name>/role`, `/ban`, `/unban`, `/coins`; `DELETE /api/admin/users/<name>`, `/users/<name>/avatar` | admin | |

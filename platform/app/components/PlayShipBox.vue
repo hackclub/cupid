@@ -18,6 +18,8 @@ const shipButton = ref<HTMLButtonElement | null>(null);
 
 const pending = computed(() => ships.value.find((s) => s.status === 'pending'));
 const last = computed(() => ships.value.find((s) => s.status !== 'pending'));
+// An admin rejected the game for good: it can't be shipped again.
+const rejected = computed(() => ships.value.find((s) => s.final));
 const min = computed(() => props.config.ysws.shipMinHours);
 const newH = computed(() => (props.game.newSeconds ?? Math.max(0, (props.game.trackedSeconds || 0) - (props.game.shippedSeconds || 0))) / 3600);
 const hackatimeUrl = computed(() => `/auth/hackatime?next=${encodeURIComponent(route.path)}`);
@@ -122,10 +124,11 @@ async function ship() {
       <p class="fine">{{ loadError || 'Loading…' }}</p>
     </template>
     <template v-else>
-      <h2>{{ pending ? 'Waiting for review' : 'Ship it' }}</h2>
+      <h2>{{ pending ? 'Waiting for review' : rejected ? 'Rejected' : 'Ship it' }}</h2>
       <template v-if="pending">
         <p class="mt-8">You shipped {{ hoursText(pending.hours) }} of new time {{ timeAgo(pending.createdAt) }}. A reviewer will play it soon.</p>
       </template>
+      <div v-else-if="rejected" class="notice bad mt-8"><b>An admin rejected this game, so you can’t ship it again. Reason: </b>{{ rejected.feedback || '' }}</div>
       <div v-else-if="user?.hackatimeBanned" class="notice bad mt-8">Hackatime has banned your account, so you can’t ship games or order from the shop here.</div>
       <template v-else>
         <div v-if="last?.status === 'rejected'" class="notice bad mt-8"><b>Your last ship needs changes: </b>{{ last.feedback || '' }}</div>

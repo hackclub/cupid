@@ -61,6 +61,7 @@ import {
   adminBan, adminUnban, adminDeleteUser, adminAdjustCoins, adminRemoveAvatar, adminBanAddress, adminUnbanAddress, adminAddressBans,
   adminLog, adminSync, adminSyncRetry, adminRequestInfo, adminRestoreComment, adminGallery,
 } from './admin.js';
+import { countNotifications, listNotifications, readNotifications } from './notifications.js';
 import { analyticsActivity, analyticsGrowth, analyticsReview, analyticsEconomy } from './analytics.js';
 import { startSyncWorker, stopSyncWorker } from './airtable.js';
 import { startLoopsWorker, stopLoopsWorker } from './loops.js';
@@ -137,6 +138,9 @@ const API = [
   ['GET', /^\/api\/account\/ships$/, myShips],
   ['GET', /^\/api\/account\/orders$/, myOrders],
   ['GET', /^\/api\/account\/ysws$/, myYsws],
+  ['GET', /^\/api\/account\/notifications$/, listNotifications],
+  ['GET', /^\/api\/account\/notifications\/unread$/, countNotifications],
+  ['POST', /^\/api\/account\/notifications\/read$/, readNotifications],
   ['POST', /^\/api\/account\/hackclub\/refresh$/, hackclub.refreshStatus],
   ['DELETE', /^\/api\/account\/hackatime$/, hackatime.disconnect],
   ['DELETE', /^\/api\/account\/github$/, githubrepos.disconnect],

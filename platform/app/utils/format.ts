@@ -69,8 +69,12 @@ export const STATUS_CHIP: Record<string, [string, string]> = {
   pending: ['Waiting for review', 'yellow'],
   approved: ['Approved', 'green'],
   rejected: ['Needs changes', 'bad'],
+  final: ['Rejected', 'bad'],
   fulfilled: ['Sent', 'green'],
 };
+
+/** A ship's key in STATUS_CHIP: 'final' when an admin rejected its game for good. */
+export const shipStatus = (s: { status: string; final?: boolean }) => (s.final ? 'final' : s.status);
 
 /** A shop order's status as you see it on your account (a rejected order is refunded). */
 export const ORDER_STATUS: Record<string, [string, string]> = {

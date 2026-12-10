@@ -46,9 +46,10 @@ async function loadQueue() {
   }
 }
 
+const DECIDED: Record<string, string> = { approved: 'approved', rejected: 'sent back', final: 'rejected' };
 function queueMeta(s: any, decided: boolean) {
   return decided
-    ? `${s.flag === 'hackatime-banned' ? 'out of the queue (Hackatime ban)' : s.status} · ${s.reviewer || ''} · ${timeAgo(s.reviewedAt)}`
+    ? `${s.flag === 'hackatime-banned' ? 'out of the queue (Hackatime ban)' : DECIDED[shipStatus(s)] || s.status} · ${s.reviewer || ''} · ${timeAgo(s.reviewedAt)}`
     : `${hoursText(s.hours)} · ${s.owner.displayName} · ${timeAgo(s.createdAt)}${s.claimedBy && !s.claimedByYou ? ` · opened by ${s.claimedBy}` : ''}`;
 }
 
@@ -267,7 +268,7 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
           <div class="row between">
             <div>
               <div class="row mb-8">
-                <StatusChip :status="data.ship.status" />
+                <StatusChip :status="shipStatus(data.ship)" />
                 <span class="c-chip blue">v{{ data.ship.gameVersion }}</span>
                 <span class="c-chip blue">{{ lastApproved ? 'Update · ' : '' }}{{ hoursText(data.ship.hours) }}</span>
                 <span v-if="data.claim && !data.claim.byYou" class="c-chip orange">Opened by {{ data.claim.by }}</span>
@@ -277,6 +278,7 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
               <h2><NuxtLink v-if="data.game" :to="`/play/${data.game.id}`">{{ data.ship.gameTitle }}</NuxtLink><template v-else>{{ data.ship.gameTitle }}</template></h2>
             </div>
             <div class="row">
+              <NuxtLink v-if="data.game" class="c-btn small" :to="`/play/${data.game.id}`"><Icon name="play" :size="14" />Game page</NuxtLink>
               <NuxtLink v-if="data.game" class="c-btn small" :to="`/play/${data.game.id}/source`"><Icon name="code" :size="14" />Source</NuxtLink>
               <a class="c-btn small" :href="data.ship.fileUrl" download><Icon name="download" :size="14" />Shipped .love</a>
             </div>
@@ -414,7 +416,7 @@ const day = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { year
             <div class="list mt-16">
               <div v-for="(s, i) in earlier" :key="i" class="list-row">
                 <div><div class="title">{{ s.gameTitle }} v{{ s.gameVersion }}</div><div class="meta">{{ earlierMeta(s) }}</div></div>
-                <StatusChip :status="s.status" />
+                <StatusChip :status="shipStatus(s)" />
               </div>
             </div>
           </div>

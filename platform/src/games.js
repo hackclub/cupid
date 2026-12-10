@@ -5,6 +5,7 @@
 
 import { HttpError, json, readJson, readOptionalJson, withPublicCors } from './http.js';
 import { db, newId, nextId, rateLimit, ID_PATTERN } from './db.js';
+import { notifyLike } from './notifications.js';
 import { actorKey, avatarUrl, currentUser, hasRole, ipHash, isAdminToken, lockUser, requireUser } from './auth.js';
 import { readFile, save, serveFile, storeWith, sweepSoon } from './storage.js';
 import { MAX_TEXT_BYTES, inspectZip, readEntry } from './zip.js';
@@ -541,8 +542,12 @@ export async function likeGame(ctx, id) {
   const liked = typeof body.liked === 'boolean' ? body.liked
     : !await db.get('SELECT 1 FROM likes WHERE game_id = $1 AND user_id = $2', id, user.id);
   try {
-    if (liked) await db.run('INSERT INTO likes (game_id, user_id, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', id, user.id, Date.now());
-    else await db.run('DELETE FROM likes WHERE game_id = $1 AND user_id = $2', id, user.id);
+    if (liked) {
+      await db.tx(async () => {
+        const added = await db.get('INSERT INTO likes (game_id, user_id, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING game_id', id, user.id, Date.now());
+        if (added) await notifyLike(row.owner_id, user.id, row);
+      });
+    } else await db.run('DELETE FROM likes WHERE game_id = $1 AND user_id = $2', id, user.id);
   } catch (e) {
     if (e.code === '23503') throw new HttpError(404, "This game doesn't exist, or it was deleted.");
     throw e;

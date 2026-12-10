@@ -481,6 +481,8 @@ async function main() {
     await slackTests();
     await githubTests();
     await loopsTests();
+    await notificationTests();
+    await finalRejectTests();
     await migrationTests();
     await fileChecks('PostgreSQL');
     await stopSite();
@@ -1285,6 +1287,7 @@ async function tests() {
     r = await call('POST', `/api/review/ships/${ship.id}/reject`, { session: rev2.session, body: { feedback: 'The game crashes on level 2.', auditNote: 'Crashed twice on level 2.' } });
     assert.equal(r.status, 200);
     assert.equal(r.data.ship.auditNote, 'Crashed twice on level 2.');
+    assert.equal(r.data.ship.final, false);
     const mine = await call('GET', `/api/games/${game.id}/ships`, { session: ada.session });
     assert.equal(mine.data.ships[0].feedback, 'The game crashes on level 2.');
     // The notes are internal: the maker never sees them.
@@ -3013,6 +3016,209 @@ async function loopsTests() {
     const u = await eventually(async () => { const x = await userOf(p); return x.loops_due_at === null && x; }, 'the sync to finish');
     assert.equal(u.loops_error, null);
     assert.equal(rowsOf(p.who).length, 1);
+  });
+}
+
+async function finalRejectTests() {
+  section('Rejecting a game for good');
+  const reviewer = await person(uniqueName('rev-final'));
+  assert.equal((await call('POST', `/api/admin/users/${reviewer.username}/role`, { token: ADMIN, body: { role: 'reviewer' } })).status, 200);
+  const admin = await person(uniqueName('adm-final'));
+  assert.equal((await call('POST', `/api/admin/users/${admin.username}/role`, { token: ADMIN, body: { role: 'admin' } })).status, 200);
+  const m = await maker('final');
+  const body = { feedback: 'This is the starter game with new colors.', auditNote: 'Same code as the starter game.', final: true };
+  const reject = (p, id, b) => call('POST', `/api/review/ships/${id}/reject`, { session: p.session, body: b });
+
+  await test('only an admin can reject a game for good, with a reason', async () => {
+    m.ht.add(m.project, 2 * HOUR);
+    let r = await ship(m);
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    const id = r.data.ship.id;
+    r = await reject(reviewer, id, body);
+    assert.equal(r.status, 403);
+    assert.equal(r.data.code, 'admin-only');
+    r = await reject(admin, id, { ...body, feedback: '' });
+    assert.equal(r.status, 422);
+    assert.equal(r.data.field, 'feedback');
+    r = await reject(admin, id, body);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.ship.status, 'rejected');
+    assert.equal(r.data.ship.final, true);
+    assert.equal((await reject(admin, id, body)).data.code, 'decided');
+  });
+
+  await test('its maker sees why, gets a notification, and can’t ship the game again', async () => {
+    const [mine] = (await call('GET', `/api/games/${m.id}/ships`, { session: m.p.session })).data.ships;
+    assert.equal(mine.final, true);
+    assert.equal(mine.feedback, body.feedback);
+    assert.equal(mine.auditNote, undefined);
+    const [n] = (await call('GET', '/api/account/notifications', { session: m.p.session })).data.notifications;
+    assert.equal(n.type, 'ship-rejected');
+    assert.equal(n.text, body.feedback);
+    assert.equal(n.link, `/play/${m.id}`);
+    m.ht.add(m.project, 2 * HOUR);
+    const r = await ship(m);
+    assert.equal(r.status, 409);
+    assert.equal(r.data.code, 'rejected');
+  });
+}
+
+async function notificationTests() {
+  section('Notifications (the envelope in the banner)');
+  const reviewer = await person(uniqueName('rev-note'));
+  assert.equal((await call('POST', `/api/admin/users/${reviewer.username}/role`, { token: ADMIN, body: { role: 'reviewer' } })).status, 200);
+  const act = (id, action, body) => call('POST', `/api/review/ships/${id}/${action}`, { session: reviewer.session, body });
+  const notes = async (p) => {
+    const r = await call('GET', '/api/account/notifications', { session: p.session });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    return r.data;
+  };
+  const unread = async (p) => (await call('GET', '/api/account', { session: p.session })).data.user.notifications;
+  const read = (p) => call('POST', '/api/account/notifications/read', { session: p.session });
+  const like = (p, id, liked = true) => call('POST', `/api/games/${id}/like`, { session: p.session, body: { liked } });
+  const m = await maker('note');
+  await listGame(m.id);
+
+  await test('a reviewer sending a ship back, then approving it, tells its maker, without naming the reviewer', async () => {
+    assert.equal(await unread(m.p), 0);
+    assert.deepEqual(await notes(m.p), { notifications: [], unread: 0 });
+    m.ht.add(m.project, 2 * HOUR);
+    let r = await ship(m);
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    r = await act(r.data.ship.id, 'reject', { feedback: 'The game crashes on level 2.', auditNote: 'Crashed twice on level 2.' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(await unread(m.p), 1);
+    let [n] = (await notes(m.p)).notifications;
+    assert.equal(n.type, 'ship-returned');
+    assert.equal(n.title, 'note game');
+    assert.equal(n.text, 'The game crashes on level 2.');
+    assert.equal(n.link, `/play/${m.id}`);
+    assert.equal(n.actor, null);
+    assert.equal(n.unread, true);
+    m.ht.add(m.project, HOUR);
+    r = await ship(m);
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    r = await act(r.data.ship.id, 'approve', { feedback: 'Fixed, and fun.', features: FEATURES, auditNote: AUDIT });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const data = await notes(m.p);
+    assert.equal(data.unread, 2);
+    [n] = data.notifications;
+    assert.equal(n.type, 'ship-approved');
+    assert.equal(n.actor, null);
+    assert.equal(n.text, 'Fixed, and fun.');
+    assert.ok(n.coins > 0);
+    assert.equal(n.coins, (await call('GET', '/api/account', { session: m.p.session })).data.user.coins);
+    // Nothing reached the reviewer.
+    assert.equal(await unread(reviewer), 0);
+  });
+
+  await test('opening the list reads everything; the count can be asked for alone', async () => {
+    assert.deepEqual((await call('GET', '/api/account/notifications/unread', { session: m.p.session })).data, { unread: 2 });
+    const r = await read(m.p);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual(r.data, { unread: 0 });
+    const data = await notes(m.p);
+    assert.equal(data.unread, 0);
+    assert.equal(data.notifications.length, 2);
+    assert.ok(data.notifications.every((x) => !x.unread));
+    assert.equal(await unread(m.p), 0);
+  });
+
+  const fan = await person(uniqueName('nfan'));
+  const fan2 = await signUp();
+  const fan3 = await signUp();
+  await test('likes on one game join one row until it’s read; liking again, or your own game, says nothing', async () => {
+    assert.equal((await like(fan, m.id)).status, 200);
+    assert.equal((await like(fan2, m.id)).status, 200);
+    await like(fan, m.id, false);
+    await like(fan, m.id);
+    await like(m.p, m.id);
+    let likes = (await notes(m.p)).notifications.filter((x) => x.type === 'like');
+    assert.equal(likes.length, 1);
+    assert.equal(likes[0].count, 2);
+    assert.equal(likes[0].actor.username, fan2.username);
+    assert.equal(likes[0].title, 'note game');
+    assert.equal(likes[0].link, `/play/${m.id}`);
+    assert.equal(likes[0].text, null);
+    assert.equal(await unread(m.p), 1);
+    await read(m.p);
+    await like(fan3, m.id);
+    await like(fan2, m.id, false);
+    await like(fan2, m.id);
+    likes = (await notes(m.p)).notifications.filter((x) => x.type === 'like');
+    assert.deepEqual(likes.map((x) => [x.count, x.unread, x.actor.username]), [[1, true, fan3.username], [2, false, fan2.username]]);
+    assert.equal(await unread(fan), 0);
+  });
+
+  await test('a comment tells the game’s owner; a deleted one, a banned author’s, or your own doesn’t show', async () => {
+    await read(m.p);
+    const post = (p, body) => call('POST', `/api/games/${m.id}/comments`, { session: p.session, body: { body } });
+    const first = (await post(fan, 'Level 3 is   great!')).data.comment;
+    assert.equal((await post(m.p, 'Thanks!')).status, 201);
+    let data = await notes(m.p);
+    assert.equal(data.unread, 1);
+    const [n] = data.notifications;
+    assert.equal(n.type, 'comment');
+    assert.equal(n.text, 'Level 3 is great!');
+    assert.equal(n.actor.username, fan.username);
+    assert.equal(n.link, `/play/${m.id}#comments`);
+    const long = (await post(fan3, 'x'.repeat(300))).data.comment;
+    assert.ok(long);
+    assert.equal((await notes(m.p)).notifications[0].text.length, 140);
+    assert.equal((await call('DELETE', `/api/comments/${first.id}`, { session: fan.session })).status, 200);
+    assert.equal((await call('POST', `/api/admin/users/${fan3.username}/ban`, { token: ADMIN, body: { reason: 'spam' } })).status, 200);
+    data = await notes(m.p);
+    assert.equal(data.unread, 0);
+    assert.ok(!data.notifications.some((x) => x.type === 'comment'));
+    // The banned person's like row stays, without their name.
+    const lone = data.notifications.find((x) => x.type === 'like' && x.count === 1);
+    assert.equal(lone.actor, null);
+  });
+
+  await test('coins from an admin, and orders sent or refused, say so', async () => {
+    const p = await person(uniqueName('nshop'));
+    assert.equal((await call('POST', `/api/admin/users/${p.username}/coins`, { token: ADMIN, body: { delta: 40, note: 'Prize for the jam' } })).status, 200);
+    const item = (await call('POST', '/api/admin/shop/items', { token: ADMIN, body: { name: 'Note stickers', price: 15 } })).data.item;
+    const o1 = (await call('POST', `/api/shop/items/${item.id}/order`, { session: p.session })).data.order;
+    const o2 = (await call('POST', `/api/shop/items/${item.id}/order`, { session: p.session })).data.order;
+    assert.equal((await call('POST', `/api/admin/orders/${o1.id}/reject`, { token: ADMIN, body: { note: 'Out of stock.' } })).status, 200);
+    assert.equal((await call('POST', `/api/admin/orders/${o2.id}/fulfil`, { token: ADMIN, body: { note: 'Tracking 1Z999' } })).status, 200);
+    const data = await notes(p);
+    assert.equal(data.unread, 3);
+    assert.deepEqual(data.notifications.map((x) => [x.type, x.item, x.refund, x.delta, x.text, x.link, x.actor]), [
+      ['order-sent', 'Note stickers', null, null, 'Tracking 1Z999', '/account#orders', null],
+      ['order-refused', 'Note stickers', 15, null, 'Out of stock.', '/account#orders', null],
+      ['coins', null, null, 40, 'Prize for the jam', '/account#coins', null],
+    ]);
+  });
+
+  await test('only you can see or read your notifications, from the site', async () => {
+    for (const path of ['/api/account/notifications', '/api/account/notifications/unread']) {
+      assert.equal((await call('GET', path)).status, 401, path);
+      assert.equal((await call('GET', path, { token: m.p.token })).status, 403, path);
+    }
+    assert.equal((await call('POST', '/api/account/notifications/read')).status, 401);
+    assert.equal((await call('POST', '/api/account/notifications/read', { session: m.p.session, headers: { Origin: 'https://evil.example' } })).status, 403);
+    await like(reviewer, m.id);
+    assert.equal(await unread(m.p), 1);
+    await read(fan);
+    assert.equal(await unread(m.p), 1);
+  });
+
+  await test('the list shows the latest 20, and goes with the game', async () => {
+    const p = await maker('nmany');
+    const t = Date.now();
+    for (let i = 0; i < 25; i++) {
+      await db.run(`INSERT INTO notifications (user_id, type, params, game_id, created_at) VALUES ($1, 'ship-approved', $2::jsonb, $3, $4)`,
+        (await db.get('SELECT id FROM users WHERE username = $1', p.p.username)).id, JSON.stringify({ title: 'nmany game', coins: i }), p.id, t + i);
+    }
+    let data = await notes(p.p);
+    assert.equal(data.notifications.length, 20);
+    assert.equal(data.unread, 25);
+    assert.equal(data.notifications[0].coins, 24);
+    assert.equal((await call('DELETE', `/api/games/${p.id}`, { session: p.p.session })).status, 200);
+    data = await notes(p.p);
+    assert.deepEqual(data, { notifications: [], unread: 0 });
   });
 }
 

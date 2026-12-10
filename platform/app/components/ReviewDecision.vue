@@ -4,7 +4,9 @@
 // need justification notes, as in Ari: internal, and 100 characters or more
 // to approve. A
 // reviewer can also send it to an admin, or report it as possible fraud,
-// with a reason (as in Terra). Emits done once it's decided or sent. What
+// with a reason (as in Terra). An admin can also reject the game for good
+// (Stardance's permanent rejection): it can't be shipped again, and the
+// feedback is the reason. Emits done once it's decided or sent. What
 // they've typed is kept in this browser until then (utils/drafts.ts), so
 // leaving the page and coming back finds it again.
 const props = defineProps<{ data: any }>();
@@ -95,6 +97,9 @@ const formError = ref<HTMLElement | null>(null);
 const approveEl = ref<HTMLButtonElement | null>(null);
 const approving = ref(false);
 const rejecting = ref(false);
+// Rejecting for good asks once more, in a box under the buttons.
+const confirmingFinal = ref(false);
+const rejectingFinal = ref(false);
 // sendKind: sending it to an admin ('admin') or reporting fraud ('fraud') shows the reason's field.
 const holding = ref(false);
 
@@ -151,13 +156,16 @@ async function hold() {
   }
 }
 
-async function reject() {
+async function reject(final = false) {
+  const flag = final ? rejectingFinal : rejecting;
+  if (flag.value) return;
   try {
-    await busy(rejecting, () => send(`/api/review/ships/${ship.id}/reject`, { feedback: form.feedback, auditNote: form.auditNote }));
+    await busy(flag, () => send(`/api/review/ships/${ship.id}/reject`, { feedback: form.feedback, auditNote: form.auditNote, final }));
     clearDraft(draftKey);
-    toast('The ship was sent back with your feedback.');
+    toast(final ? 'Rejected. The game can’t be shipped again.' : 'The ship was sent back with your feedback.');
     emit('done');
   } catch (err) {
+    confirmingFinal.value = false;
     showError(err);
   }
 }
@@ -214,7 +222,15 @@ async function reject() {
     <p ref="formError" class="error" data-error-for="form">{{ errors.form }}</p>
     <div class="decide-actions">
       <button ref="approveEl" type="submit" :class="['c-btn', 'green', 'big', 'cta', { busy: approving }]" value="approve" :disabled="approving" :aria-disabled="!allChecked" :title="allChecked ? '' : 'Tick each check first'"><span v-if="approving" class="spinner" aria-hidden="true" /><Icon name="check" :size="18" />Approve</button>
-      <button type="button" :class="['c-btn', 'danger', 'big', { busy: rejecting }]" :disabled="rejecting" @click="reject"><span v-if="rejecting" class="spinner" aria-hidden="true" /><Icon name="x" :size="18" />Needs changes</button>
+      <button type="button" :class="['c-btn', 'danger', 'big', { busy: rejecting }]" :disabled="rejecting" @click="reject()"><span v-if="rejecting" class="spinner" aria-hidden="true" /><Icon name="x" :size="18" />Needs changes</button>
+      <button v-if="data.admin" type="button" class="c-btn ink big" :aria-expanded="String(confirmingFinal)" aria-controls="reject-final" @click="confirmingFinal = !confirmingFinal"><Icon name="flag" :size="18" />Reject</button>
+    </div>
+    <div v-if="data.admin && confirmingFinal" id="reject-final" class="notice bad mt-16">
+      <p><b>Reject “{{ ship.gameTitle }}”?</b> {{ data.owner?.displayName || 'The maker' }} won’t be able to ship this game again. Your feedback goes to them as the reason, so say why.</p>
+      <div class="row mt-8">
+        <button type="button" :class="['c-btn', 'danger', { busy: rejectingFinal }]" :disabled="rejectingFinal" @click="reject(true)"><span v-if="rejectingFinal" class="spinner" aria-hidden="true" />Reject</button>
+        <button type="button" class="c-btn ghost" @click="confirmingFinal = false">Cancel</button>
+      </div>
     </div>
     <div v-if="!data.admin" class="send-on mt-16">
       <div class="row">

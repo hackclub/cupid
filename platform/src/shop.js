@@ -20,6 +20,7 @@ import { save, serveFile, storeWith, sweepSoon } from './storage.js';
 import { bannedError, trustLevel } from './hackatime.js';
 import { logAction } from './log.js';
 import { dmUser, esc, post, quote } from './slack.js';
+import { notify } from './notifications.js';
 import { LIMITS, cleanImageUrl, cleanLine, cleanText, inspectImage } from './validate.js';
 
 const COLORS = ['pink', 'yellow', 'blue', 'green', 'violet', 'orange'];
@@ -395,6 +396,9 @@ async function decide(ctx, id, status) {
       if (order.price > 0) await addEntry(order.user_id, order.price, 'refund', { ref: `order:${order.id}`, note: `Refund for ${order.item_name}`, actor });
       if (order.item_id) await db.run('UPDATE shop_items SET stock = stock + 1 WHERE id = $1 AND stock IS NOT NULL', order.item_id);
     }
+    await notify(order.user_id, status === 'fulfilled' ? 'order-sent' : 'order-refused', {
+      params: { item: order.item_name, note, ...(status === 'rejected' && order.price > 0 ? { refund: order.price } : {}) },
+    });
     const said = note ? `\n${quote(note)}` : '';
     await dmUser(ctx.config, order.user_id, status === 'fulfilled'
       ? `Your order of ${esc(order.item_name)} is on its way!${said}`

@@ -9,6 +9,7 @@ import { DEFAULT_BAN_DAYS, addressesOf, banAddresses, listAddressBans, unbanAddr
 import { galleryState, getRow, publicGame, removeGame, setGalleryOpen } from './games.js';
 import { deleteUser, removeAvatar } from './account.js';
 import { addEntry, balanceOf } from './ledger.js';
+import { notify } from './notifications.js';
 import { logAction } from './log.js';
 import { runSyncOnce } from './airtable.js';
 import { dauStats } from './heartbeats.js';
@@ -355,6 +356,7 @@ export async function adminAdjustCoins(ctx, username) {
   const coins = await db.tx(async () => {
     await lockUser(user.id);
     await addEntry(user.id, delta, 'adjust', { note, actor });
+    await notify(user.id, 'coins', { params: { delta, note } });
     await logAction(actor, 'coins', `user:${user.username}`, `${delta > 0 ? '+' : ''}${delta}: ${note}`);
     return balanceOf(user.id);
   });

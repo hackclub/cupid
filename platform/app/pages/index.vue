@@ -26,6 +26,7 @@ const SHIP_LABEL: Record<string, [string, string]> = {
   pending: ['Waiting for review', 'yellow'],
   approved: ['Shipped', 'green'],
   rejected: ['Needs changes', 'bad'],
+  final: ['Rejected', 'bad'],
 };
 
 const user = computed(() => account.value.user);
@@ -156,7 +157,7 @@ const publishedRows = computed(() => (myGames.value || []).map((g) => {
   if (!meta.length && g.updatedAt) meta.push(`Updated ${timeAgo(g.updatedAt)}`);
 
   const chips: [string, string][] = [];
-  if (ship) chips.push(SHIP_LABEL[ship.status] || [ship.status, '']);
+  if (ship) chips.push(SHIP_LABEL[shipStatus(ship)] || [ship.status, '']);
   if (g.status !== 'public') chips.push(['Hidden', 'bad']);
   else if (!g.listed && !ship) chips.push(['Unlisted', '']);
 
@@ -198,7 +199,7 @@ const visibleGameRows = computed(() => (showAllGames.value ? gameRows.value : ga
 const gamesLoading = computed(() => myGames.value === null || (!myGames.value.length && localLoading.value));
 const hasAnyGames = computed(() => gameRows.value.length > 0);
 
-const rejectedGame = computed(() => publishedRows.value.find((r) => r.ship?.status === 'rejected') || null);
+const rejectedGame = computed(() => publishedRows.value.find((r) => r.ship?.status === 'rejected' && !r.ship.final) || null);
 const pendingCount = computed(() => (myShips.value || []).filter((s) => s.status === 'pending').length);
 const totalApprovedHours = computed(() => {
   const sum = (myGames.value || []).reduce((n, g) => n + (g.approvedHours || 0), 0);

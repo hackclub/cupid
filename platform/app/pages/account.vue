@@ -21,7 +21,7 @@ const VERIFICATION: Record<string, [string, string, string]> = {
   ineligible: ['Not eligible', 'bad', 'Your Hack Club account isn’t eligible for YSWS programs (ages 13–18 only). You can still make games and post devlogs.'],
 };
 const REASONS: Record<string, string> = { ship: 'Ship', bonus: 'Bonus', order: 'Order', refund: 'Refund', adjust: 'Correction' };
-const SHIP_LABEL: Record<string, string> = { pending: 'Waiting for review', approved: 'Shipped', rejected: 'Needs changes' };
+const SHIP_LABEL: Record<string, string> = { pending: 'Waiting for review', approved: 'Shipped', rejected: 'Needs changes', final: 'Rejected' };
 const orderChip = (status: string): [string, string] => ORDER_STATUS[status] || [status, ''];
 
 // What the link that brought you here says (after signing up, connecting
@@ -125,7 +125,7 @@ const gameRows = computed(() => {
     if (g.repo?.url && g.repo.upToDate) chips.push(['On GitHub', 'blue']);
     if (g.status !== 'public') chips.push(['Hidden', 'bad']);
     else if (!g.listed && !ship) chips.push(['Unlisted', '']);
-    if (ship) chips.push([SHIP_LABEL[ship.status] || ship.status, ship.status === 'approved' ? 'green' : ship.status === 'pending' ? 'yellow' : 'bad']);
+    if (ship) chips.push([SHIP_LABEL[shipStatus(ship)] || ship.status, ship.status === 'approved' ? 'green' : ship.status === 'pending' ? 'yellow' : 'bad']);
     const repoError = g.repo?.error ? `GitHub sync failed (${g.repo.error}). Retrying automatically.` : '';
     const canDelete = !(g.approvedHours > 0) && !approvedGameIds.value.has(g.id);
     return { game: g, canDelete, meta: meta.join(' · '), feedback: ship?.status === 'rejected' && ship.feedback ? ship.feedback : '', chips, repoError };
@@ -413,7 +413,7 @@ async function deleteAccount() {
           </template>
         </section>
 
-        <section v-if="orders.length" class="acct-section c-in">
+        <section v-if="orders.length" id="orders" class="acct-section c-in">
           <h2>Orders</h2>
           <div class="list">
             <div v-for="(o, i) in orders" :key="i" class="list-row">

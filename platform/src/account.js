@@ -20,6 +20,7 @@ import { forgetUser as forgetHackclub } from './hackclub.js';
 import { balanceOf, entriesOf } from './ledger.js';
 import { shipsOf } from './ships.js';
 import { ordersOf } from './shop.js';
+import { unreadCount } from './notifications.js';
 
 const EDITOR_CODE_MS = 5 * 60_000;
 
@@ -44,7 +45,8 @@ export async function me(ctx) {
   const a = auth(ctx);
   if (!a && ctx.badToken) requireUser(ctx, { editor: true });
   if (!a) return json({ user: null });
-  return json({ user: await accountView(a.user, ctx.origin), via: a.via, eligible: isEligible(ctx.config, a.user), githubRequired: Boolean(ctx.config.githubApp) });
+  const user = { ...await accountView(a.user, ctx.origin), notifications: await unreadCount(a.user.id) };
+  return json({ user, via: a.via, eligible: isEligible(ctx.config, a.user), githubRequired: Boolean(ctx.config.githubApp) });
 }
 
 export async function updateAccount(ctx) {

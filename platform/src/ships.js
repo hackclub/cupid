@@ -33,6 +33,7 @@ import { logAction } from './log.js';
 import { LIMITS, cleanText } from './validate.js';
 import { syncStatusOf } from './airtable.js';
 import { dmUser, esc, post, quote } from './slack.js';
+import { notify } from './notifications.js';
 import { checkRepo, fewCommits, githubRepo } from './github.js';
 import { hasDevlogSinceShip } from './devlogs.js';
 import { ensureGamePushed } from './githubrepos.js';
@@ -66,6 +67,8 @@ export function shipView(s, origin, { full = false } = {}) {
     gameTitle: s.title,
     gameVersion: s.game_version,
     status: s.status,
+    // Rejected for good: the game can't be shipped again.
+    final: Boolean(s.final),
     hours: hours(s.new_seconds),
     trackedHours: hours(s.tracked_seconds),
     approvedHours: s.approved_seconds != null ? hours(s.approved_seconds) : null,
@@ -151,6 +154,9 @@ export async function shipGame(ctx, id) {
   }
   const nps = cleanNps(body.nps ?? body.survey?.nps);
 
+  if (await db.get('SELECT 1 FROM ships WHERE game_id = $1 AND final LIMIT 1', id)) {
+    throw new HttpError(409, 'An admin rejected this game, so you can’t ship it again.', { code: 'rejected' });
+  }
   if (row.status !== 'public') throw new HttpError(409, 'This game is hidden right now, so it can’t be shipped.', { code: 'hidden' });
   if (!row.has_thumbnail) throw new HttpError(409, 'Give the game a thumbnail first. To add one, publish the game again from the editor with a thumbnail.', { code: 'no-thumbnail' });
   if (!row.description.trim()) throw new HttpError(409, 'Give the game a description first. Say what it is and how to play it.', { code: 'no-description' });
@@ -600,6 +606,7 @@ export async function approveShip(ctx, id) {
     if (fromHours > 0) await addEntry(row.user_id, fromHours, 'ship', { ref: `ship:${row.id}`, note: `${approvedHours} h approved for “${row.title}”`, actor });
     if (bonus > 0) await addEntry(row.user_id, bonus, 'bonus', { ref: `ship:${row.id}`, note: `Quality bonus (×${multiplier}) for “${row.title}”`, actor });
     await db.run('INSERT INTO sync_queue (ship_id, next_at, created_at, updated_at) VALUES ($1, $2, $2, $2)', row.id, now);
+    await notify(row.user_id, 'ship-approved', { gameId: row.game_id, params: { title: row.title, coins: total, ...(feedback ? { feedback } : {}) } });
     await dmUser(config, row.user_id, `A reviewer approved “${esc(row.title)}”! You got ${total} coins.${feedback ? `\n${quote(feedback)}` : ''}\n${config.publicOrigin}/play/${row.game_id}`);
     await logAction(actor, 'approve', `ship:${row.id}`, `${approvedHours} h, ${total} coins${bonus ? ` (×${multiplier}, ${bonus} bonus)` : ''}`);
     return row;
@@ -691,22 +698,36 @@ export async function unholdShip(ctx, id) {
   return json({ ship: shipView(row, ctx.origin, { full: true }) });
 }
 
-/** POST /api/review/ships/<id>/reject {feedback, auditNote}: feedback is required, so the owner knows what to fix; so are the notes. */
+/**
+ * POST /api/review/ships/<id>/reject {feedback, auditNote, final}: feedback is
+ * required, so the owner knows what to fix; so are the notes. final: true
+ * rejects the game for good (admins only, as in Stardance's permanent
+ * rejection): it can't be shipped again, and the feedback is the reason.
+ */
 export async function rejectShip(ctx, id) {
   const { user, actor } = await requireReviewer(ctx);
   const body = await readJson(ctx.request);
+  const final = body.final === true;
+  if (final && !isAdmin(user)) throw new HttpError(403, 'Only admins can reject a game. Send it to an admin instead.', { code: 'admin-only' });
   const ship = await reviewShipRow(id);
   checkCanDecide(ship, user);
   const feedback = cleanText('feedback', body.feedback, LIMITS.feedback, { label: 'feedback', required: true, words: false });
   const auditNote = cleanAudit(body);
   const now = Date.now();
   const decided = await db.tx(async () => {
-    const row = await db.get(`UPDATE ships SET status = 'rejected', reviewer_id = $1, reviewer_name = $2, reviewed_at = $3, feedback = $4,
+    const row = await db.get(`UPDATE ships SET status = 'rejected', final = $7, reviewer_id = $1, reviewer_name = $2, reviewed_at = $3, feedback = $4,
         audit_note = $6, claimed_by = NULL, claimed_until = NULL, hold = NULL
-      WHERE id = $5 AND ${decidable(1, now, isAdmin(user))} RETURNING *`, user?.id ?? null, nameOf(user), now, feedback, ship.id, auditNote);
+      WHERE id = $5 AND ${decidable(1, now, isAdmin(user))} RETURNING *`, user?.id ?? null, nameOf(user), now, feedback, ship.id, auditNote, final);
     if (!row) throw await whyNot(ship.id, user);
-    await dmUser(ctx.config, row.user_id, `A reviewer sent “${esc(row.title)}” back. What to change:\n${quote(feedback)}\nFix it, post a devlog from the editor and ship it again: ${ctx.config.publicOrigin}/play/${row.game_id}`);
-    await logAction(actor, 'reject', `ship:${row.id}`, feedback.slice(0, 200));
+    const url = `${ctx.config.publicOrigin}/play/${row.game_id}`;
+    if (final) {
+      await notify(row.user_id, 'ship-rejected', { gameId: row.game_id, params: { title: row.title, feedback } });
+      await dmUser(ctx.config, row.user_id, `An admin rejected “${esc(row.title)}”, so you can’t ship it again. Reason:\n${quote(feedback)}\n${url}`);
+    } else {
+      await notify(row.user_id, 'ship-returned', { gameId: row.game_id, params: { title: row.title, feedback } });
+      await dmUser(ctx.config, row.user_id, `A reviewer sent “${esc(row.title)}” back. What to change:\n${quote(feedback)}\nFix it, post a devlog from the editor and ship it again: ${url}`);
+    }
+    await logAction(actor, final ? 'reject-final' : 'reject', `ship:${row.id}`, feedback.slice(0, 200));
     return row;
   });
   return json({ ship: shipView(decided, ctx.origin, { full: true }) });

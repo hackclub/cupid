@@ -305,6 +305,64 @@ button.text-link:hover { color: var(--link-hover); text-decoration: underline so
 .account-link .avatar { width: 32px; height: 32px; font-size: 14px; }
 .topbar-right .c-btn.ink { --btn: var(--yellow); --btn-fg: #3a2600; --btn-rim: #7a5a00; --btn-top: color-mix(in srgb, var(--btn) 66%, #fff); }
 
+/* Notifications: an envelope on the wall next to the coins, with the
+   number of new ones in a red pill. The list opens under it as a white box
+   with a title strip and a small shadow, like the menus of old portals:
+   dashed lines between rows, new rows tinted pink, and a hatched zone when
+   there's nothing yet. The letter is pixel art, at 2x on the wall like
+   the coin, and at 1x in the list.
+   It hangs from the right edge of the whole group (envelope, coins,
+   account), so it stays on screen on a phone too. */
+.topbar-right { position: relative; }
+.notes-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 8px; border: 0; border-radius: 3px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.1); color: #fff; font: bold 12px/1 var(--font-ui);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.3);
+}
+.notes-chip:hover { background: rgba(255, 255, 255, 0.18); }
+.notes-chip.lit {
+  background: rgba(255, 255, 255, 0.24);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+.notes-chip:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+.notes-icon { display: block; flex: none; }
+.notes-count {
+  min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 10px; text-align: center;
+  background: linear-gradient(#f0476f, #c81d48); border: 1px solid #8f1d2c; color: #fff;
+  font: bold 12px/18px var(--font-ui); font-variant-numeric: tabular-nums;
+}
+.notes-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; width: min(360px, calc(100vw - 32px)); overflow: hidden;
+  background: var(--page); border: 1px solid var(--dash-strong); border-radius: 4px; box-shadow: 0 4px 14px var(--shadow-color);
+  color: var(--fg); text-align: left;
+}
+.notes-head {
+  margin: 0; padding: 7px 12px; border-radius: 3px 3px 0 0;
+  background: var(--strip); border-bottom: 1px solid var(--strip-line); box-shadow: inset 0 1px 0 #fff;
+  color: var(--title); font: bold 14px/1.25 var(--font-display); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.notes-msg { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0; padding: 14px 12px; font-size: 12px; color: var(--fg-muted); }
+.notes-empty { margin: 10px; padding: 18px 14px; border-radius: 3px; background: var(--hatch); border: 1px dashed var(--dash-strong); font-size: 12px; line-height: 1.5; color: var(--fg-muted); text-align: center; }
+.notes-list { list-style: none; margin: 0; padding: 0; max-height: min(420px, 70vh); overflow-y: auto; overscroll-behavior: contain; }
+.note + .note { border-top: 1px dashed var(--dash); }
+.note.unread { background: color-mix(in srgb, var(--tint-pink) 55%, var(--page)); }
+.note.unread .note-link { box-shadow: inset 3px 0 0 var(--pink); }
+.note-link { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: start; gap: 10px; padding: 10px 12px; color: inherit; text-decoration: none; }
+a.note-link:hover { color: inherit; text-decoration: none; background: var(--hover-row); }
+.note.unread a.note-link:hover { background: var(--tint-pink); }
+a.note-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.note-icon, .note-link .avatar { margin-top: 1px; }
+.note-icon {
+  width: 28px; height: 28px; border-radius: 3px; border: 1px solid var(--box-line);
+  background: var(--surface-3) center / 16px 16px no-repeat; image-rendering: pixelated;
+}
+.note-icon.is-coin { background-color: var(--tint-yellow); border-color: color-mix(in srgb, var(--warn) 22%, transparent); background-image: url("/coin.png"); }
+.note-icon.is-letter { background-size: 16px 12px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 12' width='16' height='12' shape-rendering='crispEdges'%3E%3Cpath fill='%23160a2e' d='M1 0h14v1h-14zM0 1h1v10h-1zM15 1h1v10h-1zM1 11h14v1h-14z'/%3E%3Cpath fill='%23fff' d='M1 1h14v9h-14z'/%3E%3Cpath fill='%23ffcde1' d='M1 10h14v1h-14z'/%3E%3Cpath fill='%23ff8fbd' d='M1 1h1v1h-1zM2 2h1v1h-1zM3 3h1v1h-1zM4 4h1v1h-1zM14 1h1v1h-1zM13 2h1v1h-1zM12 3h1v1h-1zM11 4h1v1h-1z'/%3E%3Cpath fill='%23ec3750' d='M6 4h1v1h-1zM9 4h1v1h-1zM5 5h6v1h-6zM5 6h6v1h-6zM6 7h4v1h-4zM7 8h2v1h-2z'/%3E%3Cpath fill='%23ffcde1' d='M6 5h1v1h-1z'/%3E%3C/svg%3E"); }
+.note-body { display: grid; gap: 3px; min-width: 0; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.note-line b { color: var(--title); }
+.note-quote { color: var(--fg-muted); }
+.note-time { font-size: 11px; color: color-mix(in srgb, var(--fg-muted) 65%, var(--fg-subtle)); }
+
 /* The currency: a gold coin in pixel art (coin.png, 16 x 16 with its
    shadow). Pixel art stays sharp only at whole-number sizes: 16 px next to
    text, 32 px in the header, 48 px next to the shop's big balance. */

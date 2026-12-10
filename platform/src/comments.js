@@ -8,6 +8,7 @@
 
 import { HttpError, json, readJson } from './http.js';
 import { db, rateLimit } from './db.js';
+import { notify } from './notifications.js';
 import { avatarUrl, currentUser, hasRole, ipHash, isAdminToken, requireUser } from './auth.js';
 import { visibleRow } from './games.js';
 import { checkAddress } from './bans.js';
@@ -80,7 +81,11 @@ export async function postComment(ctx, id) {
   await rateLimit(`comment:u:${user.id}`, ctx.config.commentLimit, 'commented');
   let added;
   try {
-    added = await db.get('INSERT INTO comments (game_id, user_id, body, created_at) VALUES ($1, $2, $3, $4) RETURNING id', id, user.id, text, Date.now());
+    added = await db.tx(async () => {
+      const row = await db.get('INSERT INTO comments (game_id, user_id, body, created_at) VALUES ($1, $2, $3, $4) RETURNING id', id, user.id, text, Date.now());
+      await notify(game.owner_id, 'comment', { actorId: user.id, gameId: id, commentId: row.id, params: { title: game.title } });
+      return row;
+    });
   } catch (e) {
     if (e.code === '23503') throw new HttpError(404, "This game doesn't exist, or it was deleted.");
     throw e;

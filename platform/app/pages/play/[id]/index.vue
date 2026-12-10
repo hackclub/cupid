@@ -287,7 +287,7 @@ const reportOpen = ref(false);
                     </div>
                   </article>
                   <article v-else :class="['entry', 'ship', e.ship.status]">
-                    <div class="entry-head"><span>{{ timeAgo(e.ship.reviewedAt || e.ship.createdAt) }}</span><StatusChip :status="e.ship.status" /></div>
+                    <div class="entry-head"><span>{{ timeAgo(e.ship.reviewedAt || e.ship.createdAt) }}</span><StatusChip :status="shipStatus(e.ship)" /></div>
                     <div class="entry-body">
                       <p><b>{{ shipText(e.ship) }}</b></p>
                       <p v-if="e.ship.feedback && game?.yours" class="prose mt-8 muted">“{{ e.ship.feedback }}” — {{ e.ship.reviewer || 'a reviewer' }}</p>

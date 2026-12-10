@@ -71,6 +71,8 @@ export interface AccountUser {
   role: 'user' | 'reviewer' | 'admin';
   coins: number;
   createdAt: number;
+  /** How many notifications they haven't read (src/notifications.js). */
+  notifications: number;
 }
 
 interface AccountState {
