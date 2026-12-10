@@ -493,8 +493,13 @@ copies Stardance's and Flavortown's `ShopItem::HCBGrant`.
 
 To turn it on:
 
-1. Ask the HCB team for an OAuth app, with the redirect URI
-   `<PUBLIC_URL>/auth/hcb/callback` and the scopes `read write`.
+1. Get an HCB OAuth app. Only HCB admins can register one, at
+   <https://hcb.hackclub.com/api/v4/oauth/applications>, so ask the HCB
+   team if you aren't one. It needs the redirect URI
+   `<PUBLIC_URL>/auth/hcb/callback`, "Confidential" ticked, and the scopes
+   `restricted card_grants:read card_grants:write organizations:read` (Half Life
+   registers the same). `restricted` makes HCB refuse anything else, so the
+   token can't touch the rest of the connecting account.
 2. Set `HCB_CLIENT_ID`, `HCB_CLIENT_SECRET` and `HCB_ORG` (the organization's
    slug), as in `deploy/env.example`.
 3. In **Admin › Shop**, click **Connect HCB** and sign in with an HCB account

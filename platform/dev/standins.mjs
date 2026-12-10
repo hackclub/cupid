@@ -796,7 +796,7 @@ export function fakeHcb({ clientId, clientSecret, org = 'cupid', expiresIn = 720
       const refresh = `hcb_refresh_${randomBytes(8).toString('hex')}`;
       this.tokens.add(access);
       this.refreshTokens.set(refresh, access);
-      return { access_token: access, refresh_token: refresh, token_type: 'Bearer', expires_in: this.expiresIn, scope: 'read write' };
+      return { access_token: access, refresh_token: refresh, token_type: 'Bearer', expires_in: this.expiresIn, scope: 'restricted card_grants:read card_grants:write organizations:read' };
     },
     /** Makes every access token stop working (as if they expired). */
     expireTokens() { this.tokens.clear(); },

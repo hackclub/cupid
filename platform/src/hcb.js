@@ -27,6 +27,11 @@ const TIMEOUT = 20_000;
 // Refreshed this long before HCB says the token expires.
 const EXPIRY_MARGIN = 5 * 60_000;
 
+// Only what Cupid uses: with `restricted`, HCB refuses anything else
+// (hackclub/hcb dev-docs/v4-api/scopes.md). The OAuth app must be registered
+// with these same scopes.
+export const HCB_SCOPES = 'restricted card_grants:read card_grants:write organizations:read';
+
 /** An HCB call that failed. answered: HCB replied, so nothing happened. */
 export class HcbError extends Error {
   constructor(message, { status = null, answered = false } = {}) {
@@ -96,7 +101,7 @@ export function start(ctx) {
     client_id: hcb.clientId,
     redirect_uri: `${ctx.origin}/auth/hcb/callback`,
     response_type: 'code',
-    scope: 'read write',
+    scope: HCB_SCOPES,
     state,
   });
   return redirect(`${hcb.url}/api/v4/oauth/authorize?${p}`, 302, {
