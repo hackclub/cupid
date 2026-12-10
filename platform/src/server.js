@@ -51,6 +51,7 @@ import {
   adminOrders, adminOrdersCsv, adminOrder, adminFulfilOrder, adminRejectOrder, adminGrantOutcome,
 } from './shop.js';
 import * as hcb from './hcb.js';
+import { noteVisit, adminCreateLink, adminDeleteLink, analyticsReferrals } from './referrals.js';
 import {
   signOut, me, updateAccount, deleteAccount, listSessions, revokeSession, revokeOtherSessions, myGames, claimGames,
   myLedger, myShips, myOrders, myYsws, getProfile, editorCode, editorToken, revokeEditorToken, putAvatar, deleteAvatar, getAvatar,
@@ -143,6 +144,7 @@ const API = [
   ['GET', /^\/api\/account\/notifications$/, listNotifications],
   ['GET', /^\/api\/account\/notifications\/unread$/, countNotifications],
   ['POST', /^\/api\/account\/notifications\/read$/, readNotifications],
+  ['POST', /^\/api\/ref$/, noteVisit],
   ['POST', /^\/api\/account\/hackclub\/refresh$/, hackclub.refreshStatus],
   ['DELETE', /^\/api\/account\/hackatime$/, hackatime.disconnect],
   ['DELETE', /^\/api\/account\/github$/, githubrepos.disconnect],
@@ -161,6 +163,9 @@ const API = [
   ['GET', /^\/api\/admin\/analytics\/growth$/, analyticsGrowth],
   ['GET', /^\/api\/admin\/analytics\/review$/, analyticsReview],
   ['GET', /^\/api\/admin\/analytics\/economy$/, analyticsEconomy],
+  ['GET', /^\/api\/admin\/analytics\/referrals$/, analyticsReferrals],
+  ['POST', /^\/api\/admin\/referral-links$/, adminCreateLink],
+  ['DELETE', /^\/api\/admin\/referral-links\/([a-z0-9-]{1,48})$/, adminDeleteLink],
   ['POST', /^\/api\/admin\/gallery$/, adminGallery],
   ['GET', /^\/api\/admin\/reports$/, adminReports],
   ['GET', /^\/api\/admin\/log$/, adminLog],

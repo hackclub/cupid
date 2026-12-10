@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Admin › Overview: the program's analytics, in four views like Terra's
-// (Activity, Growth, Review pipeline, Economy), for a range of UTC days.
+// (Activity, Growth, Review pipeline, Economy), and where people come from (Referrals), for a range of UTC days.
 // The view and the range live in the address (?view=growth&from=…&to=…).
 // While a view reloads, the old one stays, paler, rather than flashing.
 import '~/assets/css/analytics.css';
@@ -13,6 +13,7 @@ const VIEWS = [
   { id: 'growth', label: 'Growth' },
   { id: 'review', label: 'Review pipeline' },
   { id: 'economy', label: 'Economy' },
+  { id: 'referrals', label: 'Referrals' },
 ] as const;
 type View = (typeof VIEWS)[number]['id'];
 const PRESETS = [7, 14, 30, 90];
@@ -110,6 +111,7 @@ const updated = computed(() => (loadedAt.value ? new Date(loadedAt.value).toISOS
       <AnalyticsGrowth v-else-if="shown === 'growth'" :data="data" />
       <AnalyticsReview v-else-if="shown === 'review'" :data="data" />
       <AnalyticsEconomy v-else-if="shown === 'economy'" :data="data" />
+      <AnalyticsReferrals v-else-if="shown === 'referrals'" :data="data" @reload="load" />
     </div>
   </div>
 </template>

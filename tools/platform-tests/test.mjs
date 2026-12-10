@@ -476,6 +476,115 @@ async function connectHcb(p) {
   return cb.headers.get('location');
 }
 
+async function referralTests() {
+  section('Referral links');
+
+  /** Signs someone up, carrying the referral cookie (if any) the way a browser would. */
+  async function signUpWith(ref) {
+    const who = uniqueName('ref');
+    const ip = freshIp();
+    const cb = await hackclubCallback(who, { ip });
+    const cookies = { ...cb.cookies, ...(ref ? { cupid_ref: ref } : {}) };
+    const r = await call('POST', '/api/auth/signup', { body: { username: uniqueName() }, cookies, site: true, ip });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    const row = await db.get('SELECT id, signup_ref FROM users WHERE username = $1', r.data.user.username);
+    return { ...row, cookies: r.cookies };
+  }
+  const visit = (code, ip = freshIp()) => call('POST', '/api/ref', { body: { code }, site: true, ip });
+  const stats = async (q = '') => {
+    const r = await call('GET', `/api/admin/analytics/referrals${q}`, { token: ADMIN });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    return r.data;
+  };
+
+  await test('the links people already used are there from the start', async () => {
+    const codes = (await stats()).links.map((l) => l.code);
+    assert.ok(codes.includes('ysws-announcements') && codes.includes('programs-page'), codes.join());
+  });
+
+  await test('only admins make links, with a clean code that is not taken', async () => {
+    const someone = await signUp(uniqueName('ref-no'));
+    assert.equal((await call('POST', '/api/admin/referral-links', { session: someone.session, body: { code: 'nope', label: 'x' } })).status, 403);
+    for (const code of ['', 'Has Spaces', '-dash-first', 'x'.repeat(49), 'émoji']) {
+      const r = await call('POST', '/api/admin/referral-links', { token: ADMIN, body: { code, label: 'Somewhere' } });
+      assert.equal(r.status, 422, code);
+      assert.equal(r.data.field, 'code');
+    }
+    assert.equal((await call('POST', '/api/admin/referral-links', { token: ADMIN, body: { code: 'newsletter', label: '' } })).data.field, 'label');
+    const made = await call('POST', '/api/admin/referral-links', { token: ADMIN, body: { code: 'NewsLetter', label: 'The  newsletter' } });
+    assert.equal(made.status, 201, JSON.stringify(made.data));
+    assert.equal(made.data.link.code, 'newsletter');
+    assert.equal(made.data.link.label, 'The newsletter');
+    assert.match(made.data.link.url, /\/\?ref=newsletter$/);
+    assert.equal((await call('POST', '/api/admin/referral-links', { token: ADMIN, body: { code: 'newsletter', label: 'Again' } })).status, 409);
+  });
+
+  await test('opening a link counts a visit once a day per person, and keeps the code', async () => {
+    const ip = freshIp();
+    const r = await visit('newsletter', ip);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.counted, true);
+    assert.equal(r.cookies.cupid_ref, 'newsletter');
+    assert.equal((await visit('newsletter', ip)).status, 200);
+    await visit('newsletter');
+    const row = (await stats()).links.find((l) => l.code === 'newsletter');
+    assert.equal(row.visits, 2);
+    assert.equal(row.visitors, 2);
+  });
+
+  await test('a code that isn’t a link counts nothing', async () => {
+    for (const code of ['made-up', '../etc', 42, null]) {
+      const r = await visit(code);
+      assert.equal(r.status, 200);
+      assert.equal(r.data.counted, false);
+      assert.equal(r.cookies.cupid_ref, undefined);
+    }
+    assert.equal((await db.get("SELECT COUNT(*)::int AS n FROM referral_visits WHERE code = 'made-up'")).n, 0);
+  });
+
+  await test('a new account keeps the link it came with, and forgets the cookie', async () => {
+    const a = await signUpWith('newsletter');
+    assert.equal(a.signup_ref, 'newsletter');
+    assert.equal(a.cookies.cupid_ref, '');
+    assert.equal((await signUpWith('made-up')).signup_ref, null);
+    assert.equal((await signUpWith(null)).signup_ref, null);
+    const d = await stats();
+    const row = d.links.find((l) => l.code === 'newsletter');
+    assert.equal(row.signups, 1);
+    assert.equal(row.allTime.signups, 1);
+    assert.ok(d.noLink.signups >= 2);
+    assert.equal(d.totals.linkSignups, d.links.reduce((n, l) => n + l.signups, 0));
+  });
+
+  await test('accounts from before links are split by the estimate, shown apart', async () => {
+    const was = (await db.get("SELECT value FROM settings WHERE name = 'referrals_since'")).value;
+    try {
+      await db.run("UPDATE settings SET value = $1 WHERE name = 'referrals_since'", String(Date.now() + 60_000));
+      const before = (await db.get("SELECT COUNT(*)::int AS n FROM users WHERE status = 'active' AND signup_ref IS NULL")).n;
+      const d = await stats();
+      assert.equal(d.before.allTime.signups, before);
+      assert.equal(d.noLink.allTime.signups, 0);
+      const est = Object.fromEntries(d.before.estimate.map((e) => [e.code ?? 'none', e]));
+      assert.equal(est['ysws-announcements'].share, 0.8);
+      assert.equal(est['ysws-announcements'].signups, Math.round(before * 0.8));
+      assert.equal(est['programs-page'].signups, Math.round(before * 0.1));
+      assert.equal(est.none.signups, Math.round(before * 0.1));
+      assert.equal(d.links.find((l) => l.code === 'newsletter').allTime.signups, 1, 'a known link stays counted');
+    } finally {
+      await db.run("UPDATE settings SET value = $1 WHERE name = 'referrals_since'", was);
+    }
+  });
+
+  await test('only a link nobody used, and the estimate doesn’t use, can be removed', async () => {
+    assert.equal((await call('DELETE', '/api/admin/referral-links/newsletter', { token: ADMIN })).status, 409);
+    assert.equal((await call('DELETE', '/api/admin/referral-links/programs-page', { token: ADMIN })).status, 409, 'the estimate uses it');
+    assert.equal((await stats()).links[0].code, 'ysws-announcements');
+    await call('POST', '/api/admin/referral-links', { token: ADMIN, body: { code: 'typo-link', label: 'Oops' } });
+    assert.equal((await call('DELETE', '/api/admin/referral-links/typo-link', { token: ADMIN })).status, 200);
+    assert.equal((await call('DELETE', '/api/admin/referral-links/typo-link', { token: ADMIN })).status, 404);
+  });
+}
+
 async function hcbTests() {
   section('Grants through HCB');
   const boss = await person(uniqueName('hcb-adm'), { github: false });
@@ -760,6 +869,7 @@ async function main() {
     await notificationTests();
     await finalRejectTests();
     await hcbTests();
+    await referralTests();
     await migrationTests();
     await fileChecks('PostgreSQL');
     await stopSite();

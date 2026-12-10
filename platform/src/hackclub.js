@@ -29,6 +29,7 @@ import { cleanDisplayName, cleanUsername } from './validate.js';
 import { checkAddress, noteAddress } from './bans.js';
 import { dm, invite } from './slack.js';
 import { loopsDue } from './loops.js';
+import { clearRefCookie, signupRef } from './referrals.js';
 
 const FLOW_COOKIE = 'cupid_hackclub_flow';
 const PENDING_COOKIE = 'cupid_signup';
@@ -344,9 +345,9 @@ export async function signUp(ctx) {
       if (await db.get('SELECT id FROM users WHERE hackclub_id = $1', pending.hackclub_id)) throw already();
       const role = pending.slack_id && config.adminSlackIds.includes(pending.slack_id) ? 'admin' : 'user';
       const row = await db.get(
-        `INSERT INTO users (username, display_name, hackclub_id, slack_id, verification_status, ysws_eligible, hackclub_checked_at, role, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $7, $7) RETURNING *`,
-        username, displayName, pending.hackclub_id, pending.slack_id, pending.verification_status, pending.ysws_eligible, now, role);
+        `INSERT INTO users (username, display_name, hackclub_id, slack_id, verification_status, ysws_eligible, hackclub_checked_at, role, created_at, updated_at, signup_ref)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $7, $7, (SELECT code FROM referral_links WHERE code = $9)) RETURNING *`,
+        username, displayName, pending.hackclub_id, pending.slack_id, pending.verification_status, pending.ysws_eligible, now, role, signupRef(ctx.request));
       await db.run('DELETE FROM pending_signups WHERE id_hash = $1', pending.id_hash);
       // Slack: into the program's channel, and a hello from the bot.
       await invite(config, row.slack_id);
@@ -366,6 +367,7 @@ export async function signUp(ctx) {
   const { token } = await createSession(user.id, 'web');
   const res = json({ user: await accountView(user, ctx.origin) }, 201, { 'Set-Cookie': cookie(config, SESSION_COOKIE, token, { maxAge: SESSION_DAYS.web * 86400 }) });
   res.headers.append('Set-Cookie', cookie(config, PENDING_COOKIE, '', { maxAge: 0 }));
+  if (user.signup_ref) res.headers.append('Set-Cookie', clearRefCookie(config));
   return res;
 }
 

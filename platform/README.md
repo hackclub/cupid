@@ -482,6 +482,25 @@ one free": the sticker pack says "Free for first ship" (to everyone, signed in
 or not) until you've had your free one, which waits for a reviewer to approve
 one of your ships. After that it costs its price.
 
+### Referral links
+
+To see where people come from, post the site with `?ref=<code>`, like
+`https://cupid.hackclub.com/?ref=ysws-announcements`. Admins make the links
+in **Admin › Overview › Referrals**, which shows each link's visits and
+sign-ups, and how far the people it brought got. This copies
+pyramid-scheme-v3's `signup_ref_source`.
+
+A page opened from a link tells `POST /api/ref` from the browser, so Slack's
+link previews don't count, then drops `?ref` from the address. A visit is
+one person (account, or hashed address) on one day. An account made within
+30 days keeps the last link opened (`users.signup_ref`). A made-up code counts
+nothing.
+
+Counting began with migration `0020_referrals.sql`. Accounts from before
+then have no link, so the view splits them by an estimate (`BEFORE_LINKS` in
+`src/referrals.js`: 80% #ysws-announcements, 10% the YSWS programs page, 10%
+no link) and shows that part apart, marked as estimated.
+
 ### HCB card grants
 
 An item with a grant amount (Admin › Shop › the item › "HCB grant in
@@ -742,6 +761,7 @@ or admin's session, or `ADMIN_TOKEN`.
 | `GET /api/games/<id>/thumbnail.png` | anyone | Its thumbnail |
 | `GET /api/games/<id>/source`, `/source/file?path=` | anyone | Its files, and one text file |
 | `POST /api/games/<id>/play`, `/report` | anyone | Count a play; report `{reason, note}` |
+| `POST /api/ref` `{code}` | anyone | A page was opened from a referral link: counts a visit and keeps the code for 30 days (`{counted}`) |
 | `POST /api/games/<id>/like` | session | `{liked: true\|false}` (no body flips it); answers `{id, liked, likes}`. Not your own game |
 | `GET /api/games/<id>/comments?cursor=&limit=` | anyone | `{comments: [{id, gameId, body, createdAt, author: {username, displayName, avatar}, yours, canDelete}], next}`, newest first |
 | `POST /api/games/<id>/comments` | session | `{body}`; answers `{comment}` |
@@ -780,7 +800,8 @@ or admin's session, or `ADMIN_TOKEN`.
 | `GET /api/review/queue`; `GET /api/review/ships/<id>` | staff | |
 | `POST /api/review/ships/<id>/claim`, `/release`, `/approve` (`{hours, justification, multiplier, feedback}`), `/reject` (`{feedback, auditNote, final}`; `final: true` is admin-only) | staff | |
 | `GET /api/admin/stats`, `/users?q=&role=`, `/users/<name>`, `/reports` (`{games, comments}`), `/log`, `/sync`, `/addresses`, `/request` | admin | |
-| `GET /api/admin/analytics/activity`, `/growth`, `/review`, `/economy` (`?from=YYYY-MM-DD&to=YYYY-MM-DD`, UTC days; the last 30 days by default) | admin | Admin › Overview's charts: each answers its range, the same number of days before it, and the weeks since the first account. A user counts toward DAU on a day with 15+ minutes of coding time |
+| `GET /api/admin/analytics/activity`, `/growth`, `/review`, `/economy`, `/referrals` (`?from=YYYY-MM-DD&to=YYYY-MM-DD`, UTC days; the last 30 days by default) | admin | Admin › Overview's charts: each answers its range, the same number of days before it, and the weeks since the first account. A user counts toward DAU on a day with 15+ minutes of coding time |
+| `POST /api/admin/referral-links` `{code, label}`; `DELETE /api/admin/referral-links/<code>` | admin | Make a referral link; remove one nobody has used |
 | `POST /api/admin/users/<name>/role`, `/ban`, `/unban`, `/coins`; `DELETE /api/admin/users/<name>`, `/users/<name>/avatar` | admin | |
 | `POST /api/admin/games/<id>/hide`, `/restore`; `DELETE /api/admin/games/<id>` | admin | |
 | `POST /api/admin/comments/<id>/restore` | admin | Show a hidden comment again and close its reports |

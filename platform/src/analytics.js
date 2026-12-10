@@ -95,7 +95,7 @@ function programWeeks(first, today) {
   return out;
 }
 
-const rangeOut = (r) => ({ from: r.from, to: r.to, today: r.today, days: r.length, firstDay: r.firstDay, prev: { from: r.prev.from, to: r.prev.to } });
+export const rangeOut = (r) => ({ from: r.from, to: r.to, today: r.today, days: r.length, firstDay: r.firstDay, prev: { from: r.prev.from, to: r.prev.to } });
 
 /** Adds a user to the set kept under key. */
 function addTo(map, key, user) {
