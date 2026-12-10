@@ -181,6 +181,17 @@ export function loadConfig(env = null) {
       url: (env.GITHUB_OAUTH_URL || 'https://github.com').replace(/\/+$/, ''),
     } : null,
 
+    // HCB (src/hcb.js): grant prizes go out as card grants from the HCB
+    // organization HCB_ORG (its slug), once an admin connects an HCB account
+    // that manages it (Admin › Shop). The OAuth app's redirect URI is
+    // <PUBLIC_URL>/auth/hcb/callback.
+    hcb: env.HCB_CLIENT_ID && env.HCB_CLIENT_SECRET && env.HCB_ORG ? {
+      clientId: env.HCB_CLIENT_ID,
+      clientSecret: env.HCB_CLIENT_SECRET,
+      org: env.HCB_ORG.trim(),
+      url: (env.HCB_URL || 'https://hcb.hackclub.com').replace(/\/+$/, ''),
+    } : null,
+
     // Cupid's Airtable (src/airtable.js): approved ships go to its "YSWS
     // Project Submission" table. Never the unified YSWS database's base:
     // with that base set here, nothing is sent at all.

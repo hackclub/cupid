@@ -9,6 +9,7 @@
 //   node scripts/stock-shop.mjs --pictures (also replaces every item's picture)
 //   node scripts/stock-shop.mjs --copy     (also sets every item's name, description and digital flag to these)
 //   node scripts/stock-shop.mjs --prices   (also sets every item's price to these)
+//   node scripts/stock-shop.mjs --grants   (also sets every item's HCB grant amount to these; locks are left alone)
 //   node scripts/stock-shop.mjs --only '$50 tablet stipend' (only that item; repeat it for more)
 //
 // Pricing. Cupid gives at most $5 of prizes for each approved hour, and an
@@ -27,6 +28,11 @@
 // is the item's cost with the padding and shipping above, rounded up to $5,
 // so it covers shipping and tax; its price is that grant, with the bonus
 // padding. Only the sticker pack is mailed.
+//
+// Hardware and the money grants (options.grant) are HCB card grants: Cupid
+// sends them through HCB when an admin sends the order (src/hcb.js). Each
+// item's locks (which shops the card works at) are set in Admin › Shop.
+// Gift cards and games are still sent by hand.
 //
 // The sticker pack is one item: the first one is free after your first
 // approved ship, and later ones cost its price.
@@ -65,7 +71,7 @@ export function grant(usd, ship) {
 const ITEMS = [
   ['Hack Club sticker pack', '', 3, 'letter', { firstFree: true, pinned: true, color: 'pink', picture: 'sticker-pack', formerly: 'Sticker pack' }],
 
-  ['Domain name (1 year)', '$11 grant toward any domain for one year.', 11, null, { maxPerUser: 1, color: 'blue', picture: 'domain-for-a-year', formerly: 'Domain for a year' }],
+  ['Domain name (1 year)', '$11 grant toward any domain for one year.', 11, null, { grant: true, maxPerUser: 1, color: 'blue', picture: 'domain-for-a-year', formerly: 'Domain for a year' }],
   ['$10 Steam gift card', '', 10, null, { color: 'blue', picture: 'steam', formerly: '$10 on Steam' }],
   ['$25 Steam gift card', '', 25, null, { color: 'blue', picture: 'steam', formerly: '$25 on Steam' }],
   ['$50 Steam gift card', '', 50, null, { color: 'blue', picture: 'steam', formerly: '$50 on Steam' }],
@@ -74,11 +80,11 @@ const ITEMS = [
   ['Aseprite', 'Pixel art and animation tool (license).', 20, null, { maxPerUser: 1, color: 'violet' }],
   ['Celeste', 'Platformer about climbing a mountain (Steam).', 20, null, { maxPerUser: 1, color: 'violet' }],
   ['Minecraft', 'Java & Bedrock Edition for PC.', 30, null, { maxPerUser: 1, color: 'green' }],
-  ['$20 game asset grant', 'For sprites, audio or fonts from itch.io or anywhere else.', 20, null, { color: 'orange', picture: 'game-asset-grant', formerly: 'Game asset grant' }],
-  ['Steam publishing grant', 'Covers the $100 Steam Direct fee.', 100, null, { maxPerUser: 1, color: 'orange' }],
-  ['$10 hardware stipend', 'For electronics: PCBs, parts, sensors, boards and tools.', 10, null, { color: 'green', picture: 'hardware-stipend' }],
-  ['$100 laptop stipend', 'For a laptop of your choice, new or refurbished.', 100, null, { color: 'blue', picture: 'laptop-stipend' }],
-  ['$50 tablet stipend', 'For a tablet to draw on, take notes on or test your games.', 50, null, { color: 'violet', picture: 'tablet-stipend' }],
+  ['$20 game asset grant', 'For sprites, audio or fonts from itch.io or anywhere else.', 20, null, { grant: true, color: 'orange', picture: 'game-asset-grant', formerly: 'Game asset grant' }],
+  ['Steam publishing grant', 'Covers the $100 Steam Direct fee.', 100, null, { grant: true, maxPerUser: 1, color: 'orange' }],
+  ['$10 hardware stipend', 'For electronics: PCBs, parts, sensors, boards and tools.', 10, null, { grant: true, color: 'green', picture: 'hardware-stipend' }],
+  ['$100 laptop stipend', 'For a laptop of your choice, new or refurbished.', 100, null, { grant: true, color: 'blue', picture: 'laptop-stipend' }],
+  ['$50 tablet stipend', 'For a tablet to draw on, take notes on or test your games.', 50, null, { grant: true, color: 'violet', picture: 'tablet-stipend' }],
 
   ['Raspberry Pi Pico 2', 'A small microcontroller board.', 5, 'parcel', { color: 'green' }],
   ['Raspberry Pi Zero 2 W', 'A tiny Linux computer with Wi-Fi.', 15, 'parcel', { color: 'green' }],
@@ -114,6 +120,7 @@ const rows = ITEMS.map(([name, description, usd, ship, o]) => {
   const dollars = ship && ship !== 'letter' ? grant(usd, ship) : null;
   return {
     name, usd, ship, grant: dollars,
+    grantCents: dollars ? dollars * 100 : o.grant ? usd * 100 : null,
     description,
     price: dollars ? Math.ceil((dollars * BONUS_PADDING * coinsPerDollar) / 5) * 5 : price(usd, ship),
     digital: !ship || Boolean(dollars), needsShip: Boolean(o.needsShip), firstFree: Boolean(o.firstFree), pinned: Boolean(o.pinned),
@@ -130,7 +137,7 @@ for (const r of rows) readFileSync(r.picture); // every picture is there before 
 if (process.argv.includes('--dry-run')) {
   for (const r of rows) {
     const hours = (r.price / config.ysws.coinsPerHour).toFixed(1);
-    console.log(`${String(r.price).padStart(5)} coins  ${hours.padStart(5)} h  $${r.usd} ${r.grant ? `$${r.grant} grant` : r.ship || 'digital'}  ${r.name}`);
+    console.log(`${String(r.price).padStart(5)} coins  ${hours.padStart(5)} h  $${r.usd} ${r.grantCents ? `$${r.grantCents / 100} HCB grant` : r.ship || 'digital, by hand'}  ${r.name}`);
   }
   process.exit(0);
 }
@@ -138,17 +145,19 @@ if (process.argv.includes('--dry-run')) {
 const replacePictures = process.argv.includes('--pictures');
 const replaceCopy = process.argv.includes('--copy');
 const replacePrices = process.argv.includes('--prices');
+const replaceGrants = process.argv.includes('--grants');
 await openDb(config.databaseUrl);
 await initStorage(config);
 let added = 0;
 let pictured = 0;
 let copied = 0;
 let repriced = 0;
+let granted = 0;
 const now = Date.now();
 for (const r of rows) {
-  let item = await db.get('SELECT id, image_ext, image_url, description, price, digital FROM shop_items WHERE name = $1', r.name);
+  let item = await db.get('SELECT id, image_ext, image_url, description, price, digital, grant_cents FROM shop_items WHERE name = $1', r.name);
   if (!item && r.formerly && replaceCopy) {
-    item = await db.get('SELECT id, image_ext, image_url, description, digital FROM shop_items WHERE name = $1', r.formerly);
+    item = await db.get('SELECT id, image_ext, image_url, description, price, digital, grant_cents FROM shop_items WHERE name = $1', r.formerly);
     if (item) {
       await db.run('UPDATE shop_items SET name = $1, updated_at = $2 WHERE id = $3', r.name, now, item.id);
       copied++;
@@ -166,10 +175,14 @@ for (const r of rows) {
     await db.run('UPDATE shop_items SET price = $1, updated_at = $2 WHERE id = $3', r.price, now, item.id);
     repriced++;
   }
+  if (item && replaceGrants && (item.grant_cents ?? null) !== r.grantCents) {
+    await db.run('UPDATE shop_items SET grant_cents = $1, updated_at = $2 WHERE id = $3', r.grantCents, now, item.id);
+    granted++;
+  }
   if (!item) {
-    item = await db.get(`INSERT INTO shop_items (name, description, price, max_per_user, color, needs_ship, digital, first_free, pinned, active, created_at, updated_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, $10, $10) RETURNING id, image_ext, image_url`,
-    r.name, r.description, r.price, r.maxPerUser, r.color, r.needsShip, r.digital, r.firstFree, r.pinned, now);
+    item = await db.get(`INSERT INTO shop_items (name, description, price, max_per_user, color, needs_ship, digital, first_free, pinned, grant_cents, active, created_at, updated_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true, $11, $11) RETURNING id, image_ext, image_url`,
+    r.name, r.description, r.price, r.maxPerUser, r.color, r.needsShip, r.digital, r.firstFree, r.pinned, r.grantCents, now);
     added++;
   }
   if (replacePictures || (!item.image_ext && !item.image_url)) {
@@ -177,5 +190,5 @@ for (const r of rows) {
     pictured++;
   }
 }
-console.log(`Added ${added} items (${rows.length - added} were already in the shop), pictures for ${pictured}, ${copied} name or description changes and ${repriced} new prices.`);
+console.log(`Added ${added} items (${rows.length - added} were already in the shop), pictures for ${pictured}, ${copied} name or description changes, ${repriced} new prices and ${granted} new grant amounts.`);
 await closeDb();

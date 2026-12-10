@@ -767,3 +767,102 @@ export function fakeAirtable({ token, baseId, fields = PROGRAM_FIELDS, usersTabl
   };
   return fake;
 }
+
+// ---------------------------------------------------------------------------
+// HCB (src/hcb.js): OAuth for "Connect HCB", one organization, and its card
+// grants. No money is involved.
+
+/**
+ * failNext, for the next card grant call: 'refuse' (HCB answers 422 and does
+ * nothing), 'drop' (no answer, nothing done) or 'lost' (it's done, but the
+ * answer never arrives, as when a connection breaks).
+ */
+export function fakeHcb({ clientId, clientSecret, org = 'cupid', expiresIn = 7200 } = {}) {
+  const fake = {
+    org,
+    grants: new Map(), // id → {id, email, amount_cents, status, merchant_lock, …}
+    calls: [], // card grant calls: {method, path, body}
+    tokens: new Set(), // live access tokens
+    refreshTokens: new Map(), // refresh token → its access token
+    codes: new Set(),
+    refreshes: 0,
+    failNext: null,
+    expiresIn,
+    url: null,
+    server: null,
+    nextId: 1,
+    issue() {
+      const access = `hcb_access_${randomBytes(8).toString('hex')}`;
+      const refresh = `hcb_refresh_${randomBytes(8).toString('hex')}`;
+      this.tokens.add(access);
+      this.refreshTokens.set(refresh, access);
+      return { access_token: access, refresh_token: refresh, token_type: 'Bearer', expires_in: this.expiresIn, scope: 'read write' };
+    },
+    /** Makes every access token stop working (as if they expired). */
+    expireTokens() { this.tokens.clear(); },
+    async start(port = 0) {
+      this.server = createServer(async (req, res) => {
+        const send = sender(res);
+        const url = new URL(req.url, 'http://x');
+        const path = url.pathname.replace(/^\/api\/v4\//, '');
+        if (path === 'oauth/authorize' && req.method === 'GET') {
+          if (url.searchParams.get('client_id') !== clientId) return send(400, { error: 'invalid_client' });
+          const code = `hcbcode_${randomBytes(8).toString('hex')}`;
+          this.codes.add(code);
+          const to = new URL(url.searchParams.get('redirect_uri'));
+          to.searchParams.set('code', code);
+          to.searchParams.set('state', url.searchParams.get('state') || '');
+          return send(302, null, { Location: to.href });
+        }
+        const raw = await readBody(req);
+        if (path === 'oauth/token' || path === 'oauth/revoke') {
+          const p = Object.fromEntries(new URLSearchParams(raw));
+          if (p.client_id !== clientId || p.client_secret !== clientSecret) return send(401, { error: 'invalid_client' });
+          if (path === 'oauth/revoke') {
+            this.tokens.delete(p.token);
+            return send(200, {});
+          }
+          if (p.grant_type === 'authorization_code' && this.codes.delete(p.code)) return send(200, this.issue());
+          if (p.grant_type === 'refresh_token' && this.refreshTokens.has(p.refresh_token)) {
+            // A refresh token works once, and the access token before it stops working.
+            this.tokens.delete(this.refreshTokens.get(p.refresh_token));
+            this.refreshTokens.delete(p.refresh_token);
+            this.refreshes++;
+            return send(200, this.issue());
+          }
+          return send(400, { error: 'invalid_grant' });
+        }
+        const token = (req.headers.authorization || '').replace(/^Bearer /, '');
+        if (!this.tokens.has(token)) return send(401, { error: 'invalid_token' });
+        const body = raw ? JSON.parse(raw) : {};
+        if (req.method === 'GET' && path === `organizations/${this.org}`) return send(200, { id: 'org_cupid', slug: this.org, name: 'Cupid' });
+        if (path.startsWith('organizations/') && !path.startsWith(`organizations/${this.org}/`)) return send(404, { error: 'not_found' });
+        const m = path.match(/^card_grants\/([^/]+)(?:\/(topup|cancel))?$/);
+        const making = req.method === 'POST' && path === `organizations/${this.org}/card_grants`;
+        if (!making && !m) return send(404, { error: 'not_found' });
+        this.calls.push({ method: req.method, path, body });
+        const fail = req.method === 'GET' ? null : this.failNext;
+        if (fail) this.failNext = null;
+        if (fail === 'refuse') return send(422, { error: 'invalid_operation', messages: ['Insufficient balance'] });
+        if (fail === 'drop') return req.socket.destroy();
+        let grant;
+        if (making) {
+          grant = { id: `cdg_${String(this.nextId++).padStart(6, '0')}`, status: 'active', ...body };
+          this.grants.set(grant.id, grant);
+        } else {
+          grant = this.grants.get(decodeURIComponent(m[1]));
+          if (!grant) return send(404, { error: 'not_found' });
+          if (m[2] && grant.status !== 'active') return send(422, { error: 'invalid_operation', messages: ['This card grant is not active'] });
+          if (m[2] === 'topup') grant.amount_cents += body.amount_cents;
+          else if (m[2] === 'cancel') grant.status = 'canceled';
+          else if (req.method === 'PATCH') Object.assign(grant, body);
+        }
+        if (fail === 'lost') return req.socket.destroy();
+        send(making ? 201 : 200, grant);
+      });
+      this.url = await listen(this.server, port);
+      return this.url;
+    },
+  };
+  return fake;
+}

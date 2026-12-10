@@ -17,7 +17,7 @@
 //   ship-rejected  {title, feedback}      game_id (rejected for good)
 //   comment        {title, body}          game_id, comment_id, actor
 //   like           {title, actorIds}      game_id, actor (the latest), group_count
-//   order-sent     {item, note}
+//   order-sent     {item, note, grant} (grant: sent as an HCB card grant)
 //   order-refused  {item, note, refund}
 //   coins          {delta, note}
 
@@ -102,6 +102,7 @@ function view(n, origin) {
     delta: p.delta ?? null,
     refund: p.refund ?? null,
     item: p.item ?? null,
+    grant: Boolean(p.grant),
     text: clip(n.type === 'comment' ? n.comment_body : n.type.startsWith('ship-') ? p.feedback : p.note) || null,
   };
 }

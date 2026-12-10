@@ -19,6 +19,7 @@ interface Note {
   delta: number | null;
   refund: number | null;
   item: string | null;
+  grant: boolean;
   text: string | null;
 }
 
@@ -175,6 +176,9 @@ const plural = (n: number, one: string, many: string) => `${formatCount(n)} ${n 
                   <template v-if="n.actor"><b>{{ n.actor.displayName }}</b><template v-if="others(n) > 0"> and {{ plural(others(n), 'other person', 'others') }}</template></template>
                   <template v-else>{{ plural(n.count, 'person', 'people') }}</template>
                   liked <b>{{ n.title }}</b>.
+                </template>
+                <template v-else-if="n.type === 'order-sent' && n.grant">
+                  Your <b>{{ n.item }}</b> grant was sent. Check your email for your HCB card.
                 </template>
                 <template v-else-if="n.type === 'order-sent'">
                   Your order of <b>{{ n.item }}</b> is on its way.

@@ -79,6 +79,11 @@ onMounted(async () => {
   }
   allowed.value = true;
   tab.value = fromHash(route.hash);
+  // Back from connecting HCB (/auth/hcb/callback).
+  const one = (v: unknown) => String([v].flat()[0] || '');
+  if (one(route.query.connected) === 'hcb') toast('HCB is connected. Grant orders are sent through it now.', 'good');
+  else if (one(route.query.error)) toast(one(route.query.error), 'bad');
+  if (Object.keys(route.query).length) router.replace({ path: '/admin', hash: route.hash });
   render();
 });
 
@@ -128,6 +133,12 @@ async function togglePin(it: any) {
   render();
 }
 
+async function disconnectHcb() {
+  const r = await send('/api/admin/hcb', undefined, 'DELETE').catch((x) => toast(x.message, 'bad'));
+  if (r) toast('HCB is disconnected. Grant orders wait until someone connects it again.');
+  render();
+}
+
 async function removeItem(it: any) {
   const r = await send(`/api/admin/shop/items/${it.id}`, undefined, 'DELETE').catch((x) => toast(x.message, 'bad'));
   if (r) toast(r.deleted ? 'Removed.' : 'It has orders, so it was taken off sale instead.');
@@ -142,11 +153,11 @@ function showOrders(s: string) {
   orderStatus.value = s;
   render();
 }
-const orderDialog = reactive<{ open: boolean; order: any; note: string }>({ open: false, order: null, note: '' });
+const orderDialog = reactive<{ open: boolean; order: any; note: string; hcbId: string }>({ open: false, order: null, note: '', hcbId: '' });
 async function openOrder(id: number) {
   try {
     const { order } = await api(`/api/admin/orders/${id}`);
-    Object.assign(orderDialog, { order, note: '', open: true });
+    Object.assign(orderDialog, { order, note: '', hcbId: '', open: true });
   } catch (e: any) {
     toast(e.message, 'bad');
   }
@@ -160,8 +171,31 @@ function addressText(a: any) {
 async function decideOrder(choice: 'fulfil' | 'reject') {
   orderDialog.open = false;
   try {
-    await send(`/api/admin/orders/${orderDialog.order.id}/${choice}`, { note: orderDialog.note });
-    toast(choice === 'fulfil' ? 'Marked as sent.' : 'Rejected, and the coins were refunded.', 'good');
+    const r = await send(`/api/admin/orders/${orderDialog.order.id}/${choice}`, { note: orderDialog.note });
+    toast(choice === 'reject' ? 'Rejected, and the coins were refunded.'
+      : r.grant ? `${r.grant.toppedUp ? 'Topped up their card grant by' : 'Sent a card grant of'} ${usd(r.grant.cents)}.`
+      : 'Marked as sent.', 'good');
+  } catch (e: any) {
+    toast(e.message, 'bad');
+  }
+  render();
+}
+
+// A grant order: dollars, and what sending it does.
+const usd = (cents: number) => `$${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
+function grantLine(o: any) {
+  const g = o.grant;
+  const check = g.preauth ? ' The card is enabled once HCB has checked what they’re buying.' : '';
+  return g.card && !g.card.unfinished
+    ? `Sending it adds ${usd(g.cents)} to the card grant they already have for this (${usd(g.card.cents)} so far).`
+    : `Sending it makes them a ${usd(g.cents)} card grant on HCB, emailed to them.${check}`;
+}
+// After a grant that didn't finish: an admin checked HCB.
+async function grantOutcome(went: boolean) {
+  orderDialog.open = false;
+  try {
+    await send(`/api/admin/orders/${orderDialog.order.id}/grant`, { went, hcbId: orderDialog.hcbId.trim(), note: orderDialog.note });
+    toast(went ? 'Marked as sent.' : 'It’s waiting again, so you can send it.', 'good');
   } catch (e: any) {
     toast(e.message, 'bad');
   }
@@ -228,13 +262,26 @@ const TABS: [string, string][] = [['overview', 'Overview'], ['users', 'People'],
         <AdminPeople v-else-if="view.tab === 'users'" :initial="view.data.users" />
 
         <template v-else-if="view.tab === 'shop'">
+          <div class="box mb-16">
+            <div class="row">
+              <div class="grow">
+                <b>HCB card grants</b>
+                <p v-if="!view.data.hcb.on" class="fine">Off. Set HCB_CLIENT_ID, HCB_CLIENT_SECRET and HCB_ORG (deploy/env.example), then connect HCB here. Until then, grant orders can’t be sent.</p>
+                <p v-else-if="view.data.hcb.connected" class="fine">Connected by @{{ view.data.hcb.connectedBy }} {{ timeAgo(view.data.hcb.connectedAt) }}. Grant orders are sent from <a :href="view.data.hcb.url" target="_blank" rel="noopener">{{ view.data.hcb.org }}</a> when you send them.</p>
+                <p v-else class="fine">Not connected. Connect with an HCB account that manages <a :href="view.data.hcb.url" target="_blank" rel="noopener">{{ view.data.hcb.org }}</a>, so grant orders can be sent.</p>
+              </div>
+              <a v-if="view.data.hcb.on && !view.data.hcb.connected" class="c-btn small primary" href="/auth/hcb?next=%2Fadmin%23shop">Connect HCB</a>
+              <a v-else-if="view.data.hcb.on" class="c-btn small" href="/auth/hcb?next=%2Fadmin%23shop">Connect again</a>
+              <button v-if="view.data.hcb.connected" type="button" class="c-btn small danger" @click="disconnectHcb">Disconnect</button>
+            </div>
+          </div>
           <div class="toolbar"><button type="button" class="c-btn primary" @click="editing = { item: null }">New item</button></div>
           <div v-if="view.data.items.length" class="table-wrap">
             <table class="data">
               <thead><tr><th>Item</th><th>Price</th><th>Stock</th><th>Ordered</th><th>State</th><th /></tr></thead>
               <tbody>
                 <tr v-for="it in view.data.items" :key="it.id">
-                  <td><b>{{ it.name }}</b><div class="fine">{{ [it.sku ? `SKU ${it.sku}` : '', it.regions || ''].filter(Boolean).join(' · ') }}</div></td>
+                  <td><b>{{ it.name }}</b><div class="fine">{{ [it.grantCents ? `${usd(it.grantCents)} grant` : '', it.sku ? `SKU ${it.sku}` : '', it.regions || ''].filter(Boolean).join(' · ') }}</div></td>
                   <td class="mono"><CoinAmount :n="it.price" /></td>
                   <td>{{ it.stock ?? '∞' }}</td>
                   <td>{{ String(it.ordered) }}</td>
@@ -260,7 +307,7 @@ const TABS: [string, string][] = [['overview', 'Overview'], ['users', 'People'],
               <button v-for="s in ORDER_STATUSES" :key="s" type="button" :aria-pressed="String(s === orderStatus)" @click="showOrders(s)">{{ orderTab(s, view.data.counts) }}</button>
             </div>
             <div class="grow" />
-            <a v-if="view.data.counts.pending" class="c-btn small" href="/api/admin/orders.csv" download><Icon name="download" :size="14" />Download the pending orders for Theseus (CSV)</a>
+            <a v-if="view.data.parcels" class="c-btn small" href="/api/admin/orders.csv" download><Icon name="download" :size="14" />Download the pending orders for Theseus (CSV)</a>
           </div>
           <div v-if="view.data.orders.length" class="table-wrap">
             <table class="data">
@@ -268,7 +315,7 @@ const TABS: [string, string][] = [['overview', 'Overview'], ['users', 'People'],
               <tbody>
                 <tr v-for="o in view.data.orders" :key="o.id">
                   <td class="mono">{{ String(o.id) }}</td>
-                  <td><b>{{ o.itemName }}</b><div v-if="o.sku" class="fine mono">{{ o.sku }}</div></td>
+                  <td><b>{{ o.itemName }}</b><div v-if="o.grantCents" class="fine">{{ usd(o.grantCents) }} grant{{ o.grantState === 'unknown' ? ' · check HCB' : '' }}</div><div v-else-if="o.sku" class="fine mono">{{ o.sku }}</div></td>
                   <td><NuxtLink :to="`/u/${o.user.username}`">{{ o.user.displayName }}</NuxtLink></td>
                   <td class="mono">{{ String(o.price) }}</td>
                   <td>{{ timeAgo(o.createdAt) }}</td>
@@ -376,10 +423,29 @@ const TABS: [string, string][] = [['overview', 'Overview'], ['users', 'People'],
       <p>{{ orderLine(orderDialog.order) }}<StatusChip :status="orderDialog.order.status" /></p>
       <pre v-if="orderDialog.order.address" class="code">{{ addressText(orderDialog.order.address) }}</pre>
       <p v-else class="muted">{{ orderDialog.order.status === 'pending' ? 'This order has no address.' : 'The address was removed when the order was finished.' }}</p>
-      <input v-if="orderDialog.order.status === 'pending'" v-model="orderDialog.note" class="c-input wide" name="note" placeholder="A tracking number, or why it’s rejected (they will see this)">
+      <template v-if="orderDialog.order.grant">
+        <p v-if="orderDialog.order.grantState === 'unknown'" class="error">
+          Sending this {{ usd(orderDialog.order.grantCents) }} grant didn’t finish, so it may or may not have gone. Look for it on HCB<template v-if="orderDialog.order.grant.card?.url"> (<a :href="orderDialog.order.grant.card.url" target="_blank" rel="noopener">their card grant</a>)</template>, then say whether it went.
+        </p>
+        <p v-else-if="orderDialog.order.status === 'pending'">{{ grantLine(orderDialog.order) }}</p>
+        <p v-if="orderDialog.order.status === 'pending' && !orderDialog.order.grant.hcb.connected" class="error">HCB isn’t connected, so this can’t be sent yet. Connect it in the Shop tab.</p>
+        <p v-if="orderDialog.order.status === 'fulfilled' && orderDialog.order.grant.card?.url"><a :href="orderDialog.order.grant.card.url" target="_blank" rel="noopener">Their card grant on HCB</a></p>
+        <input v-if="orderDialog.order.grantState === 'unknown' && orderDialog.order.grant.card?.unfinished" v-model="orderDialog.hcbId" class="c-input wide" name="hcbId" placeholder="If it went: its id on HCB (cdg_…), so later orders top it up">
+      </template>
+      <input v-if="orderDialog.order.status === 'pending'" v-model="orderDialog.note" class="c-input wide" name="note" :placeholder="orderDialog.order.grant ? 'A note for them, or why it’s rejected (they will see this)' : 'A tracking number, or why it’s rejected (they will see this)'">
       <p v-else-if="orderDialog.order.note">{{ orderDialog.order.note }}</p>
       <template #foot>
-        <template v-if="orderDialog.order.status === 'pending'">
+        <template v-if="orderDialog.order.grantState === 'unknown'">
+          <button type="button" class="c-btn ghost" @click="orderDialog.open = false">Close</button>
+          <button type="button" class="c-btn" @click="grantOutcome(false)">It didn’t go</button>
+          <button type="button" class="c-btn primary" @click="grantOutcome(true)">It went</button>
+        </template>
+        <template v-else-if="orderDialog.order.status === 'pending' && orderDialog.order.grant">
+          <button type="button" class="c-btn ghost" @click="orderDialog.open = false">Close</button>
+          <button type="button" class="c-btn danger" @click="decideOrder('reject')">Reject and refund</button>
+          <button type="button" class="c-btn primary" :disabled="!orderDialog.order.grant.hcb.connected" @click="decideOrder('fulfil')">Send {{ usd(orderDialog.order.grant.cents) }} on HCB</button>
+        </template>
+        <template v-else-if="orderDialog.order.status === 'pending'">
           <button type="button" class="c-btn ghost" @click="orderDialog.open = false">Close</button>
           <button type="button" class="c-btn danger" @click="decideOrder('reject')">Reject and refund</button>
           <button type="button" class="c-btn primary" @click="decideOrder('fulfil')">Mark as sent</button>

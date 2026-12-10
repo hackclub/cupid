@@ -1,5 +1,5 @@
 // Runs the site on your own computer with stand-ins for Hack Club Auth,
-// Hackatime and Airtable (dev/standins.mjs), so every part works without
+// Hackatime, Airtable, GitHub and HCB (dev/standins.mjs), so every part works without
 // registering apps: sign in as one of five pretend people, connect a
 // pretend Hackatime (projects get a few hours by themselves), ship, review,
 // buy. Data goes to platform/data-dev/pg, a PGlite database (real
@@ -17,18 +17,21 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../src/config.js';
-import { fakeAirtable, fakeGitHub, fakeHackatime, fakeHackclub } from './standins.mjs';
+import { fakeAirtable, fakeGitHub, fakeHackatime, fakeHackclub, fakeHcb } from './standins.mjs';
 
 const port = Number(process.env.PORT || 8787);
 const HC = { clientId: 'cupid-dev', clientSecret: randomBytes(12).toString('hex') };
 const HT = { clientId: 'cupid-dev-hackatime', clientSecret: randomBytes(12).toString('hex') };
 const AT = { token: 'pat-dev', baseId: 'appDEVBASE' };
+const HCB = { clientId: 'cupid-dev-hcb', clientSecret: randomBytes(12).toString('hex') };
 
 const hc = await fakeHackclub({ ...HC, interactive: true }).start(Number(process.env.HACKCLUB_PORT || 8781));
 const ht = await fakeHackatime({ ...HT, interactive: true, autoHours: true }).start(Number(process.env.HACKATIME_PORT || 8782));
 const at = await fakeAirtable(AT).start(Number(process.env.AIRTABLE_PORT || 8783));
 const gh = await fakeGitHub().start(Number(process.env.GITHUB_PORT || 8784));
-console.log(`Stand-ins: Hack Club Auth ${hc.url}, Hackatime ${ht.url}, Airtable ${at.url}, GitHub ${gh.url} (every repository there is public, with a README)`);
+const hcb = fakeHcb(HCB);
+await hcb.start(Number(process.env.HCB_PORT || 8785));
+console.log(`Stand-ins: Hack Club Auth ${hc.url}, Hackatime ${ht.url}, Airtable ${at.url}, GitHub ${gh.url} (every repository there is public, with a README), HCB ${hcb.url} (organization "${hcb.org}", no money)`);
 
 if (!existsSync(join(ROOT, 'player', 'player.html'))) {
   console.log('No player yet: run `sh scripts/copy-player.sh` so games can run.');
@@ -58,6 +61,10 @@ const env = {
   GITHUB_OAUTH_URL: gh.url,
   GITHUB_CLIENT_ID: 'cupid-dev-github',
   GITHUB_CLIENT_SECRET: randomBytes(12).toString('hex'),
+  HCB_CLIENT_ID: HCB.clientId,
+  HCB_CLIENT_SECRET: HCB.clientSecret,
+  HCB_ORG: hcb.org,
+  HCB_URL: hcb.url,
 };
 // Nuxt's development server: the pages, with the site's own server code in
 // it (server/). --built runs the production build instead (npx nuxt build

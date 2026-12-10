@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { join as joinPath } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { fakeAirtable, fakeGitHub, fakeHackatime, fakeHackclub, fakeNda, fakeSlack } from '../../platform/dev/standins.mjs';
+import { fakeAirtable, fakeGitHub, fakeHackatime, fakeHackclub, fakeHcb, fakeNda, fakeSlack } from '../../platform/dev/standins.mjs';
 import { coverPng, crc32, png, zip } from '../../platform/dev/fixtures.mjs';
 import { loadConfig } from '../../platform/src/config.js';
 import { openSite } from '../../platform/src/server.js';
@@ -126,6 +126,8 @@ const r2 = fakeR2(R2);
 const gh = fakeGitHub();
 const sl = fakeSlack({ token: 'xoxb-test' });
 const nda = fakeNda();
+const HCB = { clientId: 'cupid-hcb-test', clientSecret: randomBytes(16).toString('hex'), org: 'cupid-test' };
+const hcbFake = fakeHcb(HCB);
 
 /** Cupid's Slack bot, against the stand-in (the tests before this made the messages). */
 async function githubTests() {
@@ -301,6 +303,7 @@ async function startSite(extra = {}) {
     AIRTABLE_TOKEN: AT.token, AIRTABLE_BASE_ID: AT.baseId, AIRTABLE_URL: at.url, AIRTABLE_RETRY_BASE_MS: '100',
     AIRTABLE_UNIFIED_TOKEN: UN.token, AIRTABLE_UNIFIED_URL: un.url,
     GITHUB_API_URL: gh.url, GITHUB_CLIENT_ID: 'gh-client', GITHUB_CLIENT_SECRET: 'gh-secret', GITHUB_OAUTH_URL: gh.url,
+    HCB_CLIENT_ID: HCB.clientId, HCB_CLIENT_SECRET: HCB.clientSecret, HCB_ORG: HCB.org, HCB_URL: hcbFake.url,
     SLACK_BOT_TOKEN: 'xoxb-test', SLACK_API_URL: sl.url, SLACK_SPACING_MS: '0', NDA_API_BASE: nda.url,
     SLACK_CHANNEL: 'C0CUPID01', SLACK_REVIEW_CHANNEL: 'https://hackclub.slack.com/archives/C0REVIEW1', SLACK_ADMIN_CHANNEL: 'C0ADMIN01',
     PUBLISH_LIMIT_PER_HOUR: '6', SHIP_MIN_HOURS: '1', COINS_PER_HOUR: '10', MAX_MULTIPLIER: '1.5',
@@ -459,6 +462,278 @@ async function giveRepo(p, gameId, url = `https://github.com/${p.username}/game-
 }
 
 // ---------------------------------------------------------------------------
+// HCB card grants (src/hcb.js, src/shop.js)
+
+/** Connects HCB as admin p, through the stand-in. */
+async function connectHcb(p) {
+  const ip = freshIp();
+  const start = await call('GET', '/auth/hcb?next=%2Fadmin%23shop', { session: p.session, ip });
+  assert.equal(start.status, 302, start.text());
+  const auth = await fetch(start.headers.get('location'), { redirect: 'manual' });
+  const back = new URL(auth.headers.get('location'));
+  const cb = await call('GET', `${back.pathname}${back.search}`, { session: p.session, cookies: start.cookies, ip, site: false });
+  assert.equal(cb.status, 302);
+  return cb.headers.get('location');
+}
+
+async function hcbTests() {
+  section('Grants through HCB');
+  const boss = await person(uniqueName('hcb-adm'), { github: false });
+  assert.equal((await call('POST', `/api/admin/users/${boss.username}/role`, { token: ADMIN, body: { role: 'admin' } })).status, 200);
+  const item = async (body = {}) => {
+    const r = await call('POST', '/api/admin/shop/items', { token: ADMIN, body: { name: uniqueName('Hardware grant'), price: 5, grant: '10', ...body } });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    return r.data.item;
+  };
+  const buyer = async (coins = 100) => {
+    const p = await signUp(uniqueName('hcb'));
+    p.id = (await db.get('SELECT id FROM users WHERE username = $1', p.username)).id;
+    await call('POST', `/api/admin/users/${p.username}/coins`, { token: ADMIN, body: { delta: coins, note: 'Testing' } });
+    return p;
+  };
+  const order = async (p, it) => {
+    const r = await call('POST', `/api/shop/items/${it.id}/order`, { session: p.session });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    return r.data.order;
+  };
+  const send = (o, note = '') => call('POST', `/api/admin/orders/${o.id}/fulfil`, { session: boss.session, body: { note } });
+  const statusOf = async (o) => db.get('SELECT status, grant_state, card_grant_id FROM orders WHERE id = $1', o.id);
+
+  await test('an item can be a grant, with locks; bad amounts are refused', async () => {
+    let r = await call('POST', '/api/admin/shop/items', { token: ADMIN, body: { name: 'Bad grant', price: 5, grant: '-3' } });
+    assert.equal(r.status, 422);
+    assert.equal(r.data.field, 'grant');
+    const it = await item({ grant: '12.50', hcbMerchantLock: ' 123, 456 ', hcbCategoryLock: 'electronics_stores', hcbOneTimeUse: true });
+    assert.equal(it.grantCents, 1250);
+    const shop = await call('GET', '/api/admin/shop', { token: ADMIN });
+    const mine = shop.data.items.find((x) => x.id === it.id);
+    assert.equal(mine.hcbMerchantLock, '123, 456');
+    assert.equal(mine.hcbOneTimeUse, true);
+    assert.equal(shop.data.hcb.on, true);
+    // People don't see the locks.
+    const pub = (await call('GET', '/api/shop')).data.items.find((x) => x.id === it.id);
+    assert.equal(pub.hcbMerchantLock, undefined);
+  });
+
+  await test('grant orders wait until an admin connects HCB, and stay out of the CSV for Theseus', async () => {
+    const it = await item({ sku: 'CUPID-GRANT-CSV' });
+    const p = await buyer();
+    const o = await order(p, it);
+    assert.equal(o.grantCents, 1000);
+    const r = await send(o);
+    assert.equal(r.status, 409);
+    assert.equal(r.data.code, 'hcb-off');
+    assert.equal((await statusOf(o)).status, 'pending');
+    const csv = await call('GET', '/api/admin/orders.csv', { token: ADMIN });
+    assert.ok(!csv.text().includes('CUPID-GRANT-CSV'));
+    const view = await call('GET', `/api/admin/orders/${o.id}`, { token: ADMIN });
+    assert.equal(view.data.order.grant.hcb.connected, false);
+    assert.equal(view.data.order.grant.cents, 1000);
+  });
+
+  await test('only a signed-in admin connects HCB, with an account that manages the organization', async () => {
+    const someone = await signUp(uniqueName('hcb-no'));
+    assert.equal((await call('GET', '/auth/hcb', { session: someone.session })).status, 403);
+    hcbFake.org = 'someone-else';
+    assert.match(await connectHcb(boss), /error=/);
+    hcbFake.org = HCB.org;
+    assert.match(await connectHcb(boss), /^\/admin\?connected=hcb#shop$/);
+    const s = (await call('GET', '/api/admin/hcb', { token: ADMIN })).data.hcb;
+    assert.equal(s.connected, true);
+    assert.equal(s.connectedBy, boss.username);
+    const row = await db.get('SELECT access_token, refresh_token FROM hcb_connection');
+    assert.ok(!String(row.access_token).startsWith('hcb_access_'), 'the token is sealed');
+  });
+
+  await test('sending a grant order makes a card grant on HCB, with the item’s locks, and tells them', async () => {
+    const it = await item({ grant: '25', hcbMerchantLock: '111,222', hcbKeywordLock: 'adafruit', hcbOneTimeUse: true });
+    const p = await buyer();
+    const o = await order(p, it);
+    const before = hcbFake.grants.size;
+    const r = await send(o, 'Have fun');
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.order.status, 'fulfilled');
+    assert.equal(r.data.grant.cents, 2500);
+    assert.equal(r.data.grant.toppedUp, false);
+    assert.equal(hcbFake.grants.size, before + 1);
+    const g = hcbFake.grants.get(r.data.grant.hcbId);
+    assert.equal(g.amount_cents, 2500);
+    assert.equal(g.merchant_lock, '111,222');
+    assert.equal(g.keyword_lock, 'adafruit');
+    assert.equal(g.category_lock, undefined);
+    assert.equal(g.one_time_use, true);
+    assert.equal(g.purpose, it.name.slice(0, 30));
+    assert.match(g.email, /@/);
+    const n = (await call('GET', '/api/account/notifications', { session: p.session })).data.notifications[0];
+    assert.equal(n.type, 'order-sent');
+    assert.equal(n.grant, true);
+    const dm = await db.get("SELECT count(*)::int AS n FROM slack_queue WHERE body LIKE '%grant was sent!%'");
+    assert.ok(dm.n >= 1, 'no DM about the grant');
+    assert.equal((await send(o)).status, 409);
+  });
+
+  await test('each order is its own payment; later orders of an item top up its card, other items get their own', async () => {
+    const it = await item({ grant: '10' });
+    const other = await item({ grant: '10' });
+    const p = await buyer();
+    const a = await order(p, it);
+    const b = await order(p, it);
+    const c = await order(p, other);
+    const view = await call('GET', `/api/admin/orders/${b.id}`, { token: ADMIN });
+    assert.equal(view.data.order.grant.cents, 1000);
+    const notes = (await call('GET', '/api/account/notifications', { session: p.session })).data.notifications.length;
+    let r = await send(a);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.grant.cents, 1000);
+    assert.equal(r.data.grant.toppedUp, false);
+    const id = r.data.grant.hcbId;
+    assert.equal(hcbFake.grants.get(id).amount_cents, 1000);
+    assert.equal((await statusOf(b)).status, 'pending', 'the other order waits for its own send');
+    r = await send(b);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.grant.toppedUp, true);
+    assert.equal(r.data.grant.hcbId, id);
+    assert.equal(hcbFake.grants.get(id).amount_cents, 2000);
+    assert.equal(hcbFake.calls.filter((x) => x.path === `card_grants/${id}/topup`).length, 1);
+    const after = (await call('GET', '/api/account/notifications', { session: p.session })).data.notifications;
+    assert.equal(after.length, notes + 2, 'a notification for each order');
+    // Another item gets its own card.
+    r = await send(c);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.notEqual(r.data.grant.hcbId, id);
+    assert.equal(r.data.grant.toppedUp, false);
+    // Once they (or HCB) close a card, the next order makes a new one.
+    hcbFake.grants.get(id).status = 'canceled';
+    r = await send(await order(p, it));
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.notEqual(r.data.grant.hcbId, id);
+    assert.equal(r.data.grant.toppedUp, false);
+    const cards = await db.all('SELECT closed FROM card_grants WHERE user_id = $1 AND item_id = $2', p.id, it.id);
+    assert.deepEqual(cards.map((x) => x.closed).sort(), [false, true]);
+  });
+
+  await test('an item can ask HCB to check each purchase first, with instructions', async () => {
+    const it = await item({ grant: '100', hcbPreauth: true, hcbPreauthInstructions: 'A laptop for yourself, new or refurbished.', hcbOneTimeUse: true });
+    assert.equal(it.hcbPreauth, true);
+    const p = await buyer(300);
+    const o = await order(p, it);
+    assert.equal((await call('GET', `/api/admin/orders/${o.id}`, { token: ADMIN })).data.order.grant.preauth, true);
+    const r = await send(o);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const g = hcbFake.grants.get(r.data.grant.hcbId);
+    assert.equal(g.pre_authorization_required, true);
+    assert.equal(g.instructions, 'A laptop for yourself, new or refurbished.');
+    assert.equal(g.one_time_use, true);
+    // New instructions reach the open card; a plain grant item sends none.
+    await call('PATCH', `/api/admin/shop/items/${it.id}`, { token: ADMIN, body: { hcbPreauthInstructions: 'A laptop, and only a laptop.' } });
+    await eventually(() => g.instructions === 'A laptop, and only a laptop.', 'the instructions reached HCB');
+    const plain = await send(await order(p, await item()));
+    assert.equal(hcbFake.grants.get(plain.data.grant.hcbId).pre_authorization_required, undefined);
+  });
+
+  await test('when HCB refuses, nothing is sent and the order waits again', async () => {
+    const p = await buyer();
+    const o = await order(p, await item());
+    hcbFake.failNext = 'refuse';
+    const r = await send(o);
+    assert.equal(r.status, 502);
+    assert.equal(r.data.code, 'hcb-refused');
+    assert.match(r.data.error, /Insufficient balance/);
+    assert.deepEqual(await statusOf(o), { status: 'pending', grant_state: null, card_grant_id: null });
+    assert.equal(await db.get('SELECT count(*)::int AS n FROM card_grants WHERE user_id = $1', p.id).then((x) => x.n), 0);
+    assert.equal((await send(o)).status, 200, 'it can be sent again');
+  });
+
+  await test('when HCB never answers, the order waits for an admin to check, and no second grant is made', async () => {
+    const it = await item();
+    const p = await buyer();
+    const o = await order(p, it);
+    hcbFake.failNext = 'lost';
+    let r = await send(o);
+    assert.equal(r.status, 502);
+    assert.equal(r.data.code, 'grant-unknown');
+    assert.equal((await statusOf(o)).grant_state, 'unknown');
+    const made = [...hcbFake.grants.values()].at(-1);
+    // Sending or rejecting it again is refused, and so is a new order's grant.
+    assert.equal((await send(o)).data.code, 'grant-unknown');
+    assert.equal((await call('POST', `/api/admin/orders/${o.id}/reject`, { token: ADMIN, body: { note: 'x' } })).status, 409);
+    const o2 = await order(p, it);
+    r = await send(o2);
+    assert.equal(r.status, 409);
+    assert.equal(r.data.code, 'grant-unknown');
+    assert.equal((await statusOf(o2)).grant_state, null);
+    // An admin finds it on HCB: it went.
+    r = await call('POST', `/api/admin/orders/${o.id}/grant`, { session: boss.session, body: { went: true, hcbId: made.id } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.order.status, 'fulfilled');
+    const card = await db.get('SELECT * FROM card_grants WHERE user_id = $1 AND item_id = $2', p.id, it.id);
+    assert.equal(card.hcb_id, made.id);
+    assert.equal(card.closed, false);
+    // So the next one tops it up.
+    r = await send(o2);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.grant.toppedUp, true);
+    assert.equal(hcbFake.grants.get(made.id).amount_cents, 2000);
+  });
+
+  await test('after no answer, an admin can say it didn’t go, and it can be sent again', async () => {
+    const it = await item();
+    const p = await buyer();
+    const o = await order(p, it);
+    hcbFake.failNext = 'drop';
+    assert.equal((await send(o)).data.code, 'grant-unknown');
+    assert.equal((await call('POST', `/api/admin/orders/${o.id}/grant`, { session: (await signUp(uniqueName('hcb-no2'))).session, body: { went: false } })).status, 403);
+    let r = await call('POST', `/api/admin/orders/${o.id}/grant`, { session: boss.session, body: { went: false } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual(await statusOf(o), { status: 'pending', grant_state: null, card_grant_id: null });
+    assert.equal(await db.get('SELECT count(*)::int AS n FROM card_grants WHERE user_id = $1', p.id).then((x) => x.n), 0);
+    r = await send(o);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal((await call('POST', `/api/admin/orders/${o.id}/grant`, { session: boss.session, body: { went: true } })).status, 409);
+  });
+
+  await test('rejecting a grant order refunds it without touching HCB', async () => {
+    const p = await buyer(5);
+    const o = await order(p, await item());
+    const calls = hcbFake.calls.length;
+    const r = await call('POST', `/api/admin/orders/${o.id}/reject`, { session: boss.session, body: { note: 'Out of budget' } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(hcbFake.calls.length, calls);
+    assert.equal((await call('GET', '/api/account/ledger', { session: p.session })).data.coins, 5);
+  });
+
+  await test('an expired HCB token is refreshed, once', async () => {
+    const p = await buyer();
+    const o = await order(p, await item());
+    hcbFake.expireTokens();
+    const before = hcbFake.refreshes;
+    const r = await send(o);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(hcbFake.refreshes, before + 1);
+  });
+
+  await test('changing an item’s locks changes its open card grants', async () => {
+    const it = await item({ hcbMerchantLock: '1' });
+    const p = await buyer();
+    const r = await send(await order(p, it));
+    const id = r.data.grant.hcbId;
+    const u = await call('PATCH', `/api/admin/shop/items/${it.id}`, { token: ADMIN, body: { hcbMerchantLock: '1, 2', hcbOneTimeUse: true } });
+    assert.equal(u.status, 200, JSON.stringify(u.data));
+    await eventually(() => hcbFake.grants.get(id).merchant_lock === '1,2' && hcbFake.grants.get(id).one_time_use === true, 'the locks reached HCB');
+  });
+
+  await test('admins can disconnect HCB, and grant orders wait again', async () => {
+    assert.equal((await call('DELETE', '/api/admin/hcb', { session: boss.session })).status, 200);
+    assert.equal((await call('GET', '/api/admin/hcb', { token: ADMIN })).data.hcb.connected, false);
+    const p = await buyer();
+    const o = await order(p, await item());
+    assert.equal((await send(o)).data.code, 'hcb-off');
+    const log = (await call('GET', '/api/admin/log', { token: ADMIN })).data.log.map((x) => x.action);
+    for (const a of ['hcb-connect', 'hcb-disconnect', 'grant-unknown', 'grant-not-sent']) assert.ok(log.includes(a), a);
+  });
+}
+
+// ---------------------------------------------------------------------------
 
 async function main() {
   await hc.start();
@@ -469,6 +744,7 @@ async function main() {
   await gh.start();
   await sl.start();
   await nda.start();
+  await hcbFake.start();
   try {
     say(`Part 1: files in PostgreSQL (${process.env.TEST_DATABASE_URL ? 'PostgreSQL at TEST_DATABASE_URL' : 'PGlite'})`);
     await startSite();
@@ -483,6 +759,7 @@ async function main() {
     await loopsTests();
     await notificationTests();
     await finalRejectTests();
+    await hcbTests();
     await migrationTests();
     await fileChecks('PostgreSQL');
     await stopSite();
@@ -496,7 +773,7 @@ async function main() {
     await fileChecks('R2');
   } finally {
     await stopSite().catch(() => {});
-    for (const s of [hc, ht, at, un, r2, gh, sl]) s.server?.close();
+    for (const s of [hc, ht, at, un, r2, gh, sl, nda, hcbFake]) s.server?.close();
   }
   if (failed && process.env.SHOW_SERVER_LOG) say(serverLog.join('\n'));
   say(`\n${passed} passed, ${failed} failed`);

@@ -465,6 +465,7 @@ node scripts/stock-shop.mjs             # adds the ones that aren't there yet
 node scripts/stock-shop.mjs --pictures  # and replaces every item's picture
 node scripts/stock-shop.mjs --copy      # and sets every item's name and description to the script's
 node scripts/stock-shop.mjs --prices    # and sets every item's price to the script's
+node scripts/stock-shop.mjs --grants    # and sets every item's HCB grant amount to the script's
 ```
 
 The pictures are in `scripts/shop-pictures`. Most come from other Hack Club
@@ -474,12 +475,62 @@ their own background. The shop shows each one whole, never cropped, on a lit
 stage in the item's colour. The script's first lines explain the prices.
 
 An item can be free, can need an approved ship first, and can be digital
-(sent by email, so the order needs no address). Hardware is digital too: it's a grant to buy
+(sent by email, so the order needs no address). Hardware is digital too: it's an HCB card grant to buy
 that item, big enough for shipping and tax, so people buy from a store that
-ships to them. Only the sticker pack is mailed. An item can also be "first
+ships to them (see HCB card grants below). Only the sticker pack is mailed. An item can also be "first
 one free": the sticker pack says "Free for first ship" (to everyone, signed in
 or not) until you've had your free one, which waits for a reviewer to approve
 one of your ships. After that it costs its price.
+
+### HCB card grants
+
+An item with a grant amount (Admin › Shop › the item › "HCB grant in
+dollars") is an HCB card grant. When an admin sends an order of it, Cupid
+makes the person a card grant from Cupid's HCB organization, emailed to the
+address on their order, or tops up the card grant they already have for
+that item. Each order is its own payment, and each item its own card. This
+copies Stardance's and Flavortown's `ShopItem::HCBGrant`.
+
+To turn it on:
+
+1. Ask the HCB team for an OAuth app, with the redirect URI
+   `<PUBLIC_URL>/auth/hcb/callback` and the scopes `read write`.
+2. Set `HCB_CLIENT_ID`, `HCB_CLIENT_SECRET` and `HCB_ORG` (the organization's
+   slug), as in `deploy/env.example`.
+3. In **Admin › Shop**, click **Connect HCB** and sign in with an HCB account
+   that manages the organization. The tokens are sealed in the database.
+
+Without these, grant orders wait and can't be sent. They never go in the CSV
+for Theseus.
+
+Each grant should only buy its own thing. HCB lets a card purchase through
+when the shop is on the grant's allowed list *or* the organization's
+([`CardGrant#allowed_merchants`](https://github.com/hackclub/hcb/blob/main/app/models/card_grant.rb)),
+so:
+
+- **On HCB**, leave the organization's allowed merchants and categories
+  empty, or every grant works at all of them. Its blocked merchants and
+  categories (gambling, gift cards) do apply to every grant.
+- **Specific hardware** (a Pi 5, a Pinecil): give the item merchant ids,
+  merchant categories or a keyword for the shops that sell it. A purchase
+  goes through when at least one matches.
+- **Open-ended grants** (the laptop and tablet stipends, game assets): a
+  shop lock can't tell a laptop from a TV, so tick "HCB checks each purchase
+  first" and write what they may buy. The card works only once they've sent
+  HCB a product link and screenshots, and HCB has checked those against the
+  instructions; an organization manager can reject a purchase HCB flags,
+  which cancels the grant (Stardance's `ShopItem::HCBPreauthGrant`). "One
+  purchase only" stops leftover money going elsewhere.
+
+HCB asks for receipts on every card purchase. Changing an item's locks or
+instructions changes its open card grants (HCB can't turn checking on or
+off for a grant that exists).
+
+If HCB refuses a grant (say the balance is too low), nothing happens and
+the order waits again. If HCB never answers, the money may or may not have
+moved, so the order says so: an admin looks on HCB and clicks **It went** or
+**It didn't go**. If it was a new card, that person's other orders of the
+item can't be sent until then, so they can't get two cards.
 
 ### The player's own host
 
@@ -730,7 +781,9 @@ or admin's session, or `ADMIN_TOKEN`.
 | `POST /api/admin/comments/<id>/restore` | admin | Show a hidden comment again and close its reports |
 | `POST /api/admin/gallery` `{open}` | admin | Open the gallery (`true`) or close it again (`false`); answers `{open}` |
 | `GET /api/admin/shop`; `POST /api/admin/shop/items`; `PATCH, DELETE /api/admin/shop/items/<id>`; `PUT …/image` | admin | |
-| `GET /api/admin/orders?status=`, `/orders/<id>`; `POST /orders/<id>/fulfil`, `/reject` | admin | |
+| `GET /api/admin/orders?status=`, `/orders/<id>`; `POST /orders/<id>/fulfil`, `/reject` | admin | Sending (`fulfil`) a grant order sends its grant through HCB |
+| `POST /api/admin/orders/<id>/grant` `{went, hcbId?, note?}` | admin | After a grant HCB never answered about: whether it went (checked on HCB) |
+| `GET, DELETE /api/admin/hcb` | admin | Whether HCB is connected; disconnect it |
 | `POST /api/admin/sync/<id>/retry`; `POST /api/admin/addresses/ban`, `/unban` | admin | |
 
 ## Limits of this version

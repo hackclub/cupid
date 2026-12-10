@@ -17,6 +17,7 @@
 //   /auth/hackclub[/callback]  Hack Club Auth
 //   /auth/hackatime[/callback] "Connect Hackatime"
 //   /auth/github[/callback] "Connect GitHub" (a repository for each game)
+//   /auth/hcb[/callback]    "Connect HCB" (admins: grant prizes go out as card grants)
 //   /hackatime-connected    where the editor's Hackatime popup ends up
 //   /player/player.html     the player (copied by scripts/copy-player.sh)
 //   /api/...                the API (README.md lists every endpoint)
@@ -47,8 +48,9 @@ import { shipGame, listGameShips, getShipFile, reviewQueue, reviewShip, claimShi
 import {
   listShop, getItemImage, orderItem, pinItem,
   adminShop, adminCreateItem, adminUpdateItem, adminItemImage, adminDeleteItem,
-  adminOrders, adminOrdersCsv, adminOrder, adminFulfilOrder, adminRejectOrder,
+  adminOrders, adminOrdersCsv, adminOrder, adminFulfilOrder, adminRejectOrder, adminGrantOutcome,
 } from './shop.js';
+import * as hcb from './hcb.js';
 import {
   signOut, me, updateAccount, deleteAccount, listSessions, revokeSession, revokeOtherSessions, myGames, claimGames,
   myLedger, myShips, myOrders, myYsws, getProfile, editorCode, editorToken, revokeEditorToken, putAvatar, deleteAvatar, getAvatar,
@@ -189,6 +191,9 @@ const API = [
   ['GET', new RegExp(`^/api/admin/orders/${NUM}$`), adminOrder],
   ['POST', new RegExp(`^/api/admin/orders/${NUM}/fulfil$`), adminFulfilOrder],
   ['POST', new RegExp(`^/api/admin/orders/${NUM}/reject$`), adminRejectOrder],
+  ['POST', new RegExp(`^/api/admin/orders/${NUM}/grant$`), adminGrantOutcome],
+  ['GET', /^\/api\/admin\/hcb$/, hcb.adminHcb],
+  ['DELETE', /^\/api\/admin\/hcb$/, hcb.adminDisconnectHcb],
   ['GET', /^\/api\/admin\/sync$/, adminSync],
   ['POST', new RegExp(`^/api/admin/sync/${NUM}/retry$`), adminSyncRetry],
 ];
@@ -352,6 +357,8 @@ async function route(ctx) {
     if (path === '/auth/hackatime/callback') return withSecurityHeaders(await hackatime.callback(ctx), 'auth', config);
     if (path === '/auth/github') return withSecurityHeaders(githubrepos.start(ctx), 'auth', config);
     if (path === '/auth/github/callback') return withSecurityHeaders(await githubrepos.callback(ctx), 'auth', config);
+    if (path === '/auth/hcb') return withSecurityHeaders(hcb.start(ctx), 'auth', config);
+    if (path === '/auth/hcb/callback') return withSecurityHeaders(await hcb.callback(ctx), 'auth', config);
   } catch (e) {
     if (e instanceof HttpError) return withSecurityHeaders(text(e.message, e.status), 'file', config);
     throw e;
@@ -555,6 +562,7 @@ export function logSettings(config) {
   console.log(config.hackclub ? `Hack Club sign-in: on (${config.hackclub.url})` : 'Hack Club sign-in: OFF (set HACKCLUB_CLIENT_ID and HACKCLUB_CLIENT_SECRET), so nobody can sign in.');
   console.log(config.hackatime ? `Hackatime: on (${config.hackatime.url})${config.hackatimeSend ? '' : ', but sending heartbeats is off (HACKATIME_SEND)'}` : 'Hackatime: off (HACKATIME_CLIENT_ID is not set), so hours can\'t be counted for ships.');
   console.log(config.githubApp ? 'GitHub: on (each game gets a repository on its owner\'s account)' : 'GitHub: off (GITHUB_CLIENT_ID is not set), so games don\'t get repositories.');
+  console.log(config.hcb ? `HCB: on (card grants from ${config.hcb.org} on ${config.hcb.url}, once an admin connects it)` : 'HCB: off (HCB_CLIENT_ID, HCB_CLIENT_SECRET and HCB_ORG are not set), so grant orders can\'t be sent.');
   console.log(config.airtable ? `YSWS sync: on (Airtable table "${config.airtable.table}", ${config.airtable.fields} fields)` : 'YSWS sync: off (AIRTABLE_TOKEN is not set), so approved ships wait in the queue.');
   if (!config.adminToken) console.log('ADMIN_TOKEN is not set, so scripts/admin.mjs won\'t work (admins can still use /admin).');
 }
