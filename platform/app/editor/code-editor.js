@@ -10,6 +10,7 @@
 
 import { h } from './ui.js';
 import { languageOf } from './file-types.js';
+import { docExtensions } from './code-docs.js';
 
 export async function loadCodeMirror(timeoutMs = 15000) {
   const modules = import('./vendor/codemirror.js');
@@ -63,6 +64,7 @@ class CMEditor {
     this.states = new Map();
     this.current = null;
     this.completionSource = null;
+    this.docs = null; // code-docs.js, once the docs have loaded
     this.prefs = {
       tabSize: 2, insertSpaces: true, wordWrap: false, lineNumbers: true, highlightActiveLine: true,
       closeBrackets: true, autocomplete: true, showWhitespace: false,
@@ -136,7 +138,38 @@ class CMEditor {
       '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--fg)', color: 'var(--bg)' },
       '.cm-completionDetail': { color: 'var(--fg-muted)', fontStyle: 'normal', marginLeft: '0.8em' },
       '.cm-completionMatchedText': { textDecoration: 'none', color: 'var(--pink)', fontWeight: '800' },
-      '.cm-completionInfo': { padding: '8px 10px', maxWidth: '320px', fontFamily: 'var(--font-ui)', fontSize: '12.5px', lineHeight: '1.45' },
+      '.cm-completionInfo': { padding: '8px 10px', maxWidth: '360px', maxHeight: '22em', overflowY: 'auto', fontFamily: 'var(--font-ui)', fontSize: '12.5px', lineHeight: '1.45' },
+      '.cm-completionInfo .cm-doc': { padding: '0', maxWidth: 'none', maxHeight: 'none' },
+      // Docs on hover and the signature of the call being typed (code-docs.js).
+      '.cm-tooltip-hover, .cm-tooltip:has(> .cm-doc-signature)': { overflowY: 'auto' },
+      '.cm-doc': { padding: '8px 10px', maxWidth: '460px', maxHeight: '320px', overflowY: 'auto', fontFamily: 'var(--font-ui)', fontSize: '12.5px', lineHeight: '1.45' },
+      '.cm-doc p': { margin: '0 0 6px' },
+      '.cm-doc code, .cm-doc-sig, .cm-doc-code, .cm-doc dt': { fontFamily: 'var(--font-mono)', fontSize: '12px' },
+      '.cm-doc code': { backgroundColor: 'var(--surface-3)', padding: '0 3px' },
+      '.cm-doc-code': { margin: '0 0 6px', padding: '6px 8px', backgroundColor: 'var(--surface-3)', whiteSpace: 'pre-wrap' },
+      '.cm-doc-sig': { padding: '0 0 6px', overflowWrap: 'anywhere' },
+      '.cm-doc-sig + .cm-doc-sig': { paddingTop: '0' },
+      '.cm-doc-name': { fontWeight: '800', color: 'var(--syn-function)' },
+      '.cm-doc-type': { color: 'var(--fg-muted)' },
+      '.cm-doc-current': { fontWeight: '800', textDecoration: 'underline', textDecorationThickness: '2px', textUnderlineOffset: '2px', color: 'var(--fg)' },
+      '.cm-doc-current .cm-doc-type': { color: 'var(--fg)' },
+      '.cm-doc-body': { borderTop: '1px dashed var(--hc-border)', paddingTop: '6px' },
+      '.cm-doc-label': { font: '700 10.5px/1 var(--font-mono)', textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--fg-subtle)', margin: '8px 0 4px' },
+      '.cm-doc-args': { margin: '0' },
+      '.cm-doc-args dt': { fontWeight: '700' },
+      '.cm-doc-args dd': { margin: '0 0 4px 14px' },
+      '.cm-doc-args dd p': { margin: '0 0 2px' },
+      '.cm-doc-enum': { margin: '2px 0 4px', paddingLeft: '16px' },
+      '.cm-doc-note': { margin: '0 0 6px', padding: '3px 6px', backgroundColor: 'var(--tint-yellow)', color: 'var(--tint-yellow-fg)', fontWeight: '700' },
+      '.cm-doc-foot': { display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '6px', paddingTop: '4px', borderTop: '1px dashed var(--hc-border)', color: 'var(--fg-subtle)', fontSize: '11.5px' },
+      '.cm-doc-foot a': { color: 'var(--link, var(--accent-2))' },
+      '.cm-doc-signature': { maxWidth: '560px', maxHeight: '200px' },
+      '.cm-doc-signature .cm-doc-sig': { padding: '0' },
+      '.cm-doc-signature .cm-doc-body': { marginTop: '6px' },
+      '.cm-doc-summary': { color: 'var(--fg-muted)' },
+      '.cm-doc-row': { display: 'flex', gap: '8px', alignItems: 'baseline' },
+      '.cm-doc-variants': { flex: 'none', display: 'inline-flex', alignItems: 'center', gap: '2px', font: '700 11px/1 var(--font-mono)', color: 'var(--fg-muted)' },
+      '.cm-doc-step': { font: 'inherit', padding: '1px 4px', border: '1px solid var(--hc-border)', background: 'var(--surface-3)', color: 'var(--fg)', cursor: 'pointer' },
       '.cm-panels': { backgroundColor: 'var(--bg)', color: 'var(--fg)', borderColor: 'transparent' },
       '.cm-panels.cm-panels-top': { borderBottom: '2px solid var(--hc-border)' },
       '.cm-panel.cm-search': { padding: '6px 8px', fontFamily: 'var(--font-ui)', fontSize: '12.5px' },
@@ -193,6 +226,7 @@ class CMEditor {
       this.errorField,
       this.theme,
       lang ? this.languages[lang] : [],
+      lang === 'lua' ? docExtensions(this.cm, () => this.docs, () => ({ path: this.current })) : [],
       V.EditorView.updateListener.of((u) => {
         if (u.docChanged) this.opts.onChange?.(this.current);
         if (u.docChanged || u.selectionSet) this.reportCursor(u.state);

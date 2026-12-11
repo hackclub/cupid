@@ -6,6 +6,7 @@
 // helper library).
 
 import { CALLBACKS, DOCS, RETURNS, NAME_HINTS, METHOD_DOCS, CUPID_DOCS } from './love-docs.js';
+import { hoverCard } from './code-docs.js';
 
 const LUA_KEYWORDS = ['and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'if', 'in', 'local', 'nil', 'not', 'or', 'repeat', 'return', 'then', 'true', 'until', 'while'];
 
@@ -58,31 +59,38 @@ const REQUIRE = /\brequire\s*\(?\s*["']([^"']*)$/;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const visible = (name) => !name.startsWith('_');
 
-export function createLoveCompletions(api, cm, getProjectFiles = () => []) {
+export function createLoveCompletions(api, cm, getProjectFiles = () => [], getDocs = () => null) {
   const { snippetCompletion } = cm.autocomplete;
   const { syntaxTree } = cm.language;
   const modules = api?.modules || {};
   const types = api?.types || {};
   const callbackNames = new Set(CALLBACKS.map((c) => c[0]));
 
+  // The info panel next to a suggestion: the full docs (code-docs.js) once they've loaded.
+  const docInfo = (chain, fallback) => () => {
+    const docs = getDocs();
+    const entry = docs?.resolve(chain);
+    return entry ? hoverCard(docs, entry) : (fallback ?? null);
+  };
+
   const fnOption = (mod, name) => {
     const d = DOCS[`${mod}.${name}`];
-    return { label: name, type: 'function', detail: d ? `(${d[0]})` : undefined, info: d?.[1], boost: d ? 1 : 0 };
+    return { label: name, type: 'function', detail: d ? `(${d[0]})` : undefined, info: docInfo(`love.${mod}.${name}`, d?.[1]), boost: d ? 1 : 0 };
   };
 
   const moduleFns = {};
   for (const [mod, fns] of Object.entries(modules)) moduleFns[mod] = fns.filter(visible).map((f) => fnOption(mod, f));
 
   const loveMembers = [
-    ...Object.keys(modules).map((m) => ({ label: m, type: 'namespace', detail: 'module', boost: 2 })),
-    ...CALLBACKS.map(([name, args, doc]) => ({ label: name, type: 'method', detail: `callback (${args})`, info: doc })),
+    ...Object.keys(modules).map((m) => ({ label: m, type: 'namespace', detail: 'module', boost: 2, info: docInfo(`love.${m}`) })),
+    ...CALLBACKS.map(([name, args, doc]) => ({ label: name, type: 'method', detail: `callback (${args})`, info: docInfo(`love.${name}`, doc) })),
     ...(api?.love || []).filter((n) => visible(n) && !callbackNames.has(n) && !['boot', 'init', 'createhandlers', 'run', 'errhand'].includes(n))
-      .map((n) => ({ label: n, type: 'function', detail: n === 'getVersion' ? '()' : undefined })),
+      .map((n) => ({ label: n, type: 'function', detail: n === 'getVersion' ? '()' : undefined, info: docInfo(`love.${n}`) })),
   ];
 
   const callbackSnippets = CALLBACKS.map(([name, args, doc]) => snippetCompletion(
     `love.${name}(${args})\n\t\${}\nend`,
-    { label: `love.${name}`, type: 'function', detail: `(${args})`, info: doc },
+    { label: `love.${name}`, type: 'function', detail: `(${args})`, info: docInfo(`love.${name}`, doc) },
   ));
 
   const typeMethods = {};
@@ -92,7 +100,7 @@ export function createLoveCompletions(api, cm, getProjectFiles = () => []) {
       const d = METHOD_DOCS[`${type}:${m}`];
       if (!allMethods.has(m)) allMethods.set(m, []);
       allMethods.get(m).push(type);
-      return { label: m, type: 'method', detail: d ? `(${d[0]})` : undefined, info: d ? d[1] : `${type}:${m}`, boost: d ? 1 : 0 };
+      return { label: m, type: 'method', detail: d ? `(${d[0]})` : undefined, info: docInfo(`${type}:${m}`, d ? d[1] : `${type}:${m}`), boost: d ? 1 : 0 };
     });
   }
   for (const s of LUA_LIBS.string) {
@@ -105,7 +113,7 @@ export function createLoveCompletions(api, cm, getProjectFiles = () => []) {
 
   const libMembers = {};
   for (const [lib, names] of Object.entries(LUA_LIBS)) {
-    libMembers[lib] = names.map((n) => ({ label: n, type: ['pi', 'huge', 'charpattern'].includes(n) ? 'constant' : 'function', detail: lib }));
+    libMembers[lib] = names.map((n) => ({ label: n, type: ['pi', 'huge', 'charpattern'].includes(n) ? 'constant' : 'function', detail: lib, info: docInfo(`${lib}.${n}`) }));
   }
 
   const keywordOptions = [
@@ -125,13 +133,13 @@ export function createLoveCompletions(api, cm, getProjectFiles = () => []) {
     const parent = parts.slice(0, -1).join('.');
     const label = parts[parts.length - 1];
     (cupidMembers[parent] ??= []).push(d
-      ? { label, type: 'function', detail: `(${d[0]})`, info: d[1], boost: 1 }
+      ? { label, type: 'function', detail: `(${d[0]})`, info: docInfo(full, d[1]), boost: 1 }
       : { label, type: Object.keys(CUPID_DOCS).some((k) => k.startsWith(`${full}.`)) ? 'namespace' : 'property' });
   }
 
   const globalOptions = Object.entries(LUA_GLOBALS).map(([name, d]) => ({
     label: name, type: d ? 'function' : (LUA_LIBS[name] || name === 'love' ? 'namespace' : 'variable'),
-    detail: d ? `(${d[0]})` : undefined, info: d?.[1], boost: name === 'love' ? 3 : 0,
+    detail: d ? `(${d[0]})` : undefined, info: d ? docInfo(name, d[1]) : undefined, boost: name === 'love' ? 3 : 0,
   }));
 
   function inferType(text, receiver) {
@@ -175,7 +183,7 @@ export function createLoveCompletions(api, cm, getProjectFiles = () => []) {
     return [...words].map((w) => ({ label: w, type: 'text', boost: -2 }));
   }
 
-  return function loveCompletionSource(context) {
+  function loveCompletionSource(context) {
     const { state, pos } = context;
     const line = state.doc.lineAt(pos);
     const before = line.text.slice(0, pos - line.from);
@@ -218,5 +226,8 @@ export function createLoveCompletions(api, cm, getProjectFiles = () => []) {
     }
     if (context.explicit) return { from: pos, options: [...globalOptions, ...keywordOptions] };
     return null;
-  };
+  }
+  // code-docs.js guesses the type of `x` in x:method() the same way.
+  loveCompletionSource.inferType = inferType;
+  return loveCompletionSource;
 }

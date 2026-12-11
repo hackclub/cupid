@@ -18,13 +18,14 @@ import { openPicker } from './palette.js';
 import * as fs from './fs-store.js';
 import { mimeOf, classifyBytes, languageLabel, iconFor, baseName, dirName } from './file-types.js';
 import { createLoveCompletions } from './completions.js';
+import { createDocs } from './code-docs.js';
 import { findLocation } from './console.js';
 import { openPopup, showInPopup } from './runner.js';
 import { readDataTransfer } from './file-tree.js';
 import { BLANK, loadExampleIndex, loadTemplateFiles } from './templates.js';
 import FIRST_RUN from './first-run-text.js';
 import { buildLove, buildWebExport, unzipToProjectFiles, slugify } from './exporter.js';
-import { withCupid, isShippedCupid, CUPID_PATH } from './cupid-lib.js';
+import { withCupid, isShippedCupid, CUPID_PATH, cupidLibText } from './cupid-lib.js';
 import { forgetSave } from './game-saves.js';
 import { createShareLink, readShareHash } from './share.js';
 import { checkProject } from './compat.js';
@@ -108,12 +109,37 @@ export async function loadApi() {
   } catch (e) {
     console.warn('love-api.json could not be loaded', e);
   }
+  try {
+    // The docs for hovering a name and typing a call's arguments (code-docs.js).
+    apiDocs = markRaw((await import('./api-docs.json')).default);
+    attachCompletions();
+  } catch (e) {
+    console.warn('api-docs.json could not be loaded', e);
+  }
 }
+
+let apiDocs = null;
+let cupidText = null; // the shipped cupid.lua, for its functions' docs
 
 export function attachCompletions() {
   const { editor } = parts;
   if (!editor || editor.kind !== 'codemirror') return;
-  editor.completionSource = createLoveCompletions(state.api, editor.cm, () => filePaths());
+  if (cupidText == null) cupidLibText().then((t) => { cupidText = t; }, () => {});
+  const source = createLoveCompletions(state.api, editor.cm, () => filePaths(), () => editor.docs);
+  editor.completionSource = source;
+  editor.docs = createDocs({
+    api: state.api, docs: apiDocs, inferType: source.inferType,
+    sources: {
+      paths: filePaths,
+      // An open file's text in the editor, or the saved text; cupid.lua is the shipped library unless the project has its own.
+      text: (path) => {
+        if (editor.has(path)) return editor.getText(path);
+        const data = state.entries.get(path)?.data;
+        if (typeof data === 'string') return data;
+        return path === CUPID_PATH ? cupidText : null;
+      },
+    },
+  });
 }
 
 const filePaths = () => [...state.entries.values()].filter((e) => e.kind === 'file').map((e) => e.path);
