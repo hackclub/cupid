@@ -28,6 +28,15 @@
 #include <SDL3/SDL_locale.h>
 #include <SDL3/SDL_misc.h>
 
+#ifdef LOVE_EMSCRIPTEN
+extern "C"
+{
+// Implemented in web/native/library_love.js: copies the text to the page's
+// clipboard. SDL has no clipboard on the web, only its own copy in memory.
+void loveweb_set_clipboard_text(const char *text);
+}
+#endif
+
 namespace love
 {
 namespace system
@@ -64,6 +73,9 @@ void System::setClipboardText(const std::string &text) const
 		throw love::Exception("A window must be created in order for setClipboardText to function properly.");
 
 	SDL_SetClipboardText(text.c_str());
+#ifdef LOVE_EMSCRIPTEN
+	loveweb_set_clipboard_text(text.c_str());
+#endif
 }
 
 std::string System::getClipboardText() const

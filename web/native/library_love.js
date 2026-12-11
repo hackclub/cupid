@@ -110,6 +110,60 @@ addToLibrary({
   },
 
   // ---------------------------------------------------------------------------
+  // The clipboard. SDL has none on the web, only its own copy in memory, so:
+  // love.system.setClipboardText (patched in love/src/modules/system/sdl/
+  // System.cpp) also copies to the page's clipboard, and text pasted into the
+  // game (Ctrl+V or Cmd+V) becomes SDL's copy, which getClipboardText returns.
+  // The paste event comes right after the key press, before the game's next
+  // frame, so the game's keypressed already sees the pasted text.
+  //
+  // Browsers let a page write to the clipboard only soon after a key press or
+  // click, so games should copy from keypressed or mousepressed. Pasting needs
+  // the game's text input on (love.keyboard.setTextInput, on by default with a
+  // keyboard): otherwise SDL cancels the key press and the browser never pastes.
+
+  $loveClipboard__deps: ['$stringToNewUTF8', 'free', 'SDL_SetClipboardText'],
+  $loveClipboard__postset: 'loveClipboard.init();',
+  $loveClipboard: {
+    init() {
+      document.addEventListener('paste', (e) => {
+        // Pasting into the page's own fields isn't the game's.
+        const t = e.target;
+        const field = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+        if (field && !t.classList.contains('love-text-input')) return;
+        const text = e.clipboardData?.getData('text/plain');
+        if (!text) return;
+        const p = stringToNewUTF8(text);
+        _SDL_SetClipboardText(p);
+        _free(p);
+      }, true);
+    },
+
+    write(text) {
+      // Older browsers, and ones that refuse the Clipboard API in frames.
+      const fallback = () => {
+        const back = document.activeElement;
+        const f = document.createElement('textarea');
+        f.value = text;
+        f.setAttribute('readonly', '');
+        Object.assign(f.style, { position: 'fixed', left: '0', top: '0', opacity: '0', pointerEvents: 'none' });
+        document.body.append(f);
+        f.select();
+        try { document.execCommand('copy'); } catch (e) { /* not allowed */ }
+        f.remove();
+        back?.focus?.({ preventScroll: true });
+      };
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).catch(fallback);
+      else fallback();
+    },
+  },
+
+  loveweb_set_clipboard_text__deps: ['$loveClipboard', '$UTF8ToString'],
+  loveweb_set_clipboard_text: (text) => {
+    loveClipboard.write(UTF8ToString(text));
+  },
+
+  // ---------------------------------------------------------------------------
   // love.window.showFileDialog (patched in love/src/modules/window/sdl/Window.cpp).
   //
   // openfile / openfolder: a browser file picker; picked files are copied to

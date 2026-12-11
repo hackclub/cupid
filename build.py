@@ -237,6 +237,7 @@ def main():
             "_loveweb_refresh_pixel_ratio",
             "_loveweb_file_dialog_add", "_loveweb_file_dialog_done",
             "_loveweb_text_input", "_loveweb_text_editing", "_loveweb_text_key",
+            "_SDL_SetClipboardText",  # pasted text (library_love.js)
             "_ljit_configure", "_ljit_stats",
         ]),
         "-sINVOKE_RUN=0", "-sEXIT_RUNTIME=0",
