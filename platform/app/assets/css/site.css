@@ -734,6 +734,7 @@ img.avatar { display: inline-block; }
   display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; padding: 6px 8px;
   background: var(--strip); border: 1px solid var(--strip-line); border-top: 3px solid #241640; border-radius: 0 0 4px 4px;
 }
+.cover-shot { display: block; max-width: 100%; max-height: 320px; margin-bottom: 10px; border: 1px solid var(--box-line); }
 .side { display: grid; gap: 16px; align-content: start; }
 .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .stat { background: linear-gradient(#fff, var(--fill)); border: 1px solid var(--box-line); padding: 8px; border-radius: 4px; text-align: center; }

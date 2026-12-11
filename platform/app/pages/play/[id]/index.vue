@@ -212,6 +212,64 @@ async function deleteDevlog() {
 }
 
 // ---------------------------------------------------------------------------
+// Change cover (the owner): a screenshot of the game as it runs here. Only a
+// screenshot of the game can be its cover: the cover goes to the YSWS
+// database as the project's screenshot.
+
+const cover = reactive<{ open: boolean; blob: Blob | null; url: string; saving: boolean }>({ open: false, blob: null, url: '', saving: false });
+
+function screenshotOfGame(): Promise<Blob | null> {
+  const win = frame.value?.contentWindow;
+  if (!win) return Promise.resolve(null);
+  const shotId = Math.random().toString(36).slice(2);
+  return new Promise((resolve) => {
+    const done = (png: Blob | null) => {
+      window.removeEventListener('message', onMessage);
+      clearTimeout(timer);
+      resolve(png);
+    };
+    const onMessage = (e: MessageEvent) => {
+      if (e.source === win && e.data?.source === 'love-player' && e.data.type === 'screenshot' && e.data.id === shotId) done(e.data.png || null);
+    };
+    window.addEventListener('message', onMessage);
+    const timer = setTimeout(() => done(null), 2000);
+    win.postMessage({ type: 'screenshot', id: shotId, maxWidth: 640 }, '*');
+  });
+}
+
+async function askCover() {
+  if (!playing.value) {
+    await startGame();
+    toast('Play to the moment you want, then click Change cover again.');
+    return;
+  }
+  const png = await screenshotOfGame();
+  if (!png) {
+    toast('Couldn’t take a screenshot of the game. Try again while it runs.', 'bad');
+    return;
+  }
+  if (cover.url) URL.revokeObjectURL(cover.url);
+  cover.blob = png;
+  cover.url = URL.createObjectURL(png);
+  cover.open = true;
+}
+
+async function saveCover() {
+  if (!cover.blob || cover.saving) return;
+  cover.saving = true;
+  try {
+    const r = await api(`/api/games/${id}/thumbnail`, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: cover.blob });
+    game.value.thumbnail = r.game.thumbnail;
+    cover.open = false;
+    toast('Changed the cover.', 'good');
+  } catch (e: any) {
+    toast(e.message, 'bad');
+  } finally {
+    cover.saving = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Reporting the game
 
 const reportOpen = ref(false);
@@ -251,6 +309,7 @@ const reportOpen = ref(false);
                 <span v-if="game.yours" class="like-count"><Icon name="heart" :size="14" /> {{ likes(game.likes) }}</span>
                 <button v-else ref="likeButton" type="button" class="c-btn small like-btn" :aria-pressed="String(Boolean(game.liked))" @click="toggleLike"><Icon name="heart" :size="14" /><span>Like</span><span class="count">{{ formatCount(game.likes) }}</span></button>
                 <button type="button" class="c-btn small" @click="fullscreen"><Icon name="expand" :size="14" />Fullscreen</button>
+                <button v-if="game.yours" type="button" class="c-btn small" @click="askCover"><Icon name="image" :size="14" />Change cover</button>
                 <a v-if="openInEditorUrl" class="c-btn small" :href="openInEditorUrl"><Icon name="edit" :size="14" />Open in editor</a>
                 <a class="c-btn small" :href="remixUrl"><Icon name="remix" :size="14" />Remix</a>
                 <NuxtLink class="c-btn small" :to="`/play/${game.id}/source`"><Icon name="code" :size="14" />Source</NuxtLink>
@@ -318,6 +377,14 @@ const reportOpen = ref(false);
 
       <PlayReportDialog v-if="game" v-model:open="reportOpen" title="Report this game" :path="`/api/games/${game.id}/report`" :reasons="config?.reportReasons || []" />
       <PlayDeleteDialog v-model:open="deleteOpen" title="Delete this devlog?" @confirm="deleteDevlog" />
+      <AppDialog v-model:open="cover.open" title="Change cover" @submit="saveCover">
+        <img v-if="cover.url" class="cover-shot" :src="cover.url" alt="">
+        <p>This screenshot of your game will be its cover on the site.</p>
+        <template #foot>
+          <button type="button" class="c-btn ghost" @click="cover.open = false">Cancel</button>
+          <button type="submit" class="c-btn primary" :disabled="cover.saving">Use as cover</button>
+        </template>
+      </AppDialog>
     </template>
   </div>
 </template>

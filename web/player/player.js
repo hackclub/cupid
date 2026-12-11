@@ -763,17 +763,27 @@ if (embedded) {
   acceptDroppedFiles();
 }
 
+// The game's page on the site asks for a screenshot too: its owner's
+// Change cover.
+if (!embedded && window.parent !== window) {
+  window.addEventListener('message', (e) => {
+    if (e.source !== window.parent || e.data?.type !== 'screenshot') return;
+    screenshot(e.data.id, e.data.maxWidth, (msg) => window.parent.postMessage({ source: 'love-player', ...msg }, '*'));
+  });
+}
+
 canvas.addEventListener('pointerdown', () => canvas.focus());
 
 // A picture of the game as it is now, for the editor (a thumbnail to
-// publish with). WebGL clears its buffer once the frame is shown, so this
-// copies it in an animation frame that runs right after the engine's.
-function screenshot(id, maxWidth = 640) {
+// publish with) and the game's page (a new cover). WebGL clears its buffer
+// once the frame is shown, so this copies it in an animation frame that
+// runs right after the engine's.
+function screenshot(id, maxWidth = 640, reply = post) {
   requestAnimationFrame(() => {
     const w = canvas.width;
     const h = canvas.height;
-    if (!w || !h) {
-      post({ type: 'screenshot', id, png: null });
+    if (!running || !w || !h) {
+      reply({ type: 'screenshot', id, png: null });
       return;
     }
     const scale = Math.min(1, maxWidth / w);
@@ -783,6 +793,6 @@ function screenshot(id, maxWidth = 640) {
     const ctx = out.getContext('2d');
     ctx.imageSmoothingEnabled = scale < 1;
     ctx.drawImage(canvas, 0, 0, out.width, out.height);
-    out.toBlob((png) => post({ type: 'screenshot', id, png }), 'image/png');
+    out.toBlob((png) => reply({ type: 'screenshot', id, png }), 'image/png');
   });
 }
