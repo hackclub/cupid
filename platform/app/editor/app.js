@@ -22,12 +22,13 @@ import { AssetHost } from './asset-host.js';
 import { onChange as onAccountChange, refreshAccount, sharesSession, account } from './account.js';
 import { hackatimeProjectOf, startHackatime, onStatus as onHackatimeStatus, refreshStatus as refreshHackatimeStatus } from './hackatime.js';
 import { preloadCupid } from './cupid-lib.js';
+import { reviewing } from './review.js';
 import {
   state, parts, loadApi, attachCompletions, openFirstProject, openFromHash, openFile, openProject, saveAll, collectFiles,
   createFromTemplate, importFiles, publish, newAsset, run, stop, onRunnerState, onGameError, onGameTitle, handleShortcut,
   onEditorChange, onCursor, showTreeMenu, moveEntry, newFile, renameEntry, deleteEntry, writeFromTool, setToolDirty,
   runQuery, applyAllSettings, onSettingChanged, updateIndentStatus, saveOnLeave, persistTabsNow, flashStatus,
-  refreshUser, refreshPublished, refreshYsws, showHackatimeStatus,
+  refreshUser, refreshPublished, refreshYsws, showHackatimeStatus, openReviewCopy,
 } from './store.js';
 
 // A change here can't be swapped into a running editor: reload the page.
@@ -54,6 +55,7 @@ export function boot(root) {
 
 async function init(root) {
   const $ = (sel) => root.querySelector(sel);
+  if (reviewing) fs.useMemory();
   applyTheme();
   initLayout(root);
 
@@ -115,6 +117,10 @@ async function init(root) {
   state.booting = false;
   await toolsReady;
 
+  if (reviewing) {
+    await openReviewCopy();
+    return;
+  }
   let opened = false;
   try {
     opened = await openFromHash();
@@ -146,7 +152,7 @@ function listen() {
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) parts.runner.focus(); });
 
   window.addEventListener('beforeunload', (e) => {
-    if (state.dirty.size) {
+    if (state.dirty.size && !reviewing) {
       e.preventDefault();
       e.returnValue = '';
     }

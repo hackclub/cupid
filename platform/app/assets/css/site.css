@@ -995,12 +995,12 @@ table.data tr:hover td { background: var(--hover-row); }
 
 /* ---------------------------------------------------------------- Review and admin */
 
-.review-layout { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 960px) { .review-layout { grid-template-columns: 280px minmax(0, 1fr); } }
+.review-queues { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .review-queues { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
 .queue { display: grid; gap: 0; align-content: start; background: var(--fill); border: 1px solid var(--box-line); border-radius: 4px; overflow: hidden; }
 .queue-item {
   display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px; text-align: left; width: 100%;
-  background: transparent; border: 0; cursor: pointer;
+  background: transparent; border: 0; cursor: pointer; color: inherit; text-decoration: none;
 }
 .queue-item + .queue-item { border-top: 1px dashed var(--dash); }
 .queue-item:hover { background: var(--hover-row); }

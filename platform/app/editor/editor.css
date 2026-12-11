@@ -398,6 +398,8 @@ kbd {
 .project-btn:hover { background: var(--surface-3); }
 .project-btn:hover .chev { color: var(--fg); }
 .project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The review editor's project (review.js): a label, not a picker. */
+.review-name { min-width: 0; max-width: 260px; padding: 0 8px; font-weight: 700; }
 .project-btn .chev { display: inline-flex; align-items: center; color: var(--fg-subtle); transition: color var(--t-fast); }
 .project-btn .chev svg { display: block; }
 

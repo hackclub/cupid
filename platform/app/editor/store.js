@@ -33,6 +33,7 @@ import { account, accountRequest, connectGithub, isGithubRequired, signIn, signO
 import { publishDialog, published, fetchRemix, rememberRemix } from './publish.js';
 import { formatTime, trackDevlogSince, refreshStatus as refreshHackatimeStatus, trackedNames } from './hackatime.js';
 import ShareLink from './components/ShareLink.vue';
+import { reviewing, reviewShipId, fetchReviewCopy } from './review.js';
 
 // A change here can't be swapped into a running editor: reload the page.
 if (import.meta.hot) import.meta.hot.accept(() => location.reload());
@@ -158,7 +159,7 @@ export async function openProject(id) {
   }
   clearWorkspace(project);
   state.firstRun = false;
-  LS.set('lws.lastProject', id);
+  if (!reviewing) LS.set('lws.lastProject', id);
 
   state.gameTitle = project.name;
   document.title = `${project.name} · Cupid`;
@@ -408,7 +409,24 @@ const projectActions = {
   },
 };
 
+/**
+ * The review editor's one project (review.js): the ship's files, in memory.
+ * Its id stays the same for the ship, so the game's saves (cupid.save) are
+ * there again the next time the ship is opened.
+ */
+export async function openReviewCopy() {
+  try {
+    const { ship, files } = await fetchReviewCopy(unzipToProjectFiles);
+    const project = await fs.createProject(`${ship.gameTitle} v${ship.gameVersion}`, files, [], `review-${reviewShipId}`);
+    await openProject(project.id);
+  } catch (e) {
+    parts.consolePanel.error(e.message);
+    toast(e.message, { type: 'error', timeout: 8000 });
+  }
+}
+
 export async function openProjectsDialog() {
+  if (reviewing) return;
   const [projects, examples] = await Promise.all([fs.listProjects(), loadExampleIndex()]);
   const res = await openProjects({ projects, templates: [BLANK, ...examples], actions: projectActions });
   if (res === 'open-archive') pickFiles('open-project');
@@ -1042,6 +1060,7 @@ async function warnCompat(files) {
 }
 
 export async function share() {
+  if (reviewing) return;
   let link;
   try {
     link = await createShareLink(state.project.name, await collectFiles());
@@ -1399,7 +1418,7 @@ export function refreshUser() {
 }
 
 export async function publish() {
-  if (!state.project) return;
+  if (!state.project || reviewing) return;
   let files;
   try {
     files = await collectFiles();

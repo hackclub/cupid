@@ -36,8 +36,51 @@ const asPromise = (req) => new Promise((resolve, reject) => {
   req.onerror = () => reject(req.error);
 });
 
+// ---------------------------------------------------------------------------
+// In memory instead: the review editor (review.js) opens a ship's files for a
+// reviewer, and nothing it does should land in their projects. This stands in
+// for the few IndexedDB calls below, and copies values in and out the way
+// IndexedDB does.
+
+let memory = null;
+
+/** From now on, keep projects in memory only, for as long as the page is open. */
+export function useMemory() {
+  memory = { projects: new Map(), entries: new Map() };
+}
+
+function memoryRequest(result) {
+  const req = { result: structuredClone(result), onsuccess: null, onerror: null };
+  queueMicrotask(() => req.onsuccess?.());
+  return req;
+}
+
+function memoryStores() {
+  const { projects, entries } = memory;
+  const key = (k) => `${k[0]}\n${k[1]}`;
+  const ofProject = (id) => [...entries.values()].filter((e) => e.project === id);
+  return {
+    projects: {
+      get: (id) => memoryRequest(projects.get(id)),
+      getAll: () => memoryRequest([...projects.values()]),
+      put: (p) => { projects.set(p.id, structuredClone(p)); },
+      delete: (id) => { projects.delete(id); },
+    },
+    entries: {
+      get: (k) => memoryRequest(entries.get(key(k))),
+      put: (e) => { entries.set(key([e.project, e.path]), structuredClone(e)); },
+      delete: (k) => { entries.delete(key(k)); },
+      index: () => ({
+        getAll: (id) => memoryRequest(ofProject(id)),
+        getAllKeys: (id) => memoryRequest(ofProject(id).map((e) => [e.project, e.path])),
+      }),
+    },
+  };
+}
+
 /** Run fn(stores) inside a transaction; resolves with fn's result once committed. */
 async function transact(names, mode, fn) {
+  if (memory) return fn(memoryStores());
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(names, mode);
@@ -87,11 +130,11 @@ export function getProject(id) {
   return transact(['projects'], 'readonly', ({ projects }) => asPromise(projects.get(id)));
 }
 
-/** files: {path: string | Uint8Array}; dirs: [path] for empty folders */
-export async function createProject(name, files = {}, dirs = []) {
+/** files: {path: string | Uint8Array}; dirs: [path] for empty folders; id: a fixed id, or a new one */
+export async function createProject(name, files = {}, dirs = [], id = uid()) {
   const now = Date.now();
   // hackatime: the project its coding time goes to (hackatime.js), fixed from now on.
-  const project = { id: uid(), name, hackatime: name, created: now, updated: now, tabs: [], active: null };
+  const project = { id, name, hackatime: name, created: now, updated: now, tabs: [], active: null };
   await transact(['projects', 'entries'], 'readwrite', ({ projects, entries }) => {
     projects.put(project);
     const seen = new Set();

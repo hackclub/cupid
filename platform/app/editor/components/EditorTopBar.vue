@@ -11,6 +11,7 @@ import {
 import EditorIcon from './EditorIcon.vue';
 import EditorBrand from './EditorBrand.vue';
 import EditorAccount from './EditorAccount.vue';
+import { reviewing } from '../review.js';
 
 const active = computed(() => isActiveRun(state.runState));
 const paused = computed(() => state.runState === 'paused');
@@ -51,13 +52,17 @@ onBeforeUnmount(() => {
     <button id="btn-sidebar" class="icon-btn" type="button" title="Toggle file panel (Ctrl+B)" aria-label="Toggle file panel" :aria-pressed="String(state.sidebarVisible)" @click="toggleSidebar"><EditorIcon name="sidebar" /></button>
     <EditorBrand />
     <span class="topbar-sep" aria-hidden="true" />
-    <button id="btn-project" class="project-btn" type="button" aria-haspopup="dialog" title="Projects (Ctrl+O)" @click="openProjectsDialog">
+    <!-- The review editor (review.js) has one project, the ship's files in memory: nothing to pick, save or share. -->
+    <span v-if="reviewing" id="project-name" class="project-name review-name" title="Changes you make here are not saved">{{ state.project ? state.project.name : 'Loading…' }}</span>
+    <button v-else id="btn-project" class="project-btn" type="button" aria-haspopup="dialog" title="Projects (Ctrl+O)" @click="openProjectsDialog">
       <span id="project-name" class="project-name">{{ state.project ? state.project.name : 'Loading…' }}</span>
       <span class="chev"><EditorIcon name="chevronDown" :size="14" /></span>
     </button>
     <div class="toolbar project-actions" role="toolbar" aria-label="Save, share and export">
-      <button id="btn-save" class="btn ghost" type="button" :title="unsaved ? 'Save all changes (Ctrl+S saves the open file)' : 'Everything is saved'" :disabled="!unsaved" @click="saveAll()"><EditorIcon name="save" /><span class="label">{{ unsaved ? 'Save' : 'Saved' }}</span></button>
-      <button id="btn-share" class="btn ghost" type="button" title="Copy a link that contains this project" @click="share"><EditorIcon name="link" /><span class="label">Share</span></button>
+      <template v-if="!reviewing">
+        <button id="btn-save" class="btn ghost" type="button" :title="unsaved ? 'Save all changes (Ctrl+S saves the open file)' : 'Everything is saved'" :disabled="!unsaved" @click="saveAll()"><EditorIcon name="save" /><span class="label">{{ unsaved ? 'Save' : 'Saved' }}</span></button>
+        <button id="btn-share" class="btn ghost" type="button" title="Copy a link that contains this project" @click="share"><EditorIcon name="link" /><span class="label">Share</span></button>
+      </template>
       <button id="btn-export" class="btn ghost" type="button" aria-haspopup="menu" title="Export or download the project" @click="showExportMenu($event.currentTarget)"><EditorIcon name="download" /><span class="label">Export</span></button>
     </div>
 
@@ -69,8 +74,8 @@ onBeforeUnmount(() => {
       <button id="btn-restart" class="icon-btn" type="button" title="Restart (F5)" aria-label="Restart" :disabled="!active" @click="run()"><EditorIcon name="restart" /></button>
       <button id="btn-pause" class="icon-btn" type="button" :title="paused ? 'Resume (F8)' : 'Pause (F8)'" :aria-label="paused ? 'Resume' : 'Pause'" :aria-pressed="String(paused)" :disabled="!canPause" @click="togglePause"><EditorIcon :name="paused ? 'play' : 'pause'" /></button>
     </div>
-    <span class="topbar-sep" aria-hidden="true" />
-    <div class="toolbar site-actions" role="toolbar" aria-label="Devlog and account">
+    <span v-if="!reviewing" class="topbar-sep" aria-hidden="true" />
+    <div v-if="!reviewing" class="toolbar site-actions" role="toolbar" aria-label="Devlog and account">
       <button
         id="btn-publish"
         class="btn cta"
