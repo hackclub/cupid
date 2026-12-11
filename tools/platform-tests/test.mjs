@@ -624,6 +624,15 @@ async function hcbTests() {
     assert.equal(pub.hcbMerchantLock, undefined);
   });
 
+  await test('merchant locks can hold a long list of shops, up to 4000 characters', async () => {
+    const ids = Array.from({ length: 200 }, (_, i) => String(100000000000000 + i)).join(',');
+    const it = await item({ grant: '10', hcbMerchantLock: ids });
+    assert.equal((await db.get('SELECT hcb_merchant_lock FROM shop_items WHERE id = $1', it.id)).hcb_merchant_lock, ids);
+    const r = await call('POST', '/api/admin/shop/items', { token: ADMIN, body: { name: 'Too many shops', price: 5, grant: '10', hcbMerchantLock: 'x'.repeat(4001) } });
+    assert.equal(r.status, 422);
+    assert.equal(r.data.field, 'hcbMerchantLock');
+  });
+
   await test('grant orders wait until an admin connects HCB, and stay out of the CSV for Theseus', async () => {
     const it = await item({ sku: 'CUPID-GRANT-CSV' });
     const p = await buyer();

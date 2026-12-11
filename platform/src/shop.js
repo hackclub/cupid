@@ -257,12 +257,13 @@ function cleanItem(body, partial) {
       out.grant_cents = cents;
     }
   }
-  const lock = (k, field, label) => {
-    if (!partial || has(k)) out[field] = cleanLine(k, body[k] ?? '', 500, { required: false, label, words: false });
+  // Merchant and category lists grow with every country's shops (Stardance's hardware list is ~200 ids).
+  const lock = (k, field, label, max) => {
+    if (!partial || has(k)) out[field] = cleanLine(k, body[k] ?? '', max, { required: false, label, words: false });
   };
-  lock('hcbMerchantLock', 'hcb_merchant_lock', 'merchant lock');
-  lock('hcbCategoryLock', 'hcb_category_lock', 'category lock');
-  lock('hcbKeywordLock', 'hcb_keyword_lock', 'keyword lock');
+  lock('hcbMerchantLock', 'hcb_merchant_lock', 'merchant lock', 4000);
+  lock('hcbCategoryLock', 'hcb_category_lock', 'category lock', 4000);
+  lock('hcbKeywordLock', 'hcb_keyword_lock', 'keyword lock', 500);
   if (!partial || has('hcbOneTimeUse')) out.hcb_one_time_use = body.hcbOneTimeUse === true;
   if (!partial || has('hcbPreauth')) out.hcb_preauth = body.hcbPreauth === true;
   if (!partial || has('hcbPreauthInstructions')) {
