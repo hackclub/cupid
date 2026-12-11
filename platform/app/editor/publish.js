@@ -171,6 +171,24 @@ async function sendGame({ base, project, files, existing, user, title, descripti
   return { id: game.id, url, version: game.version };
 }
 
+/**
+ * Makes shot (a screenshot of the running game) the published game's cover,
+ * without posting a devlog. Only screenshots of the game can be covers: the
+ * cover goes to the YSWS database as the project's screenshot.
+ */
+export async function changeCover(projectId, shot, platformUrl) {
+  const base = baseUrl(platformUrl);
+  const p = published(projectId, base);
+  if (!p) throw new Error('Post a devlog first: that makes the game’s page.');
+  if (shot.size > MAX_THUMBNAIL_BYTES) throw new Error('This screenshot is bigger than 1 MB, the most that a cover can be.');
+  const token = accountToken(base);
+  await request(`${base}/api/games/${p.id}/thumbnail`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'image/png', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: shot,
+  });
+}
+
 /** Deletes a published game from the site, and forgets it. */
 async function removeGame(base, projectId, game) {
   const token = accountToken(base);

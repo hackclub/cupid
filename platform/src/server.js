@@ -40,7 +40,7 @@ import { loadAuth } from './auth.js';
 import { COMPRESSIBLE, encodedFile } from './compress.js';
 import {
   getConfig, listGames, publishGame, getGame, updateGame, patchGame, deleteGame,
-  getGameFile, getThumbnail, countPlay, likeGame, reportGame, uploadLimit, getSource, getSourceFile,
+  getGameFile, getThumbnail, putThumbnail, countPlay, likeGame, reportGame, uploadLimit, getSource, getSourceFile,
 } from './games.js';
 import { listComments, postComment, deleteComment, reportComment } from './comments.js';
 import { listGameDevlogs, listDevlogs, postDevlog, deleteDevlog, getDevlogImage } from './devlogs.js';
@@ -87,6 +87,7 @@ const API = [
   ['PATCH', new RegExp(`^/api/games/${ID}$`), patchGame],
   ['DELETE', new RegExp(`^/api/games/${ID}$`), deleteGame],
   ['GET', new RegExp(`^/api/games/${ID}/thumbnail\\.png$`), getThumbnail],
+  ['PUT', new RegExp(`^/api/games/${ID}/thumbnail$`), putThumbnail],
   ['GET', new RegExp(`^/api/games/${ID}/source$`), getSource],
   ['GET', new RegExp(`^/api/games/${ID}/source/file$`), getSourceFile],
   ['POST', new RegExp(`^/api/games/${ID}/play$`), countPlay],
@@ -417,6 +418,7 @@ function bodyLimit(config, method, path) {
   if (method === 'POST' && /^\/api\/games\/[^/]+\/devlogs$/.test(path)) return config.maxDevlogImageBytes + 64 * 1024;
   if (method === 'PUT' && /^\/api\/admin\/shop\/items\/\d+\/image$/.test(path)) return 2 * 1024 * 1024 + 1024;
   if (method === 'PUT' && path === '/api/account/avatar') return LIMITS.avatarBytes + 1024;
+  if (method === 'PUT' && /^\/api\/games\/[^/]+\/thumbnail$/.test(path)) return config.maxThumbnailBytes + 1024;
   return 64 * 1024;
 }
 

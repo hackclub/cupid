@@ -75,7 +75,7 @@ export function publicGame(row, origin) {
     githubUrl: row.github_url || null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    thumbnail: row.has_thumbnail ? `${base}/thumbnail.png?v=${row.version}` : null,
+    thumbnail: row.has_thumbnail ? `${base}/thumbnail.png?v=${row.thumbnail_v || row.version}` : null,
     gameUrl: `${base}/${slug(row.title)}.love`,
     playUrl: `${origin}/play/${row.id}`,
     sourceUrl: `${origin}/play/${row.id}/source`,
@@ -319,7 +319,7 @@ export async function updateGame(ctx, id) {
     await lockUser(user.id);
     const updated = await db.get(
       `UPDATE games SET title = $1, description = $2, engine_version = $3,
-         has_thumbnail = has_thumbnail OR $4, game_size = $5, version = version + 1, updated_at = $6,
+         has_thumbnail = has_thumbnail OR $4, thumbnail_v = CASE WHEN $4 THEN NULL ELSE thumbnail_v END, game_size = $5, version = version + 1, updated_at = $6,
          github_attempts = 0, github_next_at = 0
        WHERE id = $7 AND owner_id = $8 RETURNING hackatime_projects, version, hackatime_seconds`,
       fields.title, fields.description, fields.engineVersion, Boolean(thumbnail), gameBytes.length, Date.now(), id, user.id);
@@ -496,6 +496,37 @@ export async function getGameFile(ctx, id) {
   });
   if (!res) throw new HttpError(404, "This game's file is missing.");
   return row.status === 'public' ? withPublicCors(res) : res;
+}
+
+/**
+ * PUT /api/games/<id>/thumbnail (owner, from the editor): a new cover, as a
+ * PNG body, without publishing. The editor only sends a screenshot of the
+ * running game: the cover goes to the YSWS database as the project's
+ * screenshot. Reviewers check it too, since the site can't tell.
+ */
+export async function putThumbnail(ctx, id) {
+  const { user } = await ownedRow(ctx, id);
+  await rateLimit(`thumbnail:u:${user.id}`, ctx.config.publishLimit, 'changed covers');
+  const max = ctx.config.maxThumbnailBytes;
+  const tooBig = () => new HttpError(413, `The cover is too big. It can be at most ${mb(max)}.`, { field: 'thumbnail' });
+  if (Number(ctx.request.headers.get('Content-Length') || 0) > max) throw tooBig();
+  let bytes;
+  try {
+    bytes = new Uint8Array(await ctx.request.arrayBuffer());
+  } catch {
+    if (ctx.bodyTooBig) throw tooBig();
+    throw new HttpError(400, 'The cover couldn’t be read.', { field: 'thumbnail' });
+  }
+  if (bytes.length > max) throw tooBig();
+  inspectPng(bytes);
+  await storeWith([['thumbnail', id, bytes, 'image/png']], async ([file]) => {
+    await lockUser(user.id);
+    const done = await db.get('UPDATE games SET has_thumbnail = TRUE, thumbnail_v = $1, updated_at = $2 WHERE id = $3 AND owner_id = $4 RETURNING id',
+      file.sha256.slice(0, 16), Date.now(), id, user.id);
+    if (!done) throw new HttpError(404, "This game doesn't exist, or it was deleted.");
+    await save(file);
+  });
+  return json({ id, game: publicGame(await getRow(id), ctx.origin) });
 }
 
 export async function getThumbnail(ctx, id) {

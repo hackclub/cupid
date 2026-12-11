@@ -158,7 +158,7 @@ export async function shipGame(ctx, id) {
     throw new HttpError(409, 'An admin rejected this game, so you can’t ship it again.', { code: 'rejected' });
   }
   if (row.status !== 'public') throw new HttpError(409, 'This game is hidden right now, so it can’t be shipped.', { code: 'hidden' });
-  if (!row.has_thumbnail) throw new HttpError(409, 'Give the game a thumbnail first. To add one, publish the game again from the editor with a thumbnail.', { code: 'no-thumbnail' });
+  if (!row.has_thumbnail) throw new HttpError(409, 'Give the game a cover first: in the editor, run the game, then choose Change cover.', { code: 'no-thumbnail' });
   if (!row.description.trim()) throw new HttpError(409, 'Give the game a description first. Say what it is and how to play it.', { code: 'no-description' });
   if (!await hasDevlogSinceShip(row.id)) throw new HttpError(409, 'Post a devlog from the editor first: say what you made since your last ship, with a screenshot.', { code: 'no-devlog' });
   const waiting = () => new HttpError(409, 'This game already has a ship waiting for review.', { code: 'pending' });
@@ -360,11 +360,11 @@ export async function reviewQueue(ctx) {
   const admin = isAdmin(user);
   const now = Date.now();
   // Reviewers don't see held ships; admins see them first.
-  const waiting = await db.all(`SELECT s.*, g.has_thumbnail, g.version, u.username, u.display_name, c.display_name AS claimer
+  const waiting = await db.all(`SELECT s.*, g.has_thumbnail, g.thumbnail_v, g.version, u.username, u.display_name, c.display_name AS claimer
     FROM ships s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = s.user_id LEFT JOIN users c ON c.id = s.claimed_by
     WHERE s.status = 'pending'${admin ? '' : ' AND s.hold IS NULL'}
     ORDER BY (s.hold IS NOT NULL) DESC, s.created_at ASC, s.id ASC LIMIT 200`);
-  const decided = await db.all(`SELECT s.*, g.has_thumbnail, g.version, u.username, u.display_name FROM ships s JOIN users u ON u.id = s.user_id
+  const decided = await db.all(`SELECT s.*, g.has_thumbnail, g.thumbnail_v, g.version, u.username, u.display_name FROM ships s JOIN users u ON u.id = s.user_id
     LEFT JOIN games g ON g.id = s.game_id WHERE s.status <> 'pending' ORDER BY s.reviewed_at DESC NULLS LAST LIMIT 20`);
   const counts = await db.get(`SELECT
       COUNT(*) FILTER (WHERE status = 'pending'${admin ? '' : ' AND hold IS NULL'}) AS pending,
@@ -376,7 +376,7 @@ export async function reviewQueue(ctx) {
   const item = (s) => ({
     ...shipView(s, ctx.origin),
     owner: { username: s.username, displayName: s.display_name },
-    thumbnail: s.has_thumbnail ? `${ctx.origin}/api/games/${s.game_id}/thumbnail.png?v=${s.version}` : null,
+    thumbnail: s.has_thumbnail ? `${ctx.origin}/api/games/${s.game_id}/thumbnail.png?v=${s.thumbnail_v || s.version}` : null,
     claimedBy: claimHolder(s, now) ? s.claimer || 'someone' : null,
     claimedByYou: Boolean(user && claimHolder(s, now) === user.id),
     hold: s.hold ? { kind: s.hold, note: s.hold_note || '', by: s.hold_by || null, at: s.hold_at || null } : null,
@@ -387,7 +387,7 @@ export async function reviewQueue(ctx) {
       ...shipView(s, ctx.origin),
       flag: s.flag || null,
       owner: { username: s.username, displayName: s.display_name },
-      thumbnail: s.has_thumbnail ? `${ctx.origin}/api/games/${s.game_id}/thumbnail.png?v=${s.version}` : null,
+      thumbnail: s.has_thumbnail ? `${ctx.origin}/api/games/${s.game_id}/thumbnail.png?v=${s.thumbnail_v || s.version}` : null,
     })),
     counts: {
       pending: counts.pending || 0, held: admin ? counts.held || 0 : 0, approved: counts.approved || 0, rejected: counts.rejected || 0, today: counts.today || 0,

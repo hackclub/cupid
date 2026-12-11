@@ -26,11 +26,11 @@ function view(row, origin) {
     hours: row.hackatime_seconds != null ? Math.round((row.hackatime_seconds / 3600) * 10) / 10 : null,
     createdAt: row.created_at,
     author,
-    game: row.game_title ? { id: row.game_id, title: row.game_title, thumbnail: row.has_thumbnail ? `${origin}/api/games/${row.game_id}/thumbnail.png?v=${row.version}` : null } : undefined,
+    game: row.game_title ? { id: row.game_id, title: row.game_title, thumbnail: row.has_thumbnail ? `${origin}/api/games/${row.game_id}/thumbnail.png?v=${row.thumbnail_v || row.version}` : null } : undefined,
   };
 }
 
-const SELECT = `SELECT d.*, u.username, u.display_name, u.avatar, g.title AS game_title, g.has_thumbnail, g.version
+const SELECT = `SELECT d.*, u.username, u.display_name, u.avatar, g.title AS game_title, g.has_thumbnail, g.thumbnail_v, g.version
   FROM devlogs d JOIN users u ON u.id = d.user_id JOIN games g ON g.id = d.game_id`;
 
 /** GET /api/games/<id>/devlogs */

@@ -1106,6 +1106,26 @@ async function tests() {
     const nope = await call('PUT', `/api/games/${game.id}`, { token: bea.token, body: form({ title: 'Mine now' }) });
     assert.equal(nope.status, 403);
   });
+  await test('the owner changes the cover without publishing; its URL changes, the version doesn’t', async () => {
+    const cam = await person('cam-c');
+    const made = await publish(cam, { title: 'Covers', hackatimeProject: 'covers' });
+    assert.equal(made.status, 201, JSON.stringify(made.data));
+    const game = made.data.game;
+    const before = (await call('GET', `/api/games/${game.id}`)).data.game;
+    const shot = coverPng(5);
+    const r = await call('PUT', `/api/games/${game.id}/thumbnail`, { token: cam.token, body: shot, headers: { 'Content-Type': 'image/png' } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.game.version, before.version);
+    assert.notEqual(r.data.game.thumbnail, before.thumbnail);
+    assert.deepEqual([...(await call('GET', `/api/games/${game.id}/thumbnail.png`)).data], [...shot]);
+    const bea = await person('bea-c');
+    assert.equal((await call('PUT', `/api/games/${game.id}/thumbnail`, { token: bea.token, body: coverPng(6), headers: { 'Content-Type': 'image/png' } })).status, 403);
+    assert.equal((await call('PUT', `/api/games/${game.id}/thumbnail`, { token: cam.token, body: new TextEncoder().encode('not a png'), headers: { 'Content-Type': 'image/png' } })).status, 422);
+    // Publishing a new cover goes back to the version in its URL.
+    const u = await call('PUT', `/api/games/${game.id}`, { token: cam.token, body: form({ title: 'Covers', description: 'Jump around.', hackatimeProject: 'covers' }) });
+    assert.equal(u.status, 200, JSON.stringify(u.data));
+    assert.match(u.data.game.thumbnail, new RegExp(`v=${u.data.game.version}$`));
+  });
   await test('settings: title and description only; Hackatime projects and GitHub repos are managed automatically', async () => {
     let r = await call('PATCH', `/api/games/${game.id}`, { session: ada.session, body: { githubUrl: 'https://github.com/ada/jumpy' } });
     assert.equal(r.status, 422);

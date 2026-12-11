@@ -10,7 +10,7 @@
 // `parts`.
 
 import { h as vh, markRaw, reactive, toRaw } from 'vue';
-import { openDialog, promptDialog, confirmDialog, showMenu, toast, downloadBlob, formatBytes, isMac, modKey } from './ui.js';
+import { h, openDialog, promptDialog, confirmDialog, showMenu, toast, downloadBlob, formatBytes, isMac, modKey } from './ui.js';
 import { settings, PHONE_QUERY } from './settings.js';
 import { openSettings } from './settings-dialog.js';
 import { openProjects } from './projects-dialog.js';
@@ -30,7 +30,7 @@ import { forgetSave } from './game-saves.js';
 import { createShareLink, readShareHash } from './share.js';
 import { checkProject } from './compat.js';
 import { account, accountRequest, connectGithub, isGithubRequired, signIn, signOut } from './account.js';
-import { publishDialog, published, fetchRemix, rememberRemix } from './publish.js';
+import { publishDialog, published, fetchRemix, rememberRemix, changeCover } from './publish.js';
 import { formatTime, trackDevlogSince, refreshStatus as refreshHackatimeStatus, trackedNames } from './hackatime.js';
 import ShareLink from './components/ShareLink.vue';
 import { reviewing, reviewShipId, fetchReviewCopy } from './review.js';
@@ -1460,6 +1460,40 @@ export function connectGithubToSite() {
   }).catch((e) => toast(e.message, { type: 'error' }));
 }
 
+/**
+ * Makes a screenshot of the running game the published game's cover, after
+ * showing it. Never a picture from the project: the cover goes to the YSWS
+ * database as the project's screenshot.
+ */
+async function changeCoverFromGame() {
+  if (!state.project || !isActiveRun(state.runState)) {
+    toast('Run the game first. The cover is a screenshot of it.', { type: 'info' });
+    return;
+  }
+  // A hidden game may not draw, and the screenshot waits for its next frame.
+  if (state.phone) setPhoneView('game');
+  const shot = await parts.runner.screenshot().catch(() => null);
+  if (!shot) {
+    toast('Couldn’t take a screenshot of the game. Try again while it runs.', { type: 'error' });
+    return;
+  }
+  const url = URL.createObjectURL(shot);
+  try {
+    const ok = await confirmDialog({
+      title: 'Change cover',
+      message: h('span', { class: 'cover-preview' }, h('img', { src: url, alt: 'Screenshot of the game' }), 'This screenshot of your game will be its cover on the site.'),
+      okLabel: 'Use as cover',
+    });
+    if (!ok) return;
+    await changeCover(state.project.id, shot);
+    toast('Changed the cover.', { type: 'success' });
+  } catch (e) {
+    toast(e.message, { type: 'error' });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /** The account menu's items, without Sign out (the ⋯ menu has them too). */
 function accountItems() {
   const user = state.user;
@@ -1471,6 +1505,7 @@ function accountItems() {
     { heading: `@${user.username}${user.verified === false ? ' · not verified yet' : ''}` },
     needsGh ? { label: 'Connect GitHub', icon: 'github', shortcut: 'required', action: connectGithubToSite } : null,
     p ? { label: 'This game\'s page (ship it here)', icon: 'rocket', action: () => window.open(p.url, '_blank', 'noopener') } : null,
+    p ? { label: 'Change cover', icon: 'image', action: changeCoverFromGame } : null,
     { label: 'Your games and ships', icon: 'user', shortcut: pending ? `${pending} in review` : undefined, action: () => openSite('/account') },
     { label: `Shop · ${n} coin${n === 1 ? '' : 's'}`, icon: 'coin', action: () => openSite('/shop') },
   ];

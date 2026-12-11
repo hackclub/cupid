@@ -74,6 +74,8 @@ const CHECKS = [
   { key: 'played', text: 'I played the game, and it runs.' },
   { key: 'devlogs', text: 'The devlogs match what’s in the game.' },
   { key: 'hours', text: 'The hours fit the work in the devlogs and commits.' },
+  // The cover goes to the YSWS database as the project's screenshot.
+  { key: 'cover', text: 'The cover is a screenshot of the game, not artwork.' },
 ];
 const checked = reactive<Record<string, boolean>>({});
 const allChecked = computed(() => CHECKS.every((c) => checked[c.key]));
@@ -84,6 +86,7 @@ const REASONS = [
   'The devlogs don’t explain the hours.',
   'Some of the code isn’t in the repository.',
   'It’s too close to the tutorial or the game it remixes.',
+  'The cover must be a screenshot of the game. Change it in the editor: run the game, then Change cover.',
 ];
 function addReason(r: string) {
   form.feedback = form.feedback.trim() ? `${form.feedback.trim()} ${r}` : r;

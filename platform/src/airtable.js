@@ -182,7 +182,7 @@ export async function recordFields(config, { ship, game, identity, create }) {
     'ZIP / Postal Code': a.postalCode,
     Country: a.country,
   });
-  if (game.has_thumbnail) fields.Screenshot = [{ url: `${origin}/api/games/${game.id}/thumbnail.png?v=${game.version}`, filename: `${game.id}.png` }];
+  if (game.has_thumbnail) fields.Screenshot = [{ url: `${origin}/api/games/${game.id}/thumbnail.png?v=${game.thumbnail_v || game.version}`, filename: `${game.id}.png` }];
   if (survey.heard) fields['How did you hear about this?'] = survey.heard;
   if (survey.doingWell) fields['What are we doing well?'] = survey.doingWell;
   if (survey.improve) fields['How can we improve?'] = survey.improve;

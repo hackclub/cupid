@@ -78,7 +78,8 @@ defineExpose({
         <span v-else>No screenshot<br>Click to choose one</span>
       </button>
       <div class="setting-desc">{{ thumb ? thumb.label : 'Run the game and take a screenshot, or pick a picture from the project.' }}</div>
-      <label class="publish-check"><input v-model="cover" type="checkbox"> Also use it as the game’s cover</label>
+      <label class="publish-check"><input :checked="cover && thumb?.fromGame !== false" type="checkbox" :disabled="thumb?.fromGame === false" @change="cover = $event.target.checked"> Also use it as the game’s cover</label>
+      <div v-if="thumb?.fromGame === false" class="setting-desc">Only a screenshot of the running game can be the cover.</div>
     </div>
   </div>
   <details v-if="existing" ref="details" class="publish-details">
