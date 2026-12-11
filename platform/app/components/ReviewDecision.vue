@@ -220,7 +220,11 @@ async function reject(final = false) {
     </div>
     <fieldset class="checks">
       <legend>Before you approve</legend>
-      <label v-for="c in CHECKS" :key="c.key" class="check"><input v-model="checked[c.key]" type="checkbox" :name="`check-${c.key}`"><span>{{ c.text }}</span></label>
+      <template v-for="c in CHECKS" :key="c.key">
+        <label class="check"><input v-model="checked[c.key]" type="checkbox" :name="`check-${c.key}`"><span>{{ c.text }}</span></label>
+        <!-- The cover as it goes to the YSWS database; the full size opens in a new tab. -->
+        <a v-if="c.key === 'cover' && data.game?.thumbnail" class="check-cover" :href="data.game.thumbnail" target="_blank" rel="noopener" title="Open the cover"><img :src="data.game.thumbnail" alt="The game’s cover"></a>
+      </template>
     </fieldset>
     <p ref="formError" class="error" data-error-for="form">{{ errors.form }}</p>
     <div class="decide-actions">
