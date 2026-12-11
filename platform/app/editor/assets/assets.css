@@ -251,6 +251,49 @@
 }
 .asset-tool .sp-tools .at-btn { width: 38px; height: 38px; padding: 0; }
 .asset-tool .sp-tools-sep { height: 10px; }
+/* The tool options bar: the current tool's name, then its settings in labeled groups. */
+.asset-tool .sp-optbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-top: 1px dashed color-mix(in srgb, var(--fg) 16%, transparent);
+  background: var(--surface);
+  flex: none;
+}
+.asset-tool .sp-ob-name { min-width: 76px; font-weight: 700; }
+.asset-tool .sp-ob-group { display: inline-flex; align-items: center; gap: 8px; }
+.asset-tool .sp-ob-group[hidden] { display: none; }
+.asset-tool .sp-ob-label { color: var(--fg-muted); font-size: 12px; }
+.asset-tool .sp-ob-group input[type="range"] { width: 110px; accent-color: var(--tool-accent); }
+.asset-tool .sp-ob-val { min-width: 2ch; font: 600 12px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.asset-tool .sp-ob-hint { color: var(--fg-subtle); font-size: 12px; }
+.asset-tool .sp-ob-hint:empty { display: none; }
+.asset-tool .sp-sizes .at-btn { min-width: 30px; padding: 0 6px; }
+.asset-tool .sp-shapes .at-btn { gap: 6px; }
+.asset-tool .sp-shape-ico { display: inline-block; width: 9px; height: 9px; background: currentColor; }
+.asset-tool .sp-shape-ico.round { border-radius: 50%; }
+/* A narrow editor keeps the bar on one line: the mirror buttons show only their icons. */
+@container asset (max-width: 760px) {
+  .asset-tool .sp-optbar { gap: 6px 12px; }
+  .asset-tool .sp-ob-name { min-width: 0; }
+  .asset-tool .sp-ob-group input[type="range"] { width: 80px; }
+  .asset-tool .sp-optbar .at-group .at-btn-label { display: none; }
+  /* The frames strip shows how many there are. */
+  .asset-tool .sp-meta-frames { display: none; }
+}
+.asset-tool .at-btn.sp-opts { width: 18px; min-width: 18px; padding: 0; }
+.asset-tool .at-btn.sp-opts .at-icon svg { width: 12px; height: 12px; }
+.asset-tool .sp-opt-pop { width: auto; min-width: 220px; max-width: 300px; }
+.asset-tool .sp-opt-pop .sp-hint { margin: 0; }
+/* The Frame menu: rows like the editor's other menus. */
+.asset-tool .sp-opt-pop.sp-menu { gap: 0; min-width: 210px; padding: 4px; }
+.asset-tool .sp-menu-btn .at-icon svg { width: 12px; height: 12px; }
+.asset-tool .sp-opt-row { display: flex; align-items: center; gap: 8px; }
+.asset-tool .sp-opt-row > span:first-child { flex: 1; font-size: 12.5px; }
+.asset-tool .sp-opt-row input[type="range"] { width: 100px; accent-color: var(--tool-accent); }
 .asset-tool .sp-viewport {
   position: relative;
   flex: 1;
@@ -336,8 +379,9 @@
   flex: none;
   min-height: 92px;
 }
-.asset-tool .sp-frame-actions { display: grid; grid-template-columns: repeat(5, 30px); gap: 2px; align-content: center; }
-.asset-tool .sp-frame-actions .c-label { grid-column: 1 / -1; margin-bottom: 4px; }
+.asset-tool .sp-frame-actions { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.asset-tool .sp-frame-actions .c-label { margin-bottom: 0; }
+.asset-tool .sp-fa-row { display: flex; gap: 2px; }
 .asset-tool .sp-frames { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; padding: 6px 2px; }
 .asset-tool .sp-frame {
   position: relative;
@@ -695,8 +739,17 @@
   .asset-tool .sp-main, .asset-tool .sfx-main, .asset-tool .mu-main { flex-direction: column; }
   .asset-tool .sp-tools { flex-direction: row; flex-wrap: wrap; }
   .asset-tool .sp-tools-sep { width: 10px; height: auto; }
-  .asset-tool .sp-viewport { min-height: 240px; }
-  .asset-tool .sp-side { width: auto; max-height: 34%; }
+  /* Phones: the canvas gives up height so the colors fit under it without covering the frames. */
+  .asset-tool .sp-main { min-height: 0; }
+  .asset-tool .sp-viewport { min-height: 150px; }
+  .asset-tool .sp-side { width: auto; max-height: 34%; flex: none; }
+  /* The options bar stays one row and scrolls sideways; the selected tool button already names the tool. */
+  .asset-tool .sp-optbar { flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding: 6px 8px; }
+  .asset-tool .sp-ob-name, .asset-tool .sp-ob-label { display: none; }
+  .asset-tool .sp-ob-group { flex: none; gap: 6px; }
+  /* No room for the presets here: the slider gets their space. */
+  .asset-tool .sp-ob-group input[type="range"] { width: 104px; }
+  .asset-tool .sp-sizes { display: none; }
   .asset-tool .sfx-presets { width: auto; flex-direction: row; flex-wrap: wrap; }
   .asset-tool .sfx-presets .c-label { width: 100%; }
   .asset-tool .sfx-preset { flex: 1 1 140px; }

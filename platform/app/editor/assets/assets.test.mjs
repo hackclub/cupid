@@ -201,7 +201,36 @@ await test('.song text round trip and normalizing junk', () => {
 
 
 console.log('sprite drawing');
-const { floodFill, linePoints } = await import('./sprite.js');
+const { floodFill, linePoints, brushSpan, brushMask, flipFrame, rotateFrame, replaceColor } = await import('./sprite.js');
+await test('brush sizes span the right pixels', () => {
+  assert.deepEqual(brushSpan(1), [0, 0]);
+  assert.deepEqual(brushSpan(2), [0, 1]);
+  assert.deepEqual(brushSpan(3), [1, 1]);
+  assert.deepEqual(brushSpan(4), [1, 2]);
+});
+await test('round brushes', () => {
+  const grid = (size) => { const on = new Set(brushMask(size, true).map(([x, y]) => `${x},${y}`)); return Array.from({ length: size }, (_, y) => Array.from({ length: size }, (_, x) => (on.has(`${x},${y}`) ? '#' : '.')).join('')); };
+  assert.equal(brushMask(4, false).length, 16);
+  assert.deepEqual(grid(1), ['#']);
+  assert.deepEqual(grid(2), ['##', '##']);
+  assert.deepEqual(grid(3), ['.#.', '###', '.#.']);
+  assert.deepEqual(grid(5), ['.###.', '#####', '#####', '#####', '.###.']);
+});
+await test('flipping and turning a frame', () => {
+  // 2 × 2: pixel values 1, 2 / 3, 4 in the red channel.
+  const f = new Uint8ClampedArray([1, 0, 0, 255, 2, 0, 0, 255, 3, 0, 0, 255, 4, 0, 0, 255]);
+  const reds = (d) => [d[0], d[4], d[8], d[12]];
+  assert.deepEqual(reds(flipFrame(f, 2, 2, 'x')), [2, 1, 4, 3]);
+  assert.deepEqual(reds(flipFrame(f, 2, 2, 'y')), [3, 4, 1, 2]);
+  assert.deepEqual(reds(rotateFrame(f, 2)), [3, 1, 4, 2]);
+  assert.deepEqual(reds(rotateFrame(rotateFrame(rotateFrame(rotateFrame(f, 2), 2), 2), 2)), [1, 2, 3, 4]);
+});
+await test('shift-fill replaces a color everywhere', () => {
+  const d = new Uint8ClampedArray([9, 0, 0, 255, 0, 0, 0, 0, 9, 0, 0, 255]);
+  assert.equal(replaceColor(d, 3, 0, 0, [0, 9, 0, 255]), true);
+  assert.deepEqual([...d], [0, 9, 0, 255, 0, 0, 0, 0, 0, 9, 0, 255]);
+  assert.equal(replaceColor(d, 3, 0, 0, [0, 9, 0, 255]), false);
+});
 await test('line points are connected and end where asked', () => {
   const pts = linePoints(0, 0, 5, 2);
   assert.deepEqual(pts[0], [0, 0]);
