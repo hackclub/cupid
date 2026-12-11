@@ -228,6 +228,7 @@ class CMEditor {
       lang ? this.languages[lang] : [],
       lang === 'lua' ? docExtensions(this.cm, () => this.docs, () => ({ path: this.current })) : [],
       V.EditorView.updateListener.of((u) => {
+        this.findAsYouType(u);
         if (u.docChanged) this.opts.onChange?.(this.current);
         if (u.docChanged || u.selectionSet) this.reportCursor(u.state);
       }),
@@ -292,6 +293,22 @@ class CMEditor {
   remeasure() { this.view.requestMeasure(); }
 
   openGotoLine() { if (this.current) this.cm.search.gotoLine(this.view); }
+
+  /** Typing in the find box selects the first match from the cursor on, as VS Code does. */
+  findAsYouType(u) {
+    const Se = this.cm.search;
+    const q = Se.getSearchQuery(u.state);
+    if (!Se.searchPanelOpen(u.state) || !q.search || !q.valid || q.eq(Se.getSearchQuery(u.startState))) return;
+    const from = u.state.selection.main.from;
+    const next = (a, b) => { const c = q.getCursor(u.state, a, b).next(); return c.done ? null : c.value; };
+    const m = next(from, u.state.doc.length) || next(0, from);
+    if (!m) return;
+    const view = u.view;
+    queueMicrotask(() => {
+      if (view.state.doc !== u.state.doc) return;
+      view.dispatch({ selection: { anchor: m.from, head: m.to }, effects: this.cm.view.EditorView.scrollIntoView(m.from, { y: 'center' }), userEvent: 'select.search' });
+    });
+  }
 
   reportCursor(state) {
     const pos = state.selection.main.head;
