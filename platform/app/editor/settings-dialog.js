@@ -36,6 +36,8 @@ function buildSections(shortcutGroups) {
         { key: 'showWhitespace', label: 'Show whitespace', desc: 'Show a dot for each space and an arrow for each tab.', control: switchControl() },
         { key: 'closeBrackets', label: 'Close brackets and quotes automatically', control: switchControl() },
         { key: 'autocomplete', label: 'Show suggestions while you type', desc: 'Suggests names from the LÖVE API, Lua keywords and names from your files. You can always press Ctrl+Space to show suggestions.', control: switchControl() },
+        { key: 'hoverDocs', label: 'Show docs when you hover over a name', desc: 'Shows what a LÖVE, Lua or Cupid function does.', keywords: 'tooltip documentation', control: switchControl() },
+        { key: 'signatureHelp', label: 'Show a function’s arguments while you type', desc: `You can always press ${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'}+Shift+Space to show them.`, keywords: 'tooltip signature documentation', control: selectControl([['full', 'Arguments and docs'], ['short', 'Arguments only'], ['off', 'Off']]) },
       ],
     },
     {

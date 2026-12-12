@@ -68,6 +68,7 @@ class CMEditor {
     this.prefs = {
       tabSize: 2, insertSpaces: true, wordWrap: false, lineNumbers: true, highlightActiveLine: true,
       closeBrackets: true, autocomplete: true, showWhitespace: false,
+      hoverDocs: true, signatureHelp: 'full',
     };
 
     const { state: S, view: V, language: L, highlight: H } = cm;
@@ -164,6 +165,7 @@ class CMEditor {
       '.cm-doc-foot': { display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '6px', paddingTop: '4px', borderTop: '1px dashed var(--hc-border)', color: 'var(--fg-subtle)', fontSize: '11.5px' },
       '.cm-doc-foot a': { color: 'var(--link, var(--accent-2))' },
       '.cm-doc-signature': { maxWidth: '560px', maxHeight: '200px' },
+      '.cm-doc-signature.cm-doc-short': { maxHeight: '5.5em' },
       '.cm-doc-signature .cm-doc-sig': { padding: '0' },
       '.cm-doc-signature .cm-doc-body': { marginTop: '6px' },
       '.cm-doc-summary': { color: 'var(--fg-muted)' },
@@ -226,7 +228,7 @@ class CMEditor {
       this.errorField,
       this.theme,
       lang ? this.languages[lang] : [],
-      lang === 'lua' ? docExtensions(this.cm, () => this.docs, () => ({ path: this.current })) : [],
+      lang === 'lua' ? docExtensions(this.cm, () => this.docs, () => ({ path: this.current }), () => this.prefs) : [],
       V.EditorView.updateListener.of((u) => {
         this.findAsYouType(u);
         if (u.docChanged) this.opts.onChange?.(this.current);

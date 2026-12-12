@@ -410,12 +410,15 @@ function pickVariant(entry, arg) {
 // ---------------------------------------------------------------------------
 // CodeMirror
 
-export function docExtensions(cm, get, getContext) {
+// prefs(): the editor's settings. hoverDocs: docs on hover. signatureHelp:
+// while typing a call, 'full' (its signature and docs), 'short' (only the
+// signature, a few lines tall) or 'off' (Ctrl+Shift+Space still shows it).
+export function docExtensions(cm, get, getContext, prefs = () => ({})) {
   const { state: S, view: V } = cm;
 
   const hover = V.hoverTooltip((view, pos, side) => {
     const docs = get();
-    if (!docs) return null;
+    if (!docs || prefs().hoverDocs === false) return null;
     const line = view.state.doc.lineAt(pos);
     const off = pos - line.from;
     const t = line.text;
@@ -446,6 +449,8 @@ export function docExtensions(cm, get, getContext) {
     const call = callAt(st.doc, sel.head);
     if (!call) return null;
     if (!force && prev?.hidden === call.open) return { hidden: call.open };
+    // Off: only after Ctrl+Shift+Space, and then until the call ends.
+    if (!force && !prev?.entry && prefs().signatureHelp === 'off') return null;
     const entry = docs.resolve(call.callee, { text: st.doc.toString(), ...getContext() });
     if (!entry || !entry.variants.length) return null;
     // A method defined with ':' called with '.', or the other way round.
@@ -483,11 +488,12 @@ export function docExtensions(cm, get, getContext) {
           const dom = h('div', { class: 'cm-doc cm-doc-signature' });
           const draw = (val) => {
             const docs = get();
+            dom.classList.toggle('cm-doc-short', prefs().signatureHelp === 'short');
             const { entry, arg } = val;
             const n = entry.variants.length;
             const v = entry.variants[val.variant];
             const a = v.args[Math.min(arg, v.args.length - 1)];
-            const onArg = a && (arg < v.args.length || a.name === '...');
+            const onArg = a && (arg < v.args.length || a.name === '...') && prefs().signatureHelp !== 'short';
             const step = (d) => h('button', {
               type: 'button', class: 'cm-doc-step', title: d < 0 ? 'Previous variant' : 'Next variant',
               onmousedown: (ev) => { ev.preventDefault(); view.dispatch({ effects: pickEffect.of(d) }); },
@@ -501,7 +507,7 @@ export function docExtensions(cm, get, getContext) {
                   a.desc ? h('p', {}, h('span', { class: 'cm-doc-arg' }, a.name), ' — ', ...inlineText(a.desc.split('\n\n')[0])) : null,
                   docs?.enums?.[a.type] ? enumList(docs, a.type) : null)
                 : null,
-              entry.desc ? h('div', { class: 'cm-doc-body cm-doc-summary' }, ...docText(entry.desc, 1)) : null,
+              entry.desc && prefs().signatureHelp !== 'short' ? h('div', { class: 'cm-doc-body cm-doc-summary' }, ...docText(entry.desc, 1)) : null,
             );
           };
           draw(value);

@@ -27,6 +27,10 @@ export const DEFAULTS = {
   highlightActiveLine: true,
   closeBrackets: true,
   autocomplete: true,
+  // The docs popups (code-docs.js). Touch screens can't hover, and a tap
+  // would open docs over the code, so these start smaller there.
+  hoverDocs: !matchMedia('(hover: none)').matches,
+  signatureHelp: matchMedia('(hover: none)').matches ? 'short' : 'full', // 'full' | 'short' | 'off'
   showWhitespace: false,
   autoSave: 'off',          // 'off' | 'delay' | 'blur'
   trimWhitespaceOnSave: true,
