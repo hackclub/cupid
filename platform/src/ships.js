@@ -4,8 +4,9 @@
 // Hackatime tracked for the game's projects since its last approved ship
 // was shipped (Hackatime's own total for the projects, src/hackatime.js).
 // Rules (README.md, "The rules"): signed in on the site, verified and
-// YSWS-eligible with Hack Club, not banned by Hackatime, the game public
-// with a thumbnail, a description and a public code repository (with a
+// YSWS-eligible with Hack Club, not banned by Hackatime, a screenshot of the
+// running game (for the YSWS database), the game public with a cover
+// (any picture), a description and a public code repository (with a
 // README), a devlog since the last approved ship, at least SHIP_MIN_HOURS
 // of new coding time, and no other ship of the game waiting. Shipping lists
 // the game: in the gallery and on its owner's profile.
@@ -27,10 +28,10 @@ import { requireNda } from './nda.js';
 import { getRow, isOwner, isStaff, ownedRow, publicGame, slug, visibleRow } from './games.js';
 import { fetchGameHours, projectsOf, trustLevel } from './hackatime.js';
 import { fetchIdentity } from './hackclub.js';
-import { discard, fileOf, save, serveFile, stageCopy } from './storage.js';
+import { discard, fileOf, save, serveFile, stage, stageCopy } from './storage.js';
 import { addEntry } from './ledger.js';
 import { logAction } from './log.js';
-import { LIMITS, cleanText } from './validate.js';
+import { LIMITS, cleanText, inspectImage } from './validate.js';
 import { syncStatusOf } from './airtable.js';
 import { dmUser, esc, post, quote } from './slack.js';
 import { notify } from './notifications.js';
@@ -80,6 +81,7 @@ export function shipView(s, origin, { full = false } = {}) {
     reviewedAt: s.reviewed_at || null,
     createdAt: s.created_at,
     fileUrl: `${origin}/api/games/${s.game_id}/ships/${s.id}/${slug(s.title)}.love`,
+    screenshot: shipScreenshotUrl(s, origin),
   };
   if (full) {
     out.breakdown = hoursOfEach(parse(s.breakdown, {}));
@@ -141,11 +143,40 @@ function cleanNps(value) {
   return n;
 }
 
-/** POST /api/games/<id>/ships {note, survey: {heard, doingWell, improve}, nps}: ship the game as it is now. */
+/**
+ * The ship's form: multipart/form-data with "data" (the JSON below) and a
+ * required "screenshot" of the running game, a PNG, JPEG, GIF or WebP.
+ */
+async function readShip(ctx) {
+  const { config, request } = ctx;
+  const tooBig = () => new HttpError(413, `The screenshot can be at most ${Math.round(config.maxDevlogImageBytes / 1024 / 1024)} MB.`, { field: 'screenshot' });
+  const missing = () => new HttpError(422, 'Add a screenshot of the running game.', { field: 'screenshot' });
+  if (!/^multipart\/form-data/i.test(request.headers.get('Content-Type') || '')) {
+    await readOptionalJson(request);
+    throw missing();
+  }
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    if (ctx.bodyTooBig) throw tooBig();
+    throw new HttpError(400, 'The ship couldn’t be read.');
+  }
+  const data = form.get('data');
+  const body = typeof data === 'string' && data ? parse(data, null) : {};
+  if (!body || typeof body !== 'object') throw new HttpError(400, 'The ship couldn’t be read.');
+  const file = form.get('screenshot');
+  if (!file || typeof file === 'string' || !file.size) throw missing();
+  if (file.size > config.maxDevlogImageBytes) throw tooBig();
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  return { body, screenshot: { bytes, ...inspectImage(bytes, 'screenshot') } };
+}
+
+/** POST /api/games/<id>/ships (readShip: {note, survey: {heard, doingWell, improve}, nps} and a screenshot): ship the game as it is now. */
 export async function shipGame(ctx, id) {
   const { config } = ctx;
   const { user, row } = await ownedRow(ctx, id, { editor: false });
-  const body = await readOptionalJson(ctx.request);
+  const { body, screenshot } = await readShip(ctx);
   const note = cleanText('note', body.note, LIMITS.devlog, { label: 'note' });
   const survey = {};
   for (const key of ['heard', 'doingWell', 'improve']) {
@@ -158,7 +189,7 @@ export async function shipGame(ctx, id) {
     throw new HttpError(409, 'An admin rejected this game, so you can’t ship it again.', { code: 'rejected' });
   }
   if (row.status !== 'public') throw new HttpError(409, 'This game is hidden right now, so it can’t be shipped.', { code: 'hidden' });
-  if (!row.has_thumbnail) throw new HttpError(409, 'Give the game a cover first: in the editor, run the game, then choose Change cover.', { code: 'no-thumbnail' });
+  if (!row.has_thumbnail) throw new HttpError(409, 'Give the game a cover first: choose Change cover on its page.', { code: 'no-thumbnail' });
   if (!row.description.trim()) throw new HttpError(409, 'Give the game a description first. Say what it is and how to play it.', { code: 'no-description' });
   if (!await hasDevlogSinceShip(row.id)) throw new HttpError(409, 'Post a devlog from the editor first: say what you made since your last ship, with a screenshot.', { code: 'no-devlog' });
   const waiting = () => new HttpError(409, 'This game already has a ship waiting for review.', { code: 'pending' });
@@ -229,22 +260,26 @@ export async function shipGame(ctx, id) {
   if (!source) throw new HttpError(409, "This game's file is missing. Publish it again from the editor.", { code: 'no-file' });
   const shipId = await nextId('ships');
   const copy = await stageCopy(source, 'ship', shipId);
+  let shot = null;
   let ship;
   try {
+    shot = await stage('shipshot', shipId, screenshot.bytes, screenshot.type, screenshot.ext);
     ship = await db.tx(async () => {
       const s = await db.get(`INSERT INTO ships (id, game_id, user_id, game_version, title, tracked_seconds, new_seconds, breakdown, note, survey, nps,
-          since_at, categories, category_breakdown, capped_seconds, ranges, hackatime_user, repo_url, repo_commits, created_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING *`,
+          since_at, categories, category_breakdown, capped_seconds, ranges, hackatime_user, repo_url, repo_commits, created_at, screenshot_ext)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21) RETURNING *`,
       shipId, id, user.id, game.version, game.title, stats.allTime, newSeconds, JSON.stringify(stats.projects), note, JSON.stringify(survey), nps,
       stats.since, '{}', '{}', newSeconds,
-      JSON.stringify(projectRanges(stats, now)), fresh.hackatime_id, game.github_url, repo.checked ? repo.commits : null, now);
+      JSON.stringify(projectRanges(stats, now)), fresh.hackatime_id, game.github_url, repo.checked ? repo.commits : null, now, screenshot.ext);
       await save(copy);
+      await save(shot);
       await db.run('UPDATE games SET listed = true WHERE id = $1', id);
       await post(ctx.config, 'reviewChannel', `A ship is waiting for review: “${esc(game.title)}” by ${esc(user.display_name)}. ${ctx.config.publicOrigin}/review`);
       return s;
     });
   } catch (e) {
     await discard(copy);
+    await discard(shot);
     if (isUniqueViolation(e, 'ships_one_pending')) throw waiting();
     throw e;
   }
@@ -281,6 +316,49 @@ export async function getShipFile(ctx, id, shipId) {
   });
   if (!res) throw new HttpError(404, "This ship's file is missing.");
   return row.status === 'public' ? withPublicCors(res) : res;
+}
+
+const SHOT_TYPES = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+
+/** A ship's screenshot, or null (ships from before screenshots send the game's cover). */
+export const shipScreenshotUrl = (s, origin) => (s.screenshot_ext ? `${origin}/api/games/${s.game_id}/ships/${s.id}/screenshot.${s.screenshot_ext}` : null);
+
+/** GET /api/games/<id>/ships/<ship>/screenshot.<ext>: public for public games, like the ship's file (the YSWS database fetches it). */
+export async function getShipScreenshot(ctx, id, shipId) {
+  await visibleRow(ctx, id);
+  const ship = await db.get('SELECT * FROM ships WHERE id = $1 AND game_id = $2', Number(shipId), id);
+  if (!ship?.screenshot_ext) throw new HttpError(404, 'That picture doesn’t exist.');
+  const res = await serveFile('shipshot', ship.id, ctx.request, { 'Content-Type': SHOT_TYPES[ship.screenshot_ext], 'Cache-Control': 'public, max-age=86400' });
+  if (!res) throw new HttpError(404, 'That picture doesn’t exist.');
+  return res;
+}
+
+/**
+ * Ships from before screenshots get the game's cover as their screenshot
+ * (it was a screenshot of the game then: covers had to be), so it stays
+ * theirs when the cover changes. Run at start; does nothing once done.
+ */
+export async function backfillShipScreenshots() {
+  const rows = await db.all('SELECT s.id, s.game_id FROM ships s JOIN games g ON g.id = s.game_id WHERE s.screenshot_ext IS NULL AND g.has_thumbnail ORDER BY s.id');
+  let done = 0;
+  for (const s of rows) {
+    const cover = await fileOf('thumbnail', s.game_id);
+    if (!cover) continue;
+    const copy = await stageCopy(cover, 'shipshot', s.id, 'png');
+    try {
+      await db.tx(async () => {
+        const row = await db.get("UPDATE ships SET screenshot_ext = 'png' WHERE id = $1 AND screenshot_ext IS NULL RETURNING id", s.id);
+        if (!row) throw Object.assign(new Error('already has one'), { skip: true });
+        await save(copy);
+      });
+      done++;
+    } catch (e) {
+      if (!e.skip) await discard(copy);
+      if (!e.skip) console.error(`Ship ${s.id}'s screenshot from the cover: ${e.message}`);
+    }
+  }
+  if (done) console.log(`Ships: gave ${done} older ship(s) their game's cover as the screenshot`);
+  return done;
 }
 
 // ---------------------------------------------------------------------------

@@ -188,9 +188,9 @@ async function unhold() {
           <p v-if="data.ship.auditNote" class="fine mt-8">Justification notes: {{ data.ship.auditNote }}</p>
           <p v-if="data.ship.duplicates?.justification" class="fine mt-8">Duplicate justification: {{ data.ship.duplicates.justification }}</p>
           <p v-if="data.sync" class="fine mt-8">Sync to the YSWS database: {{ data.sync.status }}{{ data.sync.error ? ` (${data.sync.error})` : '' }}</p>
-          <template v-if="data.game?.thumbnail">
-            <p class="fine mt-8">Cover:</p>
-            <a class="check-cover mt-8" :href="data.game.thumbnail" target="_blank" rel="noopener" title="Open the cover"><img :src="data.game.thumbnail" alt="The game’s cover"></a>
+          <template v-if="data.ship.screenshot || data.game?.thumbnail">
+            <p class="fine mt-8">Screenshot:</p>
+            <a class="check-cover mt-8" :href="data.ship.screenshot || data.game.thumbnail" target="_blank" rel="noopener" title="Open the screenshot"><img :src="data.ship.screenshot || data.game.thumbnail" alt="The ship’s screenshot"></a>
           </template>
         </div>
       </aside>

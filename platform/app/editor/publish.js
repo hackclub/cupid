@@ -173,8 +173,7 @@ async function sendGame({ base, project, files, existing, user, title, descripti
 
 /**
  * Makes shot (a screenshot of the running game) the published game's cover,
- * without posting a devlog. Only screenshots of the game can be covers: the
- * cover goes to the YSWS database as the project's screenshot.
+ * without posting a devlog.
  */
 export async function changeCover(projectId, shot, platformUrl) {
   const base = baseUrl(platformUrl);

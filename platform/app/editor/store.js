@@ -1462,8 +1462,7 @@ export function connectGithubToSite() {
 
 /**
  * Makes a screenshot of the running game the published game's cover, after
- * showing it. Never a picture from the project: the cover goes to the YSWS
- * database as the project's screenshot.
+ * showing it. (Any picture can be the cover: the game's page takes uploads.)
  */
 async function changeCoverFromGame() {
   if (!state.project || !isActiveRun(state.runState)) {

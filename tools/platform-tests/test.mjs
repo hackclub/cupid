@@ -30,7 +30,7 @@ import { db } from '../../platform/src/db.js';
 import { signRequest, EMPTY_SHA256 } from '../../platform/src/r2.js';
 import { justificationFor, startSyncWorker, stopSyncWorker, syncDue } from '../../platform/src/airtable.js';
 import { hackatimeName } from '../../platform/src/hackatime.js';
-import { suggestedHours } from '../../platform/src/ships.js';
+import { backfillShipScreenshots, suggestedHours } from '../../platform/src/ships.js';
 import { airtableString, canonicalUrl, urlClause } from '../../platform/src/duplicates.js';
 import { UNIFIED_YSWS_BASE } from '../../platform/src/config.js';
 import { purgeHeartbeats, sendOnce } from '../../platform/src/heartbeats.js';
@@ -87,6 +87,14 @@ async function call(method, path, { body, headers = {}, ip = freshIp(), token, s
   if (session) jar.cupid_session = session;
   if (Object.keys(jar).length) h.Cookie = Object.entries(jar).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; ');
   if (site && !('Origin' in h)) h.Origin = BASE;
+  // A ship goes up as a form with its screenshot (src/ships.js): tests give
+  // just the JSON, and the screenshot is added (shipScreenshot: null for none).
+  if (method === 'POST' && /\/ships$/.test(path) && body && !(body instanceof FormData) && typeof body === 'object') {
+    const { shipScreenshot = coverPng(3), ...data } = body;
+    body = new FormData();
+    body.append('data', JSON.stringify(data));
+    if (shipScreenshot) body.append('screenshot', new Blob([shipScreenshot], { type: 'image/png' }), 'screenshot.png');
+  }
   if (body && !(body instanceof FormData) && typeof body !== 'string' && !(body instanceof Uint8Array)) {
     h['Content-Type'] = 'application/json';
     body = JSON.stringify(body);
@@ -1492,6 +1500,18 @@ async function tests() {
     const bea = await signUp('bea3-t');
     assert.equal((await call('POST', `/api/games/${game.id}/ships`, { session: bea.session, body: {} })).status, 403);
   });
+  await test('a ship needs a screenshot: a picture, sent as a form', async () => {
+    ht.user(ada.hackatimeId).projects.jumpy = 3 * 3600;
+    let r = await call('POST', `/api/games/${game.id}/ships`, { session: ada.session, body: { shipScreenshot: null } });
+    assert.equal(r.status, 422);
+    assert.equal(r.data.field, 'screenshot');
+    r = await call('POST', `/api/games/${game.id}/ships`, { session: ada.session, body: JSON.stringify({}), headers: { 'Content-Type': 'application/json' } });
+    assert.equal(r.status, 422);
+    r = await call('POST', `/api/games/${game.id}/ships`, { session: ada.session, body: { shipScreenshot: new TextEncoder().encode('not a picture at all') } });
+    assert.equal(r.status, 422);
+    assert.equal(r.data.field, 'screenshot');
+    assert.ok(!(await db.get("SELECT 1 FROM ships WHERE game_id = $1", game.id)));
+  });
   await test('ships the game with the hours since the last approved ship, and lists it', async () => {
     ht.user(ada.hackatimeId).projects.jumpy = 3 * 3600;
     await call('POST', `/api/admin/games/${game.id}/listed`, { token: ADMIN, body: { listed: false } });
@@ -1658,9 +1678,24 @@ async function tests() {
     assert.match(f.Description, /^Jumpy\n\nJump over more things\./);
     assert.equal(f['How did you hear about this?'], 'A friend');
     assert.equal(f['How can we improve?'], 'More examples');
-    assert.equal(f.Screenshot[0].url, `${BASE}/api/games/${game.id}/thumbnail.png?v=2`);
+    // The ship's own screenshot, not the cover.
+    assert.equal(f.Screenshot[0].url, `${BASE}/api/games/${game.id}/ships/${ship.id}/screenshot.png`);
+    assert.deepEqual([...(await call('GET', `/api/games/${game.id}/ships/${ship.id}/screenshot.png`)).data], [...coverPng(3)]);
     const q = await db.get('SELECT record_id FROM sync_queue WHERE ship_id = $1', ship.id);
     assert.match(q.record_id, /^rec/);
+  });
+  await test('a ship from before screenshots gets the cover as its screenshot, which stays when the cover changes', async () => {
+    const s = await db.get('SELECT * FROM ships WHERE id = $1', ship.id);
+    await db.run("DELETE FROM files WHERE ship_id = $1 AND kind = 'shipshot'", s.id);
+    await db.run('UPDATE ships SET screenshot_ext = NULL WHERE id = $1', s.id);
+    const cover = (await call('GET', `/api/games/${game.id}/thumbnail.png`)).data;
+    assert.ok(await backfillShipScreenshots() >= 1);
+    assert.equal(await backfillShipScreenshots(), 0);
+    const url = `/api/games/${game.id}/ships/${s.id}/screenshot.png`;
+    assert.deepEqual([...(await call('GET', url)).data], [...cover]);
+    const r = await call('PUT', `/api/games/${game.id}/thumbnail`, { token: ada.token, body: coverPng(7), headers: { 'Content-Type': 'image/png' } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual([...(await call('GET', url)).data], [...cover]);
   });
   await test('a reviewer can’t review their own ship', async () => {
     const own = await person('rev3-t');

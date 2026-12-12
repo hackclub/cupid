@@ -499,10 +499,9 @@ export async function getGameFile(ctx, id) {
 }
 
 /**
- * PUT /api/games/<id>/thumbnail (owner, from the editor): a new cover, as a
- * PNG body, without publishing. The editor only sends a screenshot of the
- * running game: the cover goes to the YSWS database as the project's
- * screenshot. Reviewers check it too, since the site can't tell.
+ * PUT /api/games/<id>/thumbnail (owner, from the editor or the game's page):
+ * a new cover, as a PNG body, without publishing. Any picture: each ship has
+ * its own screenshot for the YSWS database (src/ships.js).
  */
 export async function putThumbnail(ctx, id) {
   const { user } = await ownedRow(ctx, id);

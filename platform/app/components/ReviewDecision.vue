@@ -13,6 +13,8 @@ const props = defineProps<{ data: any }>();
 const emit = defineEmits<{ done: [] }>();
 
 const ship = props.data.ship;
+// What goes to the YSWS database as the screenshot: the ship's, or (ships from before) the cover.
+const shot = ship.screenshot || props.data.game?.thumbnail || null;
 const suggested: number = ship.suggestedHours;
 
 // The duplicate check found the game's code elsewhere: approving needs a
@@ -74,8 +76,8 @@ const CHECKS = [
   { key: 'played', text: 'I played the game, and it runs.' },
   { key: 'devlogs', text: 'The devlogs match what’s in the game.' },
   { key: 'hours', text: 'The hours fit the work in the devlogs and commits.' },
-  // The cover goes to the YSWS database as the project's screenshot.
-  { key: 'cover', text: 'The cover is a screenshot of the game, not artwork.' },
+  // The ship's screenshot goes to the YSWS database (ships from before it send the cover).
+  { key: 'screenshot', text: 'The screenshot is of the running game, not artwork.' },
 ];
 const checked = reactive<Record<string, boolean>>({});
 const allChecked = computed(() => CHECKS.every((c) => checked[c.key]));
@@ -86,7 +88,7 @@ const REASONS = [
   'The devlogs don’t explain the hours.',
   'Some of the code isn’t in the repository.',
   'It’s too close to the tutorial or the game it remixes.',
-  'The cover must be a screenshot of the game. Change it in the editor: run the game, then Change cover.',
+  'Try again with a screenshot of the running game.',
 ];
 function addReason(r: string) {
   form.feedback = form.feedback.trim() ? `${form.feedback.trim()} ${r}` : r;
@@ -222,8 +224,8 @@ async function reject(final = false) {
       <legend>Before you approve</legend>
       <template v-for="c in CHECKS" :key="c.key">
         <label class="check"><input v-model="checked[c.key]" type="checkbox" :name="`check-${c.key}`"><span>{{ c.text }}</span></label>
-        <!-- The cover as it goes to the YSWS database; the full size opens in a new tab. -->
-        <a v-if="c.key === 'cover' && data.game?.thumbnail" class="check-cover" :href="data.game.thumbnail" target="_blank" rel="noopener" title="Open the cover"><img :src="data.game.thumbnail" alt="The game’s cover"></a>
+        <!-- The screenshot as it goes to the YSWS database; the full size opens in a new tab. -->
+        <a v-if="c.key === 'screenshot' && shot" class="check-cover" :href="shot" target="_blank" rel="noopener" title="Open the screenshot"><img :src="shot" alt="The ship’s screenshot"></a>
       </template>
     </fieldset>
     <p ref="formError" class="error" data-error-for="form">{{ errors.form }}</p>

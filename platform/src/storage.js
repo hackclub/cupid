@@ -1,5 +1,5 @@
 // Files: a game's .love and thumbnail, the .love kept for each ship (so
-// reviewers play exactly what was shipped), devlog screenshots, shop
+// reviewers play exactly what was shipped) and its screenshot, devlog screenshots, shop
 // pictures and avatars. Nothing is written to the server's disk.
 //
 // Every file has a row in `files` (its key, kind, size, type and SHA-256,
@@ -27,7 +27,10 @@ import { HttpError } from './http.js';
 import { background, db } from './db.js';
 import { r2Client } from './r2.js';
 
-const OWNER = { source: 'game_id', thumbnail: 'game_id', ship: 'ship_id', devlog: 'devlog_id', shop: 'shop_item_id', avatar: 'user_id' };
+// Games and ships own more than one kind of file: one of each.
+const byKind = (kind) => OWNER[kind] === 'game_id' || OWNER[kind] === 'ship_id';
+
+const OWNER = { source: 'game_id', thumbnail: 'game_id', ship: 'ship_id', shipshot: 'ship_id', devlog: 'devlog_id', shop: 'shop_item_id', avatar: 'user_id' };
 // PostgreSQL files are read this much at a time when they're sent.
 const CHUNK = 1024 * 1024;
 const SWEEP_MS = 60_000;
@@ -74,6 +77,7 @@ function keyFor(kind, ownerId, sha, ext) {
   if (kind === 'source') return `games/${ownerId}/source-${h}.love`;
   if (kind === 'thumbnail') return `games/${ownerId}/thumbnail-${h}.png`;
   if (kind === 'ship') return `ships/${ownerId}.love`;
+  if (kind === 'shipshot') return `ships/${ownerId}-screenshot.${ext}`;
   if (kind === 'devlog') return `devlogs/${ownerId}.${ext}`;
   if (kind === 'shop') return `shop/${ownerId}-${h}.${ext}`;
   if (kind === 'avatar') return `avatars/${ownerId}-${h}.png`;
@@ -82,7 +86,7 @@ function keyFor(kind, ownerId, sha, ext) {
 
 /** A file's row: {key, kind, backend, content_type, size, sha256, …}, or null. */
 export async function fileOf(kind, ownerId) {
-  const kindCheck = OWNER[kind] === 'game_id' ? ' AND kind = $2' : '';
+  const kindCheck = byKind(kind) ? ' AND kind = $2' : '';
   return db.get(`SELECT * FROM files WHERE ${OWNER[kind]} = $1${kindCheck}`, ownerId, ...(kindCheck ? [kind] : []));
 }
 
@@ -104,10 +108,10 @@ export async function stage(kind, ownerId, bytes, contentType, ext = null) {
   return f;
 }
 
-/** Step one for a copy of a stored file (a ship's .love): R2 copies it now, PostgreSQL in save(). */
-export async function stageCopy(from, kind, ownerId) {
+/** Step one for a copy of a stored file (a ship's .love, or a cover as an old ship's screenshot): R2 copies it now, PostgreSQL in save(). */
+export async function stageCopy(from, kind, ownerId, ext = null) {
   const f = {
-    kind, ownerId, key: keyFor(kind, ownerId, from.sha256), backend: from.backend, contentType: from.content_type,
+    kind, ownerId, key: keyFor(kind, ownerId, from.sha256, ext), backend: from.backend, contentType: from.content_type,
     size: Number(from.size), sha256: from.sha256, bytes: null, copyOf: from.key,
   };
   if (from.backend === 'r2') {
@@ -126,9 +130,9 @@ export async function stageCopy(from, kind, ownerId) {
 export async function save(f) {
   return db.tx(async () => {
     const col = OWNER[f.kind];
-    const byKind = col === 'game_id';
+    const kinds = byKind(f.kind);
     // The file this one replaces (R2 objects go after the commit: the trigger queues them).
-    await db.run(`DELETE FROM files WHERE ${col} = $1 AND key <> $2${byKind ? ' AND kind = $3' : ''}`, f.ownerId, f.key, ...(byKind ? [f.kind] : []));
+    await db.run(`DELETE FROM files WHERE ${col} = $1 AND key <> $2${kinds ? ' AND kind = $3' : ''}`, f.ownerId, f.key, ...(kinds ? [f.kind] : []));
     const old = await db.get('SELECT backend FROM files WHERE key = $1 FOR UPDATE', f.key);
     if (old && old.backend !== f.backend) {
       if (old.backend === 'db') await db.run('DELETE FROM file_blobs WHERE key = $1', f.key);

@@ -2,9 +2,10 @@
 // Shipping, for the game's owner: the ship that waits for review (or what
 // the last one got), the new time against what a ship needs, what's still
 // missing (a devlog since the last approved ship, among others), and the
-// ship dialog (a short survey). Shipping lists the game in the gallery.
-const props = defineProps<{ game: any; config: any }>();
-const emit = defineEmits<{ shipped: [] }>();
+// ship dialog (a screenshot of the running game for the YSWS database, and a
+// short survey). Shipping lists the game in the gallery.
+const props = defineProps<{ game: any; config: any; screenshot: () => Promise<Blob | null> }>();
+const emit = defineEmits<{ shipped: []; 'need-game': []; cover: [url: string] }>();
 const route = useRoute();
 const router = useRouter();
 const { refresh } = useAccount();
@@ -81,28 +82,57 @@ const shipBusy = ref(false);
 const surveyKey = ref(0);
 const dlg = ref<{ $el: HTMLElement } | null>(null);
 const form = reactive({ heard: '', doingWell: '', improve: '', nps: '' });
-const errors = reactive<Record<string, string>>({ nps: '', form: '' });
+const shot = ref<{ blob: Blob; url: string } | null>(null);
+const shotAsCover = ref(false);
+const errors = reactive<Record<string, string>>({ nps: '', screenshot: '', form: '' });
+// Closed to go take a screenshot: opening again keeps what was filled in.
+let resume = false;
 
 /** "How likely are you to recommend Cupid to a friend?", 10 down to 0. */
 const NPS = Array.from({ length: 11 }, (_, n) => ({ value: String(10 - n), label: n === 0 ? '10: very likely' : n === 10 ? '0: not likely' : String(10 - n) }));
 
 /** The API's message by its field (err.data.field) or in the form's error line, and a wiggle. */
 
-function openShip() {
-  Object.assign(form, { heard: '', doingWell: '', improve: '', nps: '' });
+async function openShip() {
   for (const k of Object.keys(errors)) errors[k] = '';
-  surveyKey.value++;
+  if (!resume) {
+    Object.assign(form, { heard: '', doingWell: '', improve: '', nps: '' });
+    surveyKey.value++;
+    if (shot.value) URL.revokeObjectURL(shot.value.url);
+    shot.value = null;
+    shotAsCover.value = false;
+  }
+  resume = false;
+  // The game running now: a screenshot of it to start with.
+  const png = await props.screenshot();
+  if (png) {
+    if (shot.value) URL.revokeObjectURL(shot.value.url);
+    shot.value = { blob: png, url: URL.createObjectURL(png) };
+  }
   shipOpen.value = true;
+}
+
+function needGame() {
+  resume = true;
+  shipOpen.value = false;
+  emit('need-game');
 }
 
 async function ship() {
   if (shipBusy.value) return;
   shipBusy.value = true;
   try {
-    await send(`/api/games/${props.game.id}/ships`, {
+    if (!shot.value) {
+      errors.screenshot = 'Add a screenshot of the running game.';
+      return;
+    }
+    const body = new FormData();
+    body.append('data', JSON.stringify({
       survey: { heard: form.heard, doingWell: form.doingWell, improve: form.improve },
       nps: form.nps,
-    });
+    }));
+    body.append('screenshot', shot.value.blob, 'screenshot.png');
+    await api(`/api/games/${props.game.id}/ships`, { method: 'POST', body });
   } catch (err) {
     showFormError(dlg.value?.$el, errors, err);
     return;
@@ -112,6 +142,14 @@ async function ship() {
   shipOpen.value = false;
   burst(shipButton.value, 18);
   toast('Shipped. A reviewer will play it soon.', 'good');
+  if (shotAsCover.value && shot.value) {
+    try {
+      const r = await api(`/api/games/${props.game.id}/thumbnail`, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: shot.value.blob });
+      emit('cover', r.game.thumbnail);
+    } catch (e: any) {
+      toast(e.message, 'bad');
+    }
+  }
   await load();
   emit('shipped');
 }
@@ -153,6 +191,13 @@ async function ship() {
 
     <AppDialog ref="dlg" v-model:open="shipOpen" title="Ship this version?" @submit="ship">
       <p class="muted">A reviewer will play this exact version and read your devlogs when checking your hours. Shipping also lists your game in the gallery and on your profile. You can keep working while you wait.</p>
+      <div class="field">
+        <label>Screenshot</label>
+        <p class="fine">Stored in our database; has to be a screenshot of the running game.</p>
+        <ShotPicker v-model="shot" :screenshot="screenshot" name="screenshot" @need-game="needGame" />
+        <label class="check mt-8"><input v-model="shotAsCover" type="checkbox" name="shotAsCover"><span>Also use it as the game’s cover</span></label>
+        <span class="error" data-error-for="screenshot">{{ errors.screenshot }}</span>
+      </div>
       <details :key="surveyKey" class="survey">
         <summary>Tell us about Cupid (optional)</summary>
         <div class="field"><label>How did you hear about Cupid?</label><input v-model="form.heard" class="c-input wide" name="heard" maxlength="500"></div>

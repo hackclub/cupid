@@ -44,7 +44,7 @@ import {
 } from './games.js';
 import { listComments, postComment, deleteComment, reportComment } from './comments.js';
 import { listGameDevlogs, listDevlogs, postDevlog, deleteDevlog, getDevlogImage } from './devlogs.js';
-import { shipGame, listGameShips, getShipFile, reviewQueue, reviewShip, claimShip, releaseShip, approveShip, rejectShip, holdShip, unholdShip } from './ships.js';
+import { shipGame, listGameShips, getShipFile, getShipScreenshot, backfillShipScreenshots, reviewQueue, reviewShip, claimShip, releaseShip, approveShip, rejectShip, holdShip, unholdShip } from './ships.js';
 import {
   listShop, getItemImage, orderItem, pinItem,
   adminShop, adminCreateItem, adminUpdateItem, adminItemImage, adminDeleteItem,
@@ -103,6 +103,7 @@ const API = [
   ['GET', new RegExp(`^/api/games/${ID}/ships$`), listGameShips],
   ['POST', new RegExp(`^/api/games/${ID}/ships$`), shipGame],
   ['GET', new RegExp(`^/api/games/${ID}/ships/${NUM}/[^/]+\\.love$`), getShipFile],
+  ['GET', new RegExp(`^/api/games/${ID}/ships/${NUM}/screenshot\\.(?:png|jpg|gif|webp)$`), getShipScreenshot],
   ['GET', new RegExp(`^/api/games/${ID}/[^/]+\\.love$`), getGameFile],
   ['GET', /^\/api\/devlogs$/, listDevlogs],
   ['DELETE', new RegExp(`^/api/devlogs/${NUM}$`), deleteDevlog],
@@ -416,6 +417,7 @@ function limitedBody(req, ctx, max) {
 function bodyLimit(config, method, path) {
   if ((method === 'POST' && path === '/api/games') || (method === 'PUT' && /^\/api\/games\/[^/]+$/.test(path))) return uploadLimit(config);
   if (method === 'POST' && /^\/api\/games\/[^/]+\/devlogs$/.test(path)) return config.maxDevlogImageBytes + 64 * 1024;
+  if (method === 'POST' && /^\/api\/games\/[^/]+\/ships$/.test(path)) return config.maxDevlogImageBytes + 64 * 1024;
   if (method === 'PUT' && /^\/api\/admin\/shop\/items\/\d+\/image$/.test(path)) return 2 * 1024 * 1024 + 1024;
   if (method === 'PUT' && path === '/api/account/avatar') return LIMITS.avatarBytes + 1024;
   if (method === 'PUT' && /^\/api\/games\/[^/]+\/thumbnail$/.test(path)) return config.maxThumbnailBytes + 1024;
@@ -535,6 +537,7 @@ export async function startServices(config) {
   githubrepos.startGithubWorker(config);
   startStorageWorker(config);
   heartbeats.startHeartbeatWorker(config);
+  backfillShipScreenshots().catch((e) => console.error(`Ships: screenshots from covers failed: ${e.message}`));
   return async function stop() {
     stopSyncWorker();
     stopLoopsWorker();

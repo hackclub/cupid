@@ -64,10 +64,8 @@ function discardDraft() {
   clearDraft(draftKey);
 }
 // The first devlog's screenshot is the game's cover too, unless unticked.
-// Only a screenshot of the running game can be the cover: it goes to the
-// YSWS database as the project's screenshot, which can't be artwork.
 const cover = ref(!props.existing);
-const thumb = shallowRef(null); // the screenshot: {blob, url, label, fromGame}
+const thumb = shallowRef(null); // the screenshot: {blob, url, label}
 const busy = ref(false);
 const progress = ref('');
 const error = ref('');
@@ -90,19 +88,18 @@ if (user.value) {
 }
 
 // ---------------------------------------------------------------------------
-// The screenshot: of the running game, or a PNG from the project (for the
-// devlog only, never the cover).
+// The screenshot: of the running game, or a PNG from the project.
 
 let unmounted = false;
-function setThumb(blob, label, fromGame = false) {
+function setThumb(blob, label) {
   if (unmounted) return;
   if (thumb.value?.url) URL.revokeObjectURL(thumb.value.url);
-  thumb.value = blob ? { blob, url: URL.createObjectURL(blob), label, fromGame } : null;
+  thumb.value = blob ? { blob, url: URL.createObjectURL(blob), label } : null;
 }
 
 async function useScreenshot() {
   const blob = await props.screenshot?.();
-  if (blob) setThumb(blob, SHOT_LABEL, true);
+  if (blob) setThumb(blob, SHOT_LABEL);
   else toast('Run the game first, then take a screenshot of it.', { type: 'info' });
 }
 
@@ -114,9 +111,14 @@ function chooseThumb(anchor) {
   ]);
 }
 
-// Start with a screenshot when the game is running.
+// Start with a screenshot when the game is running, else (the first time) the first PNG called cover/thumbnail/icon.
 new Promise((resolve) => resolve(props.screenshot?.())).catch(() => null).then((blob) => {
-  if (!thumb.value && blob) setThumb(blob, SHOT_LABEL, true);
+  if (thumb.value) return;
+  if (blob) setThumb(blob, SHOT_LABEL);
+  else if (!props.existing) {
+    const guess = props.pngs.find((p) => /(cover|thumb|thumbnail|icon|screenshot|title)\.png$/i.test(p));
+    if (guess) setThumb(props.pngBlob(guess), guess);
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -170,7 +172,7 @@ async function doPublish() {
       description: description.value.trim(),
       devlog: devlog.value.trim(),
       shot: thumb.value.blob,
-      cover: cover.value && thumb.value.fromGame,
+      cover: cover.value,
       say: (text) => { progress.value = text; },
     });
     result.value = res;
