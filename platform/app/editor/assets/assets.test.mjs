@@ -335,4 +335,43 @@ console.log('cupid.lua');
   });
 }
 
+console.log('spritesheets');
+{
+  const { guessGrid, gridCells, cutFrames, layoutSheet } = await import('./sheet.js');
+  await test('guessGrid: the editor\'s frames, strips of square frames, and square cells', () => {
+    assert.deepEqual(guessGrid(192, 32), { cols: 6, rows: 1 });
+    assert.deepEqual(guessGrid(32, 128), { cols: 1, rows: 4 });
+    assert.deepEqual(guessGrid(128, 128, 4), { cols: 4, rows: 1 });
+    assert.deepEqual(guessGrid(128, 96), { cols: 4, rows: 3 });
+    assert.deepEqual(guessGrid(50, 31), { cols: 1, rows: 1 });
+  });
+  await test('gridCells: the gap and the margin', () => {
+    const c = gridCells({ width: 2 + 3 * 16 + 2 * 1 + 2, height: 20 }, { cols: 3, rows: 1, gap: 1, margin: 2 });
+    assert.equal(c.fw, 16);
+    assert.equal(c.fh, 16);
+    assert.deepEqual(c.at(2, 0), [2 + 2 * 17, 2]);
+  });
+  // A 3 x 2 sheet of 2 x 2 cells; each cell is filled with its index.
+  const sheet = { width: 6, height: 4, data: new Uint8ClampedArray(6 * 4 * 4) };
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) sheet.data.set([Math.floor(y / 2) * 3 + Math.floor(x / 2), 0, 0, 255], (y * 6 + x) * 4);
+  await test('cutFrames: picked cells, in the picked order, as a strip', () => {
+    const strip = cutFrames(sheet, { cols: 3, rows: 2, gap: 0, margin: 0 }, [4, 0, 5]);
+    assert.equal(strip.width, 6);
+    assert.equal(strip.height, 2);
+    assert.deepEqual([0, 2, 4].map((x) => strip.data[x * 4]), [4, 0, 5]);
+    assert.deepEqual([0, 2, 4].map((x) => strip.data[(6 + x) * 4]), [4, 0, 5]);
+  });
+  await test('layoutSheet: rows, a gap and a scale', () => {
+    const frames = [0, 1, 2].map((v) => new Uint8ClampedArray(4).fill(v));
+    const out = layoutSheet(frames, 1, 1, { cols: 2, gap: 1, scale: 2 });
+    assert.equal(out.width, 2 * 2 + 1);
+    assert.equal(out.height, 2 * 2 + 1);
+    const at = (x, y) => out.data[(y * out.width + x) * 4];
+    assert.equal(at(1, 1), 0);
+    assert.equal(at(3, 0), 1);
+    assert.equal(at(0, 4), 2);
+    assert.equal(out.data[(2 * out.width + 0) * 4 + 3], 0); // the gap stays clear
+  });
+}
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

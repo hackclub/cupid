@@ -47,6 +47,7 @@ async function picked(kind, e) {
     </div>
     <input id="input-files" type="file" multiple hidden @change="picked('files', $event)">
     <input id="input-folder" type="file" webkitdirectory multiple hidden @change="picked('folder', $event)">
+    <input id="input-sheet" type="file" accept="image/png,image/gif,image/jpeg,image/webp" hidden @change="picked('sheet', $event)">
     <input id="input-archive" type="file" accept=".love,.zip,application/zip" hidden @change="picked('archive', $event)">
     <input id="input-open-project" type="file" accept=".love,.zip,application/zip" hidden @change="picked('open-project', $event)">
   </aside>

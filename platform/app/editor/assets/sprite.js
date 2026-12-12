@@ -11,6 +11,7 @@
 
 import { h, icon, button, pulse, copyLuaButton, luaName, isEditorKey } from './dom.js';
 import { encodePNG, readSpriteMeta, spriteMetaText } from './png.js';
+import { importSheetDialog, exportSheetDialog, decodeImage } from './sheet.js';
 
 export const NEW_SPRITE_SIZE = 32;
 export const MAX_PAINT_SIZE = 1024;
@@ -311,6 +312,31 @@ export class SpriteEditor {
     this.build();
   }
 
+  /** Every frame side by side, as the file stores them. */
+  stripImage() {
+    const W = this.fw * this.frames.length, H = this.fh;
+    const all = new Uint8ClampedArray(W * H * 4);
+    this.frames.forEach((data, f) => {
+      for (let y = 0; y < H; y++) all.set(data.subarray(y * this.fw * 4, (y + 1) * this.fw * 4), (y * W + f * this.fw) * 4);
+    });
+    return { width: W, height: H, data: all };
+  }
+
+  /** Picks frames from this image as a spritesheet (sheet.js), saved as a new sprite next to it. */
+  async cutIntoFrames(image) {
+    const base = this.host.path.replace(/\.png$/i, '');
+    let name = `${base}-frames.png`;
+    for (let n = 2; this.host.exists(name); n++) name = `${base}-frames-${n}.png`;
+    try {
+      const res = await importSheetDialog({ ui: this.host.ui, image, name, frames: this.frames.length || 1, fps: this.fps, exists: (p) => this.host.exists(p) });
+      if (!res) return;
+      await this.host.write(res.path, res.png);
+      await this.host.open?.(res.path);
+    } catch (e) {
+      this.host.toast(`Couldn't cut this image into frames: ${e.message}`, { type: 'error' });
+    }
+  }
+
   async save() {
     if (this.tooBig || !this.frames.length) return;
     const W = this.fw * this.frames.length, H = this.fh;
@@ -347,7 +373,8 @@ export class SpriteEditor {
     this.el.replaceChildren(h('div', { class: 'at-empty at-too-big' },
       h('img', { src: url, alt: '' }),
       h('strong', {}, `This image is ${W} × ${H}, which is too big to edit here.`),
-      h('span', {}, `In the sprite editor, you can paint frames up to ${MAX_PAINT_SIZE} × ${MAX_PAINT_SIZE}. LÖVE can still load this image as it is.`)));
+      h('span', {}, `In the sprite editor, you can paint frames up to ${MAX_PAINT_SIZE} × ${MAX_PAINT_SIZE}. LÖVE can still load this image as it is.`),
+      button({ icon: 'grid', label: 'Cut into frames…', title: 'Pick frames from this spritesheet, as a new sprite', onClick: async () => this.cutIntoFrames(await decodeImage(bytes)) })));
   }
 
   build() {
@@ -1403,7 +1430,10 @@ export class SpriteEditor {
         item('flipY', 'Flip upside down', '', () => this.transformFrame('flipY')),
         item('rotate', 'Turn clockwise', '', () => this.transformFrame('rotate'), this.fw !== this.fh ? 'Only square frames can be turned' : ''),
         h('div', { class: 'menu-sep' }),
-        item('x', 'Clear', 'Delete', () => this.transformFrame('clear')));
+        item('x', 'Clear', 'Delete', () => this.transformFrame('clear')),
+        h('div', { class: 'menu-sep' }),
+        item('grid', 'Cut into frames…', '', () => this.cutIntoFrames(this.stripImage())),
+        item('download', 'Export spritesheet…', '', () => exportSheetDialog({ ui: this.host.ui, frames: this.frames, fw: this.fw, fh: this.fh, fps: this.fps, name: this.host.path })));
     });
   }
 

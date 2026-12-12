@@ -779,3 +779,20 @@
   .asset-tool .sfx-waves .at-btn > span:not(.at-icon) { display: none; }
   .asset-tool .sfx-waves .at-btn { padding: 0; justify-content: center; }
 }
+
+/* ---------------------------------------------------------------------------
+ * Spritesheet import and export (sheet.js): dialogs, so not filling a pane. */
+
+.asset-tool.sh-dialog { position: static; inset: auto; overflow: visible; background: none; gap: 8px; }
+.asset-tool .sh-main { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 16px; align-items: start; }
+.asset-tool .sh-left { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.asset-tool .sh-view-box { display: flex; align-items: center; justify-content: center; min-height: 160px; max-height: 360px; overflow: auto; padding: 8px; border: var(--line) solid var(--hc-border); background: var(--bg-2); }
+.asset-tool .sh-view, .asset-tool .sh-anim { display: block; background: var(--checker); image-rendering: pixelated; }
+.asset-tool .sh-view { cursor: pointer; touch-action: none; }
+.asset-tool .sh-anim { border: var(--line) solid var(--hc-border); }
+.asset-tool .sh-hint { color: var(--fg-muted); font-size: 12px; }
+.asset-tool .sh-side { display: flex; flex-direction: column; gap: 6px; }
+.asset-tool .sh-field { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--fg-muted); }
+.asset-tool .sh-path { display: flex; flex-direction: column; gap: 4px; color: var(--fg-muted); }
+.asset-tool .sh-sep { height: 0; margin: 4px 0; border-top: 1px dashed var(--hc-border); }
+@media (max-width: 640px) { .asset-tool .sh-main { grid-template-columns: 1fr; } }

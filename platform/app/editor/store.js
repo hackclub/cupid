@@ -813,8 +813,34 @@ function importTarget(type, dir) {
 /** Files chosen in one of the sidebar's file pickers. */
 export async function filesPicked(kind, files) {
   if (kind === 'open-project') await openArchiveAsProject(files[0]);
+  else if (kind === 'sheet') await importSheet(files[0]);
   else if (kind === 'folder') await importFiles(files.map((file) => ({ path: file.webkitRelativePath || file.name, file })), importDir);
   else await importFiles(files.map((file) => ({ path: file.name, file })), importDir);
+}
+
+/** A spritesheet: pick its frames (assets/sheet.js), saved as a new sprite in sprites/. */
+async function importSheet(file) {
+  if (!state.project || !file) return;
+  const stem = file.name.replace(/\.[^.]+$/, '').replace(/[\\:*?"<>|]/g, '-') || 'sprite';
+  let name = `sprites/${stem}.png`;
+  for (let n = 2; state.entries.has(name); n++) name = `sprites/${stem}-${n}.png`;
+  let res;
+  try {
+    const { importSheetDialog, sheetFromBytes } = await import('./assets/sheet.js');
+    const sheet = await sheetFromBytes(new Uint8Array(await file.arrayBuffer()));
+    res = await importSheetDialog({
+      ui: { openDialog }, ...sheet, name,
+      exists: (p) => state.entries.has(p), normalize: fs.normalizePath, validate: (p) => validatePath(p),
+    });
+  } catch (e) {
+    toast(`Couldn't open ${file.name} as a spritesheet: ${e.message}`, { type: 'error' });
+    return;
+  }
+  if (!res) return;
+  await fs.writeFiles(state.project.id, { [res.path]: res.png });
+  await refreshEntries();
+  parts.tree.reveal(res.path);
+  await openFile(res.path, { focus: true });
 }
 
 /** Files dropped on the page (not on the file tree). onGamePanel: a single .love or .zip there opens as a new project. */
@@ -1107,6 +1133,7 @@ export function showImportMenu(anchor) {
   showMenu(anchor, [
     { label: 'Import files…', icon: 'upload', action: () => importTarget('files', '') },
     { label: 'Import folder…', icon: 'folderUp', action: () => importTarget('folder', '') },
+    { label: 'Import spritesheet…', icon: 'image', action: () => pickFiles('sheet') },
     { label: 'Unpack .love / .zip here…', icon: 'archive', action: () => importTarget('archive', '') },
     '-',
     { label: 'Open .love / .zip as new project…', icon: 'package', action: () => pickFiles('open-project') },
