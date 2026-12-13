@@ -17,6 +17,28 @@ export function findLocation(text, fileExists) {
   return null;
 }
 
+/**
+ * Where the function that failed was called from, read from the traceback:
+ * { path, line, name, from } for the second project frame when the first one
+ * is the error's own location (from), or null. name is the failed function's
+ * name, or null when it has none.
+ */
+export function findCaller(text, from, fileExists) {
+  const at = text.indexOf('stack traceback:');
+  if (!from || at < 0) return null;
+  const frames = [];
+  for (const raw of text.slice(at).split('\n').slice(1)) {
+    const m = raw.match(/^\s*([\w\-./]+\.lua):(\d+): in (.*)$/);
+    if (!m) continue;
+    const path = m[1].replace(/^\.\//, '');
+    if (fileExists(path)) frames.push({ path, line: Number(m[2]), name: m[3].match(/'([^']+)'/)?.[1] ?? null });
+  }
+  const [failed, caller] = frames;
+  if (!caller || failed.path !== from.path || failed.line !== from.line) return null;
+  if (caller.path === from.path && caller.line === from.line) return null;
+  return { path: caller.path, line: caller.line, name: failed.name, from };
+}
+
 /** Text in parts, with project file locations as links: [{text}, {text, path, line}, ...]. */
 function linkify(text, fileExists) {
   const parts = [];

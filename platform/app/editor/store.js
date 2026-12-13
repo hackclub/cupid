@@ -19,7 +19,7 @@ import * as fs from './fs-store.js';
 import { mimeOf, classifyBytes, languageLabel, iconFor, baseName, dirName } from './file-types.js';
 import { createLoveCompletions } from './completions.js';
 import { createDocs } from './code-docs.js';
-import { findLocation } from './console.js';
+import { findLocation, findCaller } from './console.js';
 import { openPopup, showInPopup } from './runner.js';
 import { readDataTransfer } from './file-tree.js';
 import { BLANK, loadExampleIndex, loadTemplateFiles } from './templates.js';
@@ -464,8 +464,8 @@ export async function openFile(path, { line, focus = false, persist = true } = {
     hidePreview();
     if (!editor.has(path)) state.saved.set(path, entry.data);
     editor.open(path, entry.data);
-    const err = state.errors.get(path);
-    if (err) editor.setError(path, err.line, err.message);
+    const marks = state.errors.get(path);
+    if (marks) editor.setError(path, marks);
     if (line) editor.gotoLine(line);
     else if (focus) editor.focus();
   } else {
@@ -1016,11 +1016,21 @@ export function onRunnerState(s) {
 export function onGameError(text) {
   parts.consolePanel.error(text);
   state.lastError = true;
-  const loc = findLocation(text, (p) => state.entries.get(p)?.kind === 'file');
-  if (loc) {
-    const message = text.split('\n')[0];
-    state.errors.set(loc.path, { line: loc.line, message });
-    if (parts.editor.has(loc.path)) parts.editor.setError(loc.path, loc.line, message);
+  const isFile = (p) => state.entries.get(p)?.kind === 'file';
+  const loc = findLocation(text, isFile);
+  if (!loc) return;
+  // Each file's marks: the error's line, and the line that called the
+  // function that failed (often where the bad value came from).
+  const marks = new Map([[loc.path, [{ line: loc.line, message: text.split('\n')[0] }]]]);
+  const caller = findCaller(text, loc, isFile);
+  if (caller) {
+    const where = caller.path === loc.path ? `line ${loc.line}` : `${loc.path}:${loc.line}`;
+    const message = caller.name ? `Called ${caller.name} here; it failed on ${where}.` : `Called the function that failed on ${where} from here.`;
+    marks.set(caller.path, [...(marks.get(caller.path) ?? []), { line: caller.line, message, caller: true }]);
+  }
+  for (const [path, list] of marks) {
+    state.errors.set(path, list);
+    if (parts.editor.has(path)) parts.editor.setError(path, list);
   }
 }
 

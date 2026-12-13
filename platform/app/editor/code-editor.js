@@ -4,7 +4,8 @@
 // Both implementations share one interface:
 //   open(path, text)  show a file (creates its buffer the first time)
 //   has(path), getText(path), setText(path, text), close(path), rename(a, b)
-//   setError(path, line, message), clearErrors(), gotoLine(line, col)
+//   setError(path, marks), clearErrors(), gotoLine(line, col)
+//   (marks: [{ line, message, caller }], caller marking the line that called the function that failed)
 //   applySettings(settings), normalize(path, {trim, finalNewline})
 //   focus(), hide(), current, kind
 
@@ -79,9 +80,13 @@ class CMEditor {
     const setErrorEffect = this.setErrorEffect;
 
     class ErrorWidget extends V.WidgetType {
-      constructor(message) { super(); this.message = message; }
-      eq(other) { return other.message === this.message; }
-      toDOM() { return h('div', { class: 'cm-error-widget', role: 'alert' }, this.message); }
+      constructor(message, caller) { super(); this.message = message; this.caller = caller; }
+      eq(other) { return other.message === this.message && other.caller === this.caller; }
+      toDOM() {
+        return this.caller
+          ? h('div', { class: 'cm-error-widget cm-error-caller' }, this.message)
+          : h('div', { class: 'cm-error-widget', role: 'alert' }, this.message);
+      }
       ignoreEvent() { return false; }
     }
 
@@ -91,12 +96,14 @@ class CMEditor {
         for (const e of tr.effects) {
           if (!e.is(setErrorEffect)) continue;
           if (!e.value) return V.Decoration.none;
-          const { line, message } = e.value;
-          if (line < 1 || line > tr.state.doc.lines) return V.Decoration.none;
-          const l = tr.state.doc.line(line);
-          const ranges = [V.Decoration.line({ class: 'cm-error-line' }).range(l.from)];
-          if (message) ranges.push(V.Decoration.widget({ widget: new ErrorWidget(message), block: true, side: 1 }).range(l.to));
-          return V.Decoration.set(ranges);
+          const ranges = [];
+          for (const { line, message, caller } of e.value) {
+            if (line < 1 || line > tr.state.doc.lines) continue;
+            const l = tr.state.doc.line(line);
+            ranges.push(V.Decoration.line({ class: caller ? 'cm-error-line cm-error-caller' : 'cm-error-line' }).range(l.from));
+            if (message) ranges.push(V.Decoration.widget({ widget: new ErrorWidget(message, caller), block: true, side: 1 }).range(l.to));
+          }
+          return V.Decoration.set(ranges, true);
         }
         return tr.docChanged ? deco.map(tr.changes) : deco;
       },
@@ -181,6 +188,9 @@ class CMEditor {
       '.cm-panel button[name=close]': { color: 'var(--fg-muted)', fontSize: '18px', right: '8px', top: '4px' },
       '.cm-error-line': { backgroundColor: 'var(--error-line-bg)', boxShadow: 'inset 4px 0 0 var(--red)' },
       '.cm-error-widget': { margin: '2px 0 6px', padding: '6px 10px 6px 12px', borderLeft: '4px solid var(--red)', backgroundColor: 'var(--error-widget-bg)', color: 'var(--error-fg)', fontFamily: 'var(--font-mono)', fontSize: '12px', whiteSpace: 'pre-wrap', borderRadius: '0' },
+      // The line that called the function that failed: the same red, quieter.
+      '.cm-error-line.cm-error-caller': { backgroundColor: 'color-mix(in srgb, var(--red) 5%, transparent)', boxShadow: 'inset 4px 0 0 color-mix(in srgb, var(--red) 55%, transparent)' },
+      '.cm-error-widget.cm-error-caller': { borderLeft: '4px dashed color-mix(in srgb, var(--red) 55%, transparent)', backgroundColor: 'transparent', color: 'var(--fg-muted)' },
     });
 
     const { lua } = cm.modes.lua;
@@ -401,8 +411,8 @@ class CMEditor {
     }
   }
 
-  setError(path, line, message) {
-    const effects = this.setErrorEffect.of({ line, message });
+  setError(path, marks) {
+    const effects = this.setErrorEffect.of(marks);
     if (path === this.current) this.view.dispatch({ effects });
     else if (this.states.has(path)) this.states.set(path, this.states.get(path).update({ effects }).state);
   }
@@ -469,7 +479,7 @@ class TextareaEditor {
       }
     });
     this.errorBar.addEventListener('click', () => {
-      const err = this.errors.get(this.current);
+      const err = this.error();
       if (err) this.gotoLine(err.line);
     });
   }
@@ -508,14 +518,20 @@ class TextareaEditor {
     if (this.current === from) this.current = to;
   }
 
+  /** The current file's error (not the line that called it), or undefined. */
+  error() {
+    const marks = this.errors.get(this.current);
+    return marks?.find((m) => !m.caller) ?? marks?.[0];
+  }
+
   showError() {
-    const err = this.errors.get(this.current);
+    const err = this.error();
     this.errorBar.hidden = !err;
     if (err) this.errorBar.textContent = `Line ${err.line}: ${err.message || 'error'}`;
   }
 
-  setError(path, line, message) {
-    this.errors.set(path, { line, message });
+  setError(path, marks) {
+    this.errors.set(path, marks);
     if (path === this.current) this.showError();
   }
 
