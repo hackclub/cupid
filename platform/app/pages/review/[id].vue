@@ -7,7 +7,9 @@
 // rail and what's typed in it stay put while the tabs change.
 //
 // Opening a pending ship claims it for a while, so two reviewers don't do
-// the same one. Deciding it opens the next waiting ship.
+// the same one. Deciding it opens the next waiting ship. A reviewer's
+// decision waits for an admin (src/reviews.js): until then, other reviewers
+// see whose review it is, and admins check it in the rail.
 import '~/assets/css/site.css';
 
 definePageMeta({ layout: false, key: (r) => r.fullPath });
@@ -47,7 +49,7 @@ const place = computed(() => {
 async function load() {
   try {
     const peek = await api(`/api/review/ships/${id}`);
-    if (peek.ship.status === 'pending' && !(peek.claim && !peek.claim.byYou)) {
+    if (peek.ship.status === 'pending' && !(peek.claim && !peek.claim.byYou) && !(peek.review && !peek.admin)) {
       await send(`/api/review/ships/${id}/claim`).catch((e) => toast(e.message, 'bad'));
     }
     data.value = await api(`/api/review/ships/${id}`);
@@ -56,6 +58,33 @@ async function load() {
     else failure.value = e.message;
   }
 }
+
+// While the page is open, the claim is renewed, so a long review keeps the
+// ship to this reviewer; leaving the page lets it go at once.
+const CLAIM_RENEW_MS = 4 * 60_000;
+let renewTimer: ReturnType<typeof setInterval> | null = null;
+const holdsClaim = () => data.value?.ship.status === 'pending' && !(data.value.claim && !data.value.claim.byYou) && !(data.value.review && !data.value.admin);
+function keepClaim() {
+  renewTimer = setInterval(async () => {
+    if (!holdsClaim() || document.hidden) return;
+    try {
+      await send(`/api/review/ships/${id}/claim`);
+    } catch (e: any) {
+      // Someone else has it now (an admin's hold, a decision): show them why.
+      toast(e.message, 'bad');
+      if (renewTimer) clearInterval(renewTimer);
+    }
+  }, CLAIM_RENEW_MS);
+}
+function letGo() {
+  if (renewTimer) clearInterval(renewTimer);
+  renewTimer = null;
+  if (holdsClaim()) fetch(`/api/review/ships/${id}/release`, { method: 'POST', keepalive: true }).catch(() => {});
+}
+onBeforeUnmount(() => {
+  window.removeEventListener('pagehide', letGo);
+  letGo();
+});
 
 async function loadQueue() {
   queue.value = await api('/api/review/queue').catch(() => null);
@@ -87,6 +116,10 @@ onMounted(async () => {
     if (saved && TABS.some(([t]) => t === saved)) select(saved);
   } catch { /* private mode */ }
   await load();
+  if (holdsClaim()) {
+    keepClaim();
+    window.addEventListener('pagehide', letGo);
+  }
   loadQueue();
 });
 
@@ -129,6 +162,7 @@ async function unhold() {
           <span class="c-chip blue">v{{ data.ship.gameVersion }}</span>
           <span class="c-chip blue">{{ lastApproved ? 'Update · ' : '' }}{{ hoursText(data.ship.hours) }}</span>
           <span v-if="data.claim && !data.claim.byYou" class="c-chip orange">Opened by {{ data.claim.by }}</span>
+          <span v-if="data.review" class="c-chip blue">Reviewed by {{ data.review.by }}</span>
           <span v-if="data.ship.flag === 'hackatime-banned'" class="c-chip bad">Out of the queue: Hackatime ban</span>
           <span v-if="data.ship.hold" :class="['c-chip', SHIP_HOLDS[data.ship.hold.kind]?.[1]]">Held: {{ SHIP_HOLDS[data.ship.hold.kind]?.[0] }}</span>
         </div>
@@ -179,7 +213,11 @@ async function unhold() {
           <p v-if="data.ship.release.heldFor" class="fine mt-8">It was held because: {{ data.ship.release.heldFor }}</p>
         </div>
 
-        <ReviewDecision v-if="data.ship.status === 'pending' && (!data.ship.hold || data.admin)" :data="data" @done="next" />
+        <div v-if="data.ship.status === 'pending' && data.review && !data.admin" class="panel tint-blue">
+          <h3>{{ data.review.yours ? 'Your review is waiting for an admin' : `${data.review.by} reviewed this ship` }}</h3>
+          <p class="fine mt-8">{{ data.review.yours ? 'You' : data.review.by }} chose {{ data.review.decision === 'approved' ? 'Approve' : 'Needs changes' }} {{ timeAgo(data.review.createdAt) }}. An admin checks each review before the decision goes to the maker. <NuxtLink to="/review">{{ data.review.yours ? 'See your reviews' : 'Back to the queue' }}</NuxtLink></p>
+        </div>
+        <ReviewDecision v-else-if="data.ship.status === 'pending' && (!data.ship.hold || data.admin)" :data="data" @done="next" />
         <div v-else-if="data.ship.status !== 'pending'" class="panel">
           <h3>{{ data.ship.status === 'approved' ? `Approved by ${data.ship.reviewer} for ${hoursText(data.ship.approvedHours)} (${data.ship.coins} coins)` : `Sent back by ${data.ship.reviewer}` }}</h3>
           <p v-if="data.ship.feedback" class="prose mt-8">{{ data.ship.feedback }}</p>

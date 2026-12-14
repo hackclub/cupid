@@ -9,6 +9,11 @@
 // feedback is the reason. Emits done once it's decided or sent. What
 // they've typed is kept in this browser until then (utils/drafts.ts), so
 // leaving the page and coming back finds it again.
+//
+// A reviewer's decision doesn't go to the maker: it waits for an admin
+// (src/reviews.js). An admin opens the ship to find the form filled in
+// with it, changes what they want, sends it out and grades the review in
+// the same step, or puts the ship back in the queue.
 const props = defineProps<{ data: any }>();
 const emit = defineEmits<{ done: [] }>();
 
@@ -23,10 +28,23 @@ const dup = ship.duplicates || {};
 const matches: any[] = dup.matches || [];
 const allCleared = matches.every((m) => (dup.cleared || []).includes(`${m.source}:${m.id}`));
 
+// The reviewer's decision that waits for this admin to check it.
+const review = props.data.admin ? props.data.review : null;
+const draft = review?.draft || {};
+const text = (v: any) => (v == null ? '' : String(v));
 const form = reactive<Record<string, any>>({
-  hours: String(suggested), multiplier: '1', justification: '', features: '', auditNote: '', feedback: '',
-  duplicateJustification: allCleared ? dup.justification || '' : '', reason: '',
+  hours: draft.hours != null ? String(draft.hours) : String(suggested), multiplier: text(draft.multiplier || 1), justification: text(draft.justification),
+  features: text(draft.features), auditNote: text(draft.auditNote), feedback: text(draft.feedback),
+  duplicateJustification: text(draft.duplicateJustification) || (allCleared ? dup.justification || '' : ''), reason: '',
 });
+// The admin's grade for the review (src/reviews.js GRADES), with feedback the reviewer sees and a note they don't.
+const check = reactive({ grade: '', feedback: '', note: '' });
+const pay = props.data.reviewPay;
+const reviewCoins = computed(() => {
+  if (!pay || !check.grade || check.grade === 'declined') return 0;
+  return pay.coins + (ship.hours > pay.longHours ? pay.longBonus : 0) + (check.grade === 'high-quality' ? pay.qualityBonus : 0);
+});
+const checkBody = () => (review ? { check: { ...check } } : {});
 // The draft: the form and whether the reason's field is open, per reviewer and ship.
 const sendKind = ref<'admin' | 'fraud' | null>(null);
 const draftKey = `review.${useAccount().account.value.user?.username ?? 'reviewer'}.${ship.id}`;
@@ -57,6 +75,7 @@ function discardDraft() {
 
 const errors = reactive<Record<string, string>>({
   hours: '', multiplier: '', justification: '', features: '', auditNote: '', feedback: '', duplicateJustification: '', reason: '', kind: '', form: '',
+  grade: '', checkFeedback: '', checkNote: '',
 });
 
 // Characters of justification notes an approval needs (src/ships.js).
@@ -138,11 +157,15 @@ async function approve() {
   try {
     const r = await busy(approving, () => send(`/api/review/ships/${ship.id}/approve`, {
       hours: form.hours, multiplier: form.multiplier, justification: form.justification, features: form.features, auditNote: form.auditNote, feedback: form.feedback,
-      duplicateJustification: matches.length ? form.duplicateJustification : undefined,
+      duplicateJustification: matches.length ? form.duplicateJustification : undefined, ...checkBody(),
     }));
     clearDraft(draftKey);
-    burst(approveEl.value, 24);
-    toast(`Approved. ${props.data.owner?.displayName || 'The maker'} gets ${r.coins} coins.`, 'good');
+    if (r.review) {
+      toast('Your review was sent to an admin to check.', 'good');
+    } else {
+      burst(approveEl.value, 24);
+      toast(`Approved. ${props.data.owner?.displayName || 'The maker'} gets ${r.coins} coins.`, 'good');
+    }
     emit('done');
   } catch (err) {
     showError(err);
@@ -161,13 +184,28 @@ async function hold() {
   }
 }
 
+// Putting the ship back in the queue: the review doesn't count, and the
+// grade's feedback tells the reviewer why.
+const returning = ref(false);
+async function putBack() {
+  if (returning.value) return;
+  try {
+    await busy(returning, () => send(`/api/review/ships/${ship.id}/return`, { feedback: check.feedback, note: check.note }));
+    clearDraft(draftKey);
+    toast('The ship is back in the queue.');
+    emit('done');
+  } catch (err) {
+    showError(err);
+  }
+}
+
 async function reject(final = false) {
   const flag = final ? rejectingFinal : rejecting;
   if (flag.value) return;
   try {
-    await busy(flag, () => send(`/api/review/ships/${ship.id}/reject`, { feedback: form.feedback, auditNote: form.auditNote, final }));
+    const r = await busy(flag, () => send(`/api/review/ships/${ship.id}/reject`, { feedback: form.feedback, auditNote: form.auditNote, final, ...checkBody() }));
     clearDraft(draftKey);
-    toast(final ? 'Rejected. The game can’t be shipped again.' : 'The ship was sent back with your feedback.');
+    toast(r.review ? 'Your review was sent to an admin to check.' : final ? 'Rejected. The game can’t be shipped again.' : 'The ship was sent back with your feedback.');
     emit('done');
   } catch (err) {
     confirmingFinal.value = false;
@@ -178,7 +216,8 @@ async function reject(final = false) {
 
 <template>
   <form ref="formEl" class="panel decide" novalidate @submit.prevent="approve">
-    <h3>Your decision</h3>
+    <h3>{{ review ? 'Check the review' : 'Your decision' }}</h3>
+    <p v-if="review" class="notice mt-8"><b>{{ review.by }}</b> chose <b>{{ review.decision === 'approved' ? `Approve (${hoursText(draft.hours)})` : 'Needs changes' }}</b> {{ timeAgo(review.createdAt) }}. Their review is filled in below. Change what you want, grade the review, and send the decision out.</p>
     <p v-if="restoredAt" class="draft-note fine">This is what you wrote {{ timeAgo(restoredAt) }} and didn’t send. <button type="button" class="c-btn small" @click="discardDraft">Discard it</button></p>
     <div class="row">
       <div class="field"><label>Hours <span class="subtle">(Hackatime tracked {{ hoursText(suggested) }})</span></label><input v-model="form.hours" class="c-input" name="hours" type="number" min="0" max="1000" step="0.1" inputmode="decimal"><span class="error" data-error-for="hours">{{ errors.hours }}</span></div>
@@ -228,6 +267,24 @@ async function reject(final = false) {
         <a v-if="c.key === 'screenshot' && shot" class="check-cover" :href="shot" target="_blank" rel="noopener" title="Open the screenshot"><img :src="shot" alt="The ship’s screenshot"></a>
       </template>
     </fieldset>
+    <fieldset v-if="review" class="checks grade">
+      <legend>Grade {{ review.by }}’s review</legend>
+      <label v-for="[g, label] in [['accepted', 'Accepted'], ['high-quality', 'High quality'], ['declined', 'Not accepted']]" :key="g" class="check"><input v-model="check.grade" type="radio" name="grade" :value="g"><span>{{ label }}</span></label>
+      <span class="error" data-error-for="grade">{{ errors.grade }}</span>
+      <p class="fine">{{ review.by }} gets <CoinAmount :n="reviewCoins" /> for this review.</p>
+      <div class="field mt-8">
+        <label for="check-feedback">Feedback for {{ review.by }}</label>
+        <span class="hint">{{ review.by }} sees this on their review page. You must write feedback if you mark the review Not accepted or put the ship back in the queue.</span>
+        <textarea id="check-feedback" v-model="check.feedback" class="c-input area wide" name="checkFeedback" maxlength="2000" />
+        <span class="error" data-error-for="checkFeedback">{{ errors.checkFeedback }}</span>
+      </div>
+      <div class="field">
+        <label for="check-note">Note for admins</label>
+        <span class="hint">{{ review.by }} doesn’t see this note.</span>
+        <textarea id="check-note" v-model="check.note" class="c-input area wide" name="checkNote" maxlength="2000" />
+        <span class="error" data-error-for="checkNote">{{ errors.checkNote }}</span>
+      </div>
+    </fieldset>
     <p ref="formError" class="error" data-error-for="form">{{ errors.form }}</p>
     <div class="decide-actions">
       <button ref="approveEl" type="submit" :class="['c-btn', 'green', 'big', 'cta', { busy: approving }]" value="approve" :disabled="approving" :aria-disabled="!allChecked" :title="allChecked ? '' : 'Tick each check first'"><span v-if="approving" class="spinner" aria-hidden="true" /><Icon name="check" :size="18" />Approve</button>
@@ -240,6 +297,10 @@ async function reject(final = false) {
         <button type="button" :class="['c-btn', 'danger', { busy: rejectingFinal }]" :disabled="rejectingFinal" @click="reject(true)"><span v-if="rejectingFinal" class="spinner" aria-hidden="true" />Reject</button>
         <button type="button" class="c-btn ghost" @click="confirmingFinal = false">Cancel</button>
       </div>
+    </div>
+    <div v-if="review" class="send-on mt-16 row">
+      <span class="fine">Should another reviewer look at this ship?</span>
+      <button type="button" :class="['c-btn', 'small', { busy: returning }]" :disabled="returning" @click="putBack"><span v-if="returning" class="spinner" aria-hidden="true" />Put the ship back in the queue</button>
     </div>
     <div v-if="!data.admin" class="send-on mt-16">
       <div class="row">

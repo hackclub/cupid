@@ -44,7 +44,7 @@ import {
 } from './games.js';
 import { listComments, postComment, deleteComment, reportComment } from './comments.js';
 import { listGameDevlogs, listDevlogs, postDevlog, deleteDevlog, getDevlogImage } from './devlogs.js';
-import { shipGame, listGameShips, getShipFile, getShipScreenshot, backfillShipScreenshots, reviewQueue, reviewShip, claimShip, releaseShip, approveShip, rejectShip, holdShip, unholdShip } from './ships.js';
+import { shipGame, listGameShips, getShipFile, getShipScreenshot, backfillShipScreenshots, reviewQueue, reviewShip, claimShip, releaseShip, approveShip, rejectShip, holdShip, unholdShip, reviewerHome, returnReviewedShip } from './ships.js';
 import {
   listShop, getItemImage, orderItem, pinItem,
   adminShop, adminCreateItem, adminUpdateItem, adminItemImage, adminDeleteItem,
@@ -152,6 +152,7 @@ const API = [
   ['DELETE', /^\/api\/account\/github$/, githubrepos.disconnect],
 
   ['GET', /^\/api\/review\/queue$/, reviewQueue],
+  ['GET', /^\/api\/review\/home$/, reviewerHome],
   ['GET', new RegExp(`^/api/review/ships/${NUM}$`), reviewShip],
   ['POST', new RegExp(`^/api/review/ships/${NUM}/claim$`), claimShip],
   ['POST', new RegExp(`^/api/review/ships/${NUM}/release$`), releaseShip],
@@ -159,6 +160,7 @@ const API = [
   ['POST', new RegExp(`^/api/review/ships/${NUM}/reject$`), rejectShip],
   ['POST', new RegExp(`^/api/review/ships/${NUM}/hold$`), holdShip],
   ['POST', new RegExp(`^/api/review/ships/${NUM}/unhold$`), unholdShip],
+  ['POST', new RegExp(`^/api/review/ships/${NUM}/return$`), returnReviewedShip],
 
   ['GET', /^\/api\/admin\/stats$/, adminStats],
   ['GET', /^\/api\/admin\/analytics\/activity$/, analyticsActivity],

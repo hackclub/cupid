@@ -20,7 +20,7 @@ const VERIFICATION: Record<string, [string, string, string]> = {
   unverified: ['Not verified yet', 'orange', 'Verify your identity with Hack Club to ship games and order prizes. You only do this once for all Hack Club programs.'],
   ineligible: ['Not eligible', 'bad', 'Your Hack Club account isn’t eligible for YSWS programs (ages 13–18 only). You can still make games and post devlogs.'],
 };
-const REASONS: Record<string, string> = { ship: 'Ship', bonus: 'Bonus', order: 'Order', refund: 'Refund', adjust: 'Correction' };
+const REASONS: Record<string, string> = { ship: 'Ship', bonus: 'Bonus', order: 'Order', refund: 'Refund', adjust: 'Correction', review: 'Review' };
 const SHIP_LABEL: Record<string, string> = { pending: 'Waiting for review', approved: 'Shipped', rejected: 'Needs changes', final: 'Rejected' };
 const orderChip = (status: string): [string, string] => ORDER_STATUS[status] || [status, ''];
 

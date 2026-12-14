@@ -41,6 +41,7 @@ import { ensureGamePushed } from './githubrepos.js';
 import { hoursOf as hours } from './hours.js';
 import { describeMatch, findDuplicates } from './duplicates.js';
 import { loopsDue } from './loops.js';
+import { addDirectReview, addPendingReview, closeReview, pendingReview, pendingView, readCheck, returnReview, reviewHome } from './reviews.js';
 
 const SURVEY_MAX = 500;
 const FEATURES_MAX = 1000;
@@ -437,16 +438,21 @@ export async function reviewQueue(ctx) {
   const { user } = await requireReviewer(ctx);
   const admin = isAdmin(user);
   const now = Date.now();
-  // Reviewers don't see held ships; admins see them first.
-  const waiting = await db.all(`SELECT s.*, g.has_thumbnail, g.thumbnail_v, g.version, u.username, u.display_name, c.display_name AS claimer
+  // Reviewers don't see held ships, or ships whose review waits for an
+  // admin; admins see those first.
+  const waiting = await db.all(`SELECT s.*, g.has_thumbnail, g.thumbnail_v, g.version, u.username, u.display_name, c.display_name AS claimer,
+      r.reviewer_name AS review_by, r.decision AS review_decision
     FROM ships s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = s.user_id LEFT JOIN users c ON c.id = s.claimed_by
-    WHERE s.status = 'pending'${admin ? '' : ' AND s.hold IS NULL'}
-    ORDER BY (s.hold IS NOT NULL) DESC, s.created_at ASC, s.id ASC LIMIT 200`);
+      LEFT JOIN reviews r ON r.ship_id = s.id AND r.status = 'pending'
+    WHERE s.status = 'pending'${admin ? '' : ' AND s.hold IS NULL AND r.id IS NULL'}
+    ORDER BY (s.hold IS NOT NULL) DESC, (r.id IS NOT NULL) DESC, s.created_at ASC, s.id ASC LIMIT 200`);
   const decided = await db.all(`SELECT s.*, g.has_thumbnail, g.thumbnail_v, g.version, u.username, u.display_name FROM ships s JOIN users u ON u.id = s.user_id
     LEFT JOIN games g ON g.id = s.game_id WHERE s.status <> 'pending' ORDER BY s.reviewed_at DESC NULLS LAST LIMIT 20`);
+  const checking = "EXISTS (SELECT 1 FROM reviews r WHERE r.ship_id = ships.id AND r.status = 'pending')";
   const counts = await db.get(`SELECT
-      COUNT(*) FILTER (WHERE status = 'pending'${admin ? '' : ' AND hold IS NULL'}) AS pending,
+      COUNT(*) FILTER (WHERE status = 'pending'${admin ? '' : ` AND hold IS NULL AND NOT ${checking}`}) AS pending,
       COUNT(*) FILTER (WHERE status = 'pending' AND hold IS NOT NULL) AS held,
+      COUNT(*) FILTER (WHERE status = 'pending' AND ${checking}) AS checking,
       COUNT(*) FILTER (WHERE status = 'approved') AS approved,
       COUNT(*) FILTER (WHERE status = 'rejected') AS rejected,
       COUNT(*) FILTER (WHERE status <> 'pending' AND reviewed_at > $1) AS today
@@ -458,6 +464,7 @@ export async function reviewQueue(ctx) {
     claimedBy: claimHolder(s, now) ? s.claimer || 'someone' : null,
     claimedByYou: Boolean(user && claimHolder(s, now) === user.id),
     hold: s.hold ? { kind: s.hold, note: s.hold_note || '', by: s.hold_by || null, at: s.hold_at || null } : null,
+    review: s.review_by ? { by: s.review_by, decision: s.review_decision } : null,
   });
   return json({
     waiting: waiting.map(item),
@@ -468,7 +475,7 @@ export async function reviewQueue(ctx) {
       thumbnail: s.has_thumbnail ? `${ctx.origin}/api/games/${s.game_id}/thumbnail.png?v=${s.thumbnail_v || s.version}` : null,
     })),
     counts: {
-      pending: counts.pending || 0, held: admin ? counts.held || 0 : 0, approved: counts.approved || 0, rejected: counts.rejected || 0, today: counts.today || 0,
+      pending: counts.pending || 0, held: admin ? counts.held || 0 : 0, checking: counts.checking || 0, approved: counts.approved || 0, rejected: counts.rejected || 0, today: counts.today || 0,
     },
     admin,
     airtable: Boolean(ctx.config.airtable),
@@ -478,7 +485,8 @@ export async function reviewQueue(ctx) {
 }
 
 async function reviewShipRow(id) {
-  const ship = await db.get('SELECT * FROM ships WHERE id = $1', Number(id));
+  const ship = await db.get(`SELECT s.*, EXISTS (SELECT 1 FROM reviews r WHERE r.ship_id = s.id AND r.status = 'pending') AS review_waiting
+    FROM ships s WHERE s.id = $1`, Number(id));
   if (!ship) throw new HttpError(404, 'That ship doesn’t exist.');
   return ship;
 }
@@ -566,6 +574,9 @@ export async function reviewShip(ctx, id) {
     })),
     sync: await syncStatusOf(ship.id),
     admin: isAdmin(user),
+    // A reviewer's decision that waits for an admin: admins get it to check and change.
+    review: ship.status === 'pending' ? pendingView(await pendingReview(ship.id), user, isAdmin(user)) : null,
+    reviewPay: config.ysws.reviewPay,
     // The projects that this ship counted, else the game's projects now.
     telescreenUrl: isAdmin(user)
       ? telescreenUrl(ship.hackatime_user || owner?.hackatime_id, counted.length ? counted : (game ? projectsOf(game) : []))
@@ -580,6 +591,7 @@ function checkCanDecide(ship, user) {
   if (ship.status !== 'pending') throw new HttpError(409, `This ship was already ${ship.status}.`, { code: 'decided' });
   if (user && ship.user_id === user.id) throw new HttpError(403, "You can't review your own ship.", { code: 'own-ship' });
   if (ship.hold && !isAdmin(user)) throw heldError();
+  if (ship.review_waiting && !isAdmin(user)) throw new HttpError(409, 'Someone already reviewed this ship. It waits for an admin to check the review.', { code: 'checking' });
   const holder = claimHolder(ship);
   if (holder && (!user || holder !== user.id)) throw new HttpError(409, 'Another reviewer has this ship open right now.', { code: 'claimed' });
 }
@@ -592,8 +604,35 @@ function checkCanDecide(ship, user) {
  * both get it (the second waits for the first's row lock, then sees its
  * change and matches nothing).
  */
-const decidable = (n, now, admin) => `status = 'pending' AND user_id IS DISTINCT FROM $${n}${admin ? '' : ' AND hold IS NULL'}
+const decidable = (n, now, admin) => `status = 'pending' AND user_id IS DISTINCT FROM $${n}${admin ? '' : ` AND hold IS NULL
+  AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.ship_id = ships.id AND r.status = 'pending')`}
   AND (claimed_by IS NULL OR claimed_until <= ${Number(now)} OR claimed_by = $${n})`;
+
+/**
+ * A reviewer's decision: it waits for an admin (src/reviews.js) instead of
+ * going to the maker. The ship leaves the queue, so nobody else reviews it.
+ */
+async function submitReview(ctx, ship, user, decision, draft) {
+  const now = Date.now();
+  let review;
+  try {
+    review = await db.tx(async () => {
+      const row = await db.get(`UPDATE ships SET claimed_by = NULL, claimed_until = NULL WHERE id = $2 AND ${decidable(1, now, false)} RETURNING *`, user.id, ship.id);
+      if (!row) throw await whyNot(ship.id, user);
+      const r = await addPendingReview(row, user, decision, draft);
+      await logAction(`@${user.username}`, decision === 'approved' ? 'review-approve' : 'review-reject', `ship:${row.id}`,
+        decision === 'approved' ? `${draft.hours} h${draft.multiplier > 1 ? ` ×${draft.multiplier}` : ''}` : String(draft.feedback).slice(0, 200));
+      return r;
+    });
+  } catch (e) {
+    // Two reviewers at the same moment: the second finds the first's review.
+    if (isUniqueViolation(e)) throw new HttpError(409, 'Someone already reviewed this ship.', { code: 'checking' });
+    throw e;
+  }
+  const what = decision === 'approved' ? `approve, ${draft.hours} h` : 'send back';
+  await post(ctx.config, 'adminChannel', `${esc(nameOf(user))} reviewed “${esc(ship.title)}” (${what}). It waits for an admin to check: ${ctx.config.publicOrigin}/review/${ship.id}`);
+  return json({ ship: shipView(await reviewShipRow(ship.id), ctx.origin, { full: true }), review: pendingView(review, user, false) });
+}
 
 /** After an UPDATE matched nothing: the reason, from the row as it is now. */
 async function whyNot(id, user) {
@@ -664,6 +703,13 @@ export async function approveShip(ctx, id) {
   }
   const feedback = cleanText('feedback', body.feedback, LIMITS.feedback, { label: 'feedback', words: false });
   const duplicateJustification = await duplicateGate(config, ship, user, body);
+  if (!isAdmin(user)) {
+    return submitReview(ctx, ship, user, 'approved', {
+      hours: approvedHours, multiplier, justification: justification || null, features, auditNote, feedback: feedback || null, duplicateJustification,
+    });
+  }
+  const review = await pendingReview(ship.id);
+  const check = readCheck(body, review);
   const fromHours = Math.round(approvedHours * config.ysws.coinsPerHour);
   const bonus = Math.round(fromHours * (multiplier - 1));
   const total = fromHours + bonus;
@@ -672,12 +718,13 @@ export async function approveShip(ctx, id) {
   // One transaction: the ship's decision, the game's totals, the coins,
   // the YSWS job and the log, all or nothing, once.
   const decided = await db.tx(async () => {
-    const row = await db.get(`UPDATE ships SET status = 'approved', reviewer_id = $1, reviewer_name = $2, reviewed_at = $3, approved_seconds = $4,
+    // $1 is who decides (for the checks); the ship keeps the reviewer's name ($13, $2).
+    const row = await db.get(`UPDATE ships SET status = 'approved', reviewer_id = $13, reviewer_name = $2, reviewed_at = $3, approved_seconds = $4,
         justification = $5, feedback = $6, coins = $7, bonus_coins = $8, features = $10, audit_note = $11, dup_justification = $12,
         claimed_by = NULL, claimed_until = NULL, hold = NULL
-      WHERE id = $9 AND ${decidable(1, now, isAdmin(user))} RETURNING *`,
-    user?.id ?? null, nameOf(user), now, approvedSeconds, justification || null, feedback || null, total, bonus, ship.id, features, auditNote,
-    duplicateJustification);
+      WHERE id = $9 AND ${decidable(1, now, true)} RETURNING *`,
+    user?.id ?? null, review?.reviewer_name ?? nameOf(user), now, approvedSeconds, justification || null, feedback || null, total, bonus, ship.id, features, auditNote,
+    duplicateJustification, review?.reviewer_id ?? user?.id ?? null);
     if (!row) throw await whyNot(ship.id, user);
     await db.run('UPDATE games SET shipped_seconds = GREATEST(shipped_seconds, $1), approved_seconds = approved_seconds + $2 WHERE id = $3',
       row.tracked_seconds, approvedSeconds, row.game_id);
@@ -687,6 +734,8 @@ export async function approveShip(ctx, id) {
     await notify(row.user_id, 'ship-approved', { gameId: row.game_id, params: { title: row.title, coins: total, ...(feedback ? { feedback } : {}) } });
     await dmUser(config, row.user_id, `A reviewer approved “${esc(row.title)}”! You got ${total} coins.${feedback ? `\n${quote(feedback)}` : ''}\n${config.publicOrigin}/play/${row.game_id}`);
     await logAction(actor, 'approve', `ship:${row.id}`, `${approvedHours} h, ${total} coins${bonus ? ` (×${multiplier}, ${bonus} bonus)` : ''}`);
+    if (review) await closeReview(config, review, row, check, { sent: 'approved', admin: nameOf(user), actor });
+    else await addDirectReview(row, user, 'approved', 'approved');
     return row;
   });
   return json({ ship: shipView(decided, ctx.origin, { full: true }), coins: total });
@@ -791,12 +840,19 @@ export async function rejectShip(ctx, id) {
   checkCanDecide(ship, user);
   const feedback = cleanText('feedback', body.feedback, LIMITS.feedback, { label: 'feedback', required: true, words: false });
   const auditNote = cleanAudit(body);
+  if (!isAdmin(user)) return submitReview(ctx, ship, user, 'rejected', { feedback, auditNote });
+  const review = await pendingReview(ship.id);
+  const check = readCheck(body, review);
   const now = Date.now();
   const decided = await db.tx(async () => {
-    const row = await db.get(`UPDATE ships SET status = 'rejected', final = $7, reviewer_id = $1, reviewer_name = $2, reviewed_at = $3, feedback = $4,
+    // The ship is decided by an admin: $1 for the checks, the reviewer's name on the ship.
+    const row = await db.get(`UPDATE ships SET status = 'rejected', final = $7, reviewer_id = $8, reviewer_name = $2, reviewed_at = $3, feedback = $4,
         audit_note = $6, claimed_by = NULL, claimed_until = NULL, hold = NULL
-      WHERE id = $5 AND ${decidable(1, now, isAdmin(user))} RETURNING *`, user?.id ?? null, nameOf(user), now, feedback, ship.id, auditNote, final);
+      WHERE id = $5 AND ${decidable(1, now, true)} RETURNING *`, user?.id ?? null, review?.reviewer_name ?? nameOf(user), now, feedback, ship.id, auditNote, final,
+    review?.reviewer_id ?? user?.id ?? null);
     if (!row) throw await whyNot(ship.id, user);
+    if (review) await closeReview(ctx.config, review, row, check, { sent: final ? 'final' : 'rejected', admin: nameOf(user), actor });
+    else await addDirectReview(row, user, 'rejected', final ? 'final' : 'rejected');
     const url = `${ctx.config.publicOrigin}/play/${row.game_id}`;
     if (final) {
       await notify(row.user_id, 'ship-rejected', { gameId: row.game_id, params: { title: row.title, feedback } });
@@ -815,6 +871,18 @@ export async function rejectShip(ctx, id) {
 export async function shipsOf(userId, origin, limit = 100) {
   return (await db.all('SELECT * FROM ships WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2', userId, limit)).map((s) => shipView(s, origin));
 }
+
+/** GET /api/review/home: the reviewer's own page (src/reviews.js). */
+export const reviewerHome = (ctx) => reviewHome(ctx, { requireReviewer, isAdmin });
+
+/** POST /api/review/ships/<id>/return: an admin puts a reviewed ship back in the queue. */
+export const returnReviewedShip = (ctx, id) => returnReview(ctx, id, {
+  requireAdmin: async (c) => {
+    const who = await requireReviewer(c);
+    if (!isAdmin(who.user)) throw new HttpError(403, 'Only admins can check reviews.');
+    return who;
+  },
+});
 
 /** Whether a signed-in user may see the review page (for the header). */
 export const canReview = (user) => hasRole(user, 'reviewer');

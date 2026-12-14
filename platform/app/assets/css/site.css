@@ -1011,6 +1011,14 @@ table.data tr:hover td { background: var(--hover-row); }
 .queue-item img, .queue-item .ph { width: 56px; height: 42px; object-fit: cover; background: var(--bg-2); border-radius: 2px; }
 .queue-item .t { font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .queue-item .m { font-size: 11px; opacity: 0.8; }
+/* The reviewer's own reviews: the admin's feedback wraps under the line. */
+.my-review { align-items: start; }
+.my-review .t { white-space: normal; }
+.my-review .t .c-chip { margin-left: 4px; vertical-align: 1px; }
+.review-feedback { margin: 4px 0 0; font-size: 12px; }
+#review-stats { gap: 6px 14px; flex-wrap: wrap; }
+.review-guide summary { cursor: pointer; font-weight: bold; }
+.review-guide ol, .review-guide ul { padding-left: 20px; }
 .dup-list { margin: 0; padding-left: 18px; }
 .dup-list li + li { margin-top: 4px; }
 .decide { display: grid; gap: 12px; }

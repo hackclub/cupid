@@ -139,6 +139,14 @@ export function loadConfig(env = null) {
       maxMultiplier: Math.min(3, Math.max(1, Math.round(num(env.MAX_MULTIPLIER, 1.5) * 10) / 10)),
       // How long a reviewer holds a ship they opened, so two don't review it at once.
       claimMinutes: Math.max(1, int(env.REVIEW_CLAIM_MINUTES, 20)),
+      // What a reviewer earns for a review an admin accepted (src/reviews.js):
+      // a coin, one more for a ship over longHours, one more for high quality.
+      reviewPay: {
+        coins: Math.max(0, int(env.REVIEW_COINS, 1)),
+        longHours: Math.max(0, num(env.REVIEW_LONG_HOURS, 5)),
+        longBonus: Math.max(0, int(env.REVIEW_LONG_BONUS, 1)),
+        qualityBonus: Math.max(0, int(env.REVIEW_QUALITY_BONUS, 1)),
+      },
       // Optional: the first day that counts (YYYY-MM-DD), sent to Hackatime.
       hoursSince: /^\d{4}-\d{2}-\d{2}$/.test(env.HOURS_SINCE || '') ? env.HOURS_SINCE : null,
       requireEligible: !/^(0|false|no|off)$/i.test(String(env.REQUIRE_YSWS_ELIGIBLE ?? 'on')),
