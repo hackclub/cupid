@@ -14,7 +14,7 @@
 // (src/reviews.js). An admin opens the ship to find the form filled in
 // with it, changes what they want, sends it out and grades the review in
 // the same step, or puts the ship back in the queue.
-const props = defineProps<{ data: any }>();
+const props = defineProps<{ data: any; check?: { grade: string; feedback: string; note: string } }>();
 const emit = defineEmits<{ done: [] }>();
 
 const ship = props.data.ship;
@@ -37,13 +37,11 @@ const form = reactive<Record<string, any>>({
   features: text(draft.features), auditNote: text(draft.auditNote), feedback: text(draft.feedback),
   duplicateJustification: text(draft.duplicateJustification) || (allCleared ? dup.justification || '' : ''), reason: '',
 });
-// The admin's grade for the review (src/reviews.js GRADES), with feedback the reviewer sees and a note they don't.
-const check = reactive({ grade: '', feedback: '', note: '' });
-const pay = props.data.reviewPay;
-const reviewCoins = computed(() => {
-  if (!pay || !check.grade || check.grade === 'declined') return 0;
-  return pay.coins + (ship.hours > pay.longHours ? pay.longBonus : 0) + (check.grade === 'high-quality' ? pay.qualityBonus : 0);
-});
+// The admin's grade for the review (src/reviews.js GRADES), with feedback
+// the reviewer sees and a note they don't. A reviewer who sent the ship to
+// an admin is graded in the hold's panel, which passes its check in.
+const held = review?.decision === 'held';
+const check = props.check ?? reactive({ grade: '', feedback: '', note: '' });
 const checkBody = () => (review ? { check: { ...check } } : {});
 // The draft: the form and whether the reason's field is open, per reviewer and ship.
 const sendKind = ref<'admin' | 'fraud' | null>(null);
@@ -217,7 +215,8 @@ async function reject(final = false) {
 <template>
   <form ref="formEl" class="panel decide" novalidate @submit.prevent="approve">
     <h3>{{ review ? 'Check the review' : 'Your decision' }}</h3>
-    <p v-if="review" class="notice mt-8"><b>{{ review.by }}</b> chose <b>{{ review.decision === 'approved' ? `Approve (${hoursText(draft.hours)})` : 'Needs changes' }}</b> {{ timeAgo(review.createdAt) }}. Their review is filled in below. Change what you want, grade the review, and send the decision out.</p>
+    <p v-if="held" class="notice mt-8"><b>{{ review.by }}</b> sent this ship to an admin {{ timeAgo(review.createdAt) }}. Grade that above, then decide the ship here or send it back to the reviewers.</p>
+    <p v-else-if="review" class="notice mt-8"><b>{{ review.by }}</b> chose <b>{{ review.decision === 'approved' ? `Approve (${hoursText(draft.hours)})` : 'Needs changes' }}</b> {{ timeAgo(review.createdAt) }}. Their review is filled in below. Change what you want, grade the review, and send the decision out.</p>
     <p v-if="restoredAt" class="draft-note fine">This is what you wrote {{ timeAgo(restoredAt) }} and didn’t send. <button type="button" class="c-btn small" @click="discardDraft">Discard it</button></p>
     <div class="row">
       <div class="field"><label>Hours <span class="subtle">(Hackatime tracked {{ hoursText(suggested) }})</span></label><input v-model="form.hours" class="c-input" name="hours" type="number" min="0" max="1000" step="0.1" inputmode="decimal"><span class="error" data-error-for="hours">{{ errors.hours }}</span></div>
@@ -267,24 +266,7 @@ async function reject(final = false) {
         <a v-if="c.key === 'screenshot' && shot" class="check-cover" :href="shot" target="_blank" rel="noopener" title="Open the screenshot"><img :src="shot" alt="The ship’s screenshot"></a>
       </template>
     </fieldset>
-    <fieldset v-if="review" class="checks grade">
-      <legend>Grade {{ review.by }}’s review</legend>
-      <label v-for="[g, label] in [['accepted', 'Accepted'], ['high-quality', 'High quality'], ['declined', 'Not accepted']]" :key="g" class="check"><input v-model="check.grade" type="radio" name="grade" :value="g"><span>{{ label }}</span></label>
-      <span class="error" data-error-for="grade">{{ errors.grade }}</span>
-      <p class="fine">{{ review.by }} gets <CoinAmount :n="reviewCoins" /> for this review.</p>
-      <div class="field mt-8">
-        <label for="check-feedback">Feedback for {{ review.by }}</label>
-        <span class="hint">{{ review.by }} sees this on their review page. You must write feedback if you mark the review Not accepted or put the ship back in the queue.</span>
-        <textarea id="check-feedback" v-model="check.feedback" class="c-input area wide" name="checkFeedback" maxlength="2000" />
-        <span class="error" data-error-for="checkFeedback">{{ errors.checkFeedback }}</span>
-      </div>
-      <div class="field">
-        <label for="check-note">Note for admins</label>
-        <span class="hint">{{ review.by }} doesn’t see this note.</span>
-        <textarea id="check-note" v-model="check.note" class="c-input area wide" name="checkNote" maxlength="2000" />
-        <span class="error" data-error-for="checkNote">{{ errors.checkNote }}</span>
-      </div>
-    </fieldset>
+    <ReviewGrade v-if="review && !held" :check="check" :by="review.by" :pay="data.reviewPay" :hours="ship.hours" :errors="errors" can-return />
     <p ref="formError" class="error" data-error-for="form">{{ errors.form }}</p>
     <div class="decide-actions">
       <button ref="approveEl" type="submit" :class="['c-btn', 'green', 'big', 'cta', { busy: approving }]" value="approve" :disabled="approving" :aria-disabled="!allChecked" :title="allChecked ? '' : 'Tick each check first'"><span v-if="approving" class="spinner" aria-hidden="true" /><Icon name="check" :size="18" />Approve</button>
@@ -298,7 +280,7 @@ async function reject(final = false) {
         <button type="button" class="c-btn ghost" @click="confirmingFinal = false">Cancel</button>
       </div>
     </div>
-    <div v-if="review" class="send-on mt-16 row">
+    <div v-if="review && !held" class="send-on mt-16 row">
       <span class="fine">Should another reviewer look at this ship?</span>
       <button type="button" :class="['c-btn', 'small', { busy: returning }]" :disabled="returning" @click="putBack"><span v-if="returning" class="spinner" aria-hidden="true" />Put the ship back in the queue</button>
     </div>

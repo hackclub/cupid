@@ -2640,13 +2640,48 @@ async function holdTests() {
     assert.equal((await queue({ token: ADMIN })).waiting.find((x) => x.id === s.id).hold.kind, 'fraud');
     const log = await db.get('SELECT actor, action FROM admin_log WHERE target = $1 ORDER BY id DESC LIMIT 1', `ship:${s.id}`);
     assert.deepEqual([log.actor, log.action], [`@${reviewer.username}`, 'send-fraud']);
+    // The hold waits as the reviewer's review, which the admin grades.
+    let mine = (await call('GET', '/api/review/home', asReviewer)).data.reviews.find((x) => x.shipId === s.id);
+    assert.deepEqual([mine.decision, mine.status, mine.yours.kind, mine.yours.reason], ['held', 'pending', 'fraud', reason]);
+    const coins = async () => (await call('GET', '/api/account/ledger', asReviewer)).data.coins;
+    const before = await coins();
     r = await act({ token: ADMIN }, s.id, 'unhold', { note: 'Checked the heartbeats: they’re fine.' });
+    assert.equal(r.status, 422);
+    assert.equal(r.data.field, 'grade');
+    r = await act({ token: ADMIN }, s.id, 'unhold', { note: 'Checked the heartbeats: they’re fine.', check: { grade: 'accepted' } });
     assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(await coins(), before + 1);
+    mine = (await call('GET', '/api/review/home', asReviewer)).data.reviews.find((x) => x.shipId === s.id);
+    assert.deepEqual([mine.status, mine.coins, mine.sent.decision], ['accepted', 1, 'released']);
     const v = (await call('GET', `/api/review/ships/${s.id}`, asReviewer)).data;
     assert.equal(v.ship.release.heldFor, reason);
     assert.equal(v.ship.release.note, 'Checked the heartbeats: they’re fine.');
     r = await act(asReviewer, s.id, 'reject', { feedback: 'Please add more to it.', auditNote: 'Admin checked it; it is small.' });
     assert.equal(r.status, 200, JSON.stringify(r.data));
+  });
+
+  await test('an admin who decides a held ship grades the hold; a hold that wasn’t needed pays nothing', async () => {
+    const coins = async () => (await call('GET', '/api/account/ledger', asReviewer)).data.coins;
+    const s = await shipped(await maker('unsure'));
+    let r = await act(asReviewer, s.id, 'hold', { kind: 'admin', reason: 'I can’t tell if the art is theirs.' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    // Admins see the hold and who sent it; it's not a decision to put back in the queue.
+    const view = (await call('GET', `/api/review/ships/${s.id}`, { token: ADMIN })).data;
+    assert.deepEqual([view.review.decision, view.review.draft.kind], ['held', 'admin']);
+    assert.equal((await act({ token: ADMIN }, s.id, 'return', { feedback: 'No.' })).status, 409);
+    const before = await coins();
+    const body = { feedback: 'Please credit the art you used.', auditNote: 'The sprites are from a paid pack.' };
+    r = await act({ token: ADMIN }, s.id, 'reject', body);
+    assert.equal(r.status, 422);
+    assert.equal(r.data.field, 'grade');
+    r = await act({ token: ADMIN }, s.id, 'reject', { ...body, check: { grade: 'declined', feedback: 'The pack’s credits were in the devlog.' } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(await coins(), before);
+    // The ship was decided by the admin, not the reviewer who held it.
+    const row = await db.get('SELECT reviewer_name FROM ships WHERE id = $1', s.id);
+    assert.equal(row.reviewer_name, 'admin token');
+    const reviews = await db.all('SELECT decision, status, coins FROM reviews WHERE ship_id = $1 ORDER BY id', s.id);
+    assert.deepEqual(reviews.map((x) => [x.decision, x.status, x.coins]), [['held', 'declined', 0], ['rejected', 'direct', 0]]);
   });
 }
 
@@ -3723,8 +3758,20 @@ async function notificationTests() {
     assert.equal(n.text, 'Fixed, and fun.');
     assert.ok(n.coins > 0);
     assert.equal(n.coins, (await call('GET', '/api/account', { session: m.p.session })).data.user.coins);
-    // The reviewer hears only about the coins for their reviews.
-    assert.deepEqual((await notes(reviewer)).notifications.map((x) => x.type), ['coins', 'coins']);
+    // The reviewer hears only about the coins for their reviews, in one row until they read it.
+    let paid = (await notes(reviewer)).notifications;
+    assert.deepEqual(paid.map((x) => [x.type, x.count, x.coins, x.highQuality, x.link]), [['review-paid', 2, 2, 0, '/review#my-reviews']]);
+    assert.equal(paid[0].title, 'note game');
+    assert.equal((await read(reviewer)).status, 200);
+    const m2 = await maker('note-2');
+    m2.ht.add(m2.project, HOUR);
+    r = await ship(m2);
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal((await act(r.data.ship.id, 'approve', approval)).status, 200);
+    await sendOut(r.data.ship.id, 'approve', approval, 'high-quality');
+    paid = (await notes(reviewer)).notifications;
+    assert.deepEqual(paid.map((x) => [x.type, x.count, x.coins, x.highQuality, x.unread]), [['review-paid', 1, 2, 1, true], ['review-paid', 2, 2, 0, false]]);
+    await read(reviewer);
   });
 
   await test('opening the list reads everything; the count can be asked for alone', async () => {

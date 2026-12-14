@@ -143,7 +143,11 @@ onMounted(async () => {
   loadQueue();
 });
 
-// Sending a held ship back to the reviewers (admins only), with a note for them.
+// Sending a held ship back to the reviewers (admins only), with a note for
+// them. When a reviewer held it, the admin grades that here: the grade goes
+// with sending it back, or with the decision below.
+const heldReview = computed(() => (data.value?.admin && data.value.review?.decision === 'held' ? data.value.review : null));
+const holdCheck = reactive({ grade: '', feedback: '', note: '' });
 const unholdNote = ref('');
 const unholdError = ref('');
 const unholding = ref(false);
@@ -152,7 +156,7 @@ async function unhold() {
   unholding.value = true;
   unholdError.value = '';
   try {
-    await send(`/api/review/ships/${id}/unhold`, { note: unholdNote.value });
+    await send(`/api/review/ships/${id}/unhold`, { note: unholdNote.value, ...(heldReview.value ? { check: { ...holdCheck } } : {}) });
     unholdNote.value = '';
     toast('Sent back to the reviewers.');
     next();
@@ -182,7 +186,7 @@ async function unhold() {
           <span class="c-chip blue">v{{ data.ship.gameVersion }}</span>
           <span class="c-chip blue">{{ lastApproved ? 'Update · ' : '' }}{{ hoursText(data.ship.hours) }}</span>
           <span v-if="data.claim && !data.claim.byYou" class="c-chip orange">Opened by {{ data.claim.by }}</span>
-          <span v-if="data.review" class="c-chip blue">Reviewed by {{ data.review.by }}</span>
+          <span v-if="data.review && data.review.decision !== 'held'" class="c-chip blue">Reviewed by {{ data.review.by }}</span>
           <span v-if="data.ship.flag === 'hackatime-banned'" class="c-chip bad">Out of the queue: Hackatime ban</span>
           <span v-if="data.ship.hold" :class="['c-chip', SHIP_HOLDS[data.ship.hold.kind]?.[1]]">Held: {{ SHIP_HOLDS[data.ship.hold.kind]?.[0] }}</span>
         </div>
@@ -213,6 +217,7 @@ async function unhold() {
           <p class="prose mt-8">{{ data.ship.hold.note }}</p>
           <p class="fine mt-8">{{ data.ship.hold.by || 'Someone' }}, {{ timeAgo(data.ship.hold.at) }}. Reviewers don’t see this ship until an admin sends it back.</p>
           <form v-if="data.admin" class="mt-16" novalidate @submit.prevent="unhold">
+            <ReviewGrade v-if="heldReview" class="mb-16" :check="holdCheck" :by="heldReview.by" :pay="data.reviewPay" :hours="data.ship.hours" />
             <div class="field">
               <label for="unhold-note">{{ data.ship.hold.kind === 'duplicate' ? 'Why it isn’t a duplicate' : 'A note for the reviewers' }}</label>
               <span class="hint">{{ data.ship.hold.kind === 'duplicate'
@@ -238,11 +243,11 @@ async function unhold() {
           <p class="fine mt-8">Only one person reviews a ship at a time. If {{ data.claim.by }} isn’t reviewing it now, you can take it.</p>
           <button type="button" :class="['c-btn', 'mt-8', { busy: taking }]" :disabled="taking" @click="take"><span v-if="taking" class="spinner" aria-hidden="true" />Review this ship</button>
         </div>
-        <div v-if="data.ship.status === 'pending' && data.review && !data.admin" class="panel tint-blue">
+        <div v-if="data.ship.status === 'pending' && data.review && !data.admin && data.review.decision !== 'held'" class="panel tint-blue">
           <h3>{{ data.review.yours ? 'Your review is waiting for an admin' : `${data.review.by} reviewed this ship` }}</h3>
           <p class="fine mt-8">{{ data.review.yours ? 'You' : data.review.by }} chose {{ data.review.decision === 'approved' ? 'Approve' : 'Needs changes' }} {{ timeAgo(data.review.createdAt) }}. An admin checks each review before the decision goes to the maker. <NuxtLink to="/review">{{ data.review.yours ? 'See your reviews' : 'Back to the queue' }}</NuxtLink></p>
         </div>
-        <ReviewDecision v-else-if="data.ship.status === 'pending' && (!data.ship.hold || data.admin)" :data="data" @done="next" />
+        <ReviewDecision v-else-if="data.ship.status === 'pending' && (!data.ship.hold || data.admin)" :data="data" :check="heldReview ? holdCheck : undefined" @done="next" />
         <div v-else-if="data.ship.status !== 'pending'" class="panel">
           <h3>{{ data.ship.status === 'approved' ? `Approved by ${data.ship.reviewer} for ${hoursText(data.ship.approvedHours)} (${data.ship.coins} coins)` : `Sent back by ${data.ship.reviewer}` }}</h3>
           <p v-if="data.ship.feedback" class="prose mt-8">{{ data.ship.feedback }}</p>

@@ -20,6 +20,8 @@
 //   order-sent     {item, note, grant} (grant: sent as an HCB card grant)
 //   order-refused  {item, note, refund}
 //   coins          {delta, note}
+//   review-paid    {title, coins, highQuality} group_count reviews (one unread row)
+//   review-declined {title, feedback, returned}
 
 import { db } from './db.js';
 import { avatarUrl, requireUser } from './auth.js';
@@ -61,6 +63,24 @@ export async function notifyLike(ownerId, actorId, game) {
   ownerId, actorId, JSON.stringify({ title: game.title, actorIds: [actorId] }), game.id, `like:${game.id}`, Date.now());
 }
 
+/**
+ * A reviewer was paid for a review. Payouts that come in before they open
+ * the list join one unread row, as likes do: the coins add up, group_count
+ * counts the reviews, and highQuality counts the high quality ones. Inside
+ * the db.tx() of the payout.
+ */
+export async function notifyReviewPaid(userId, { title, coins, highQuality }) {
+  if (!userId) return;
+  await db.run(`INSERT INTO notifications (user_id, type, params, group_key, created_at)
+      VALUES ($1, 'review-paid', $2::jsonb, 'review-paid', $3)
+    ON CONFLICT (user_id, type, group_key) WHERE read_at IS NULL AND group_key IS NOT NULL
+    DO UPDATE SET created_at = EXCLUDED.created_at, group_count = notifications.group_count + 1,
+      params = jsonb_build_object('title', EXCLUDED.params->'title',
+        'coins', COALESCE((notifications.params->>'coins')::int, 0) + (EXCLUDED.params->>'coins')::int,
+        'highQuality', COALESCE((notifications.params->>'highQuality')::int, 0) + (EXCLUDED.params->>'highQuality')::int)`,
+  userId, JSON.stringify({ title, coins, highQuality: highQuality ? 1 : 0 }), Date.now());
+}
+
 // Rows that can be shown: not about a hidden comment, and not by a banned
 // person's comment. The count of unread ones uses the same rule.
 const VISIBLE = `FROM notifications n
@@ -79,6 +99,7 @@ function linkOf(n) {
   if (n.type === 'comment') return `/play/${n.game_id}#comments`;
   if (n.game_id) return `/play/${n.game_id}`;
   if (n.type === 'coins') return '/account#coins';
+  if (n.type.startsWith('review-')) return '/review#my-reviews';
   if (n.type.startsWith('order-')) return '/account#orders';
   return null;
 }
@@ -103,7 +124,9 @@ function view(n, origin) {
     refund: p.refund ?? null,
     item: p.item ?? null,
     grant: Boolean(p.grant),
-    text: clip(n.type === 'comment' ? n.comment_body : n.type.startsWith('ship-') ? p.feedback : p.note) || null,
+    highQuality: p.highQuality ?? null,
+    returned: Boolean(p.returned),
+    text: clip(n.type === 'comment' ? n.comment_body : n.type.startsWith('ship-') || n.type === 'review-declined' ? p.feedback : p.note) || null,
   };
 }
 

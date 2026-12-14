@@ -718,6 +718,8 @@ export async function approveShip(ctx, id) {
   }
   const review = await pendingReview(ship.id);
   const check = readCheck(body, review);
+  // A held ship's review is graded too, but the admin decided it.
+  const decider = review?.decision === 'held' ? null : review;
   const fromHours = Math.round(approvedHours * config.ysws.coinsPerHour);
   const bonus = Math.round(fromHours * (multiplier - 1));
   const total = fromHours + bonus;
@@ -731,8 +733,8 @@ export async function approveShip(ctx, id) {
         justification = $5, feedback = $6, coins = $7, bonus_coins = $8, features = $10, audit_note = $11, dup_justification = $12,
         claimed_by = NULL, claimed_until = NULL, hold = NULL
       WHERE id = $9 AND ${decidable(1, now, true)} RETURNING *`,
-    user?.id ?? null, review?.reviewer_name ?? nameOf(user), now, approvedSeconds, justification || null, feedback || null, total, bonus, ship.id, features, auditNote,
-    duplicateJustification, review?.reviewer_id ?? user?.id ?? null);
+    user?.id ?? null, decider?.reviewer_name ?? nameOf(user), now, approvedSeconds, justification || null, feedback || null, total, bonus, ship.id, features, auditNote,
+    duplicateJustification, decider?.reviewer_id ?? user?.id ?? null);
     if (!row) throw await whyNot(ship.id, user);
     await db.run('UPDATE games SET shipped_seconds = GREATEST(shipped_seconds, $1), approved_seconds = approved_seconds + $2 WHERE id = $3',
       row.tracked_seconds, approvedSeconds, row.game_id);
@@ -743,7 +745,7 @@ export async function approveShip(ctx, id) {
     await dmUser(config, row.user_id, `A reviewer approved “${esc(row.title)}”! You got ${total} coins.${feedback ? `\n${quote(feedback)}` : ''}\n${config.publicOrigin}/play/${row.game_id}`);
     await logAction(actor, 'approve', `ship:${row.id}`, `${approvedHours} h, ${total} coins${bonus ? ` (×${multiplier}, ${bonus} bonus)` : ''}`);
     if (review) await closeReview(config, review, row, check, { sent: 'approved', admin: nameOf(user), actor });
-    else await addDirectReview(row, user, 'approved', 'approved');
+    if (!decider) await addDirectReview(row, user, 'approved', 'approved');
     return row;
   });
   return json({ ship: shipView(decided, ctx.origin, { full: true }), coins: total });
@@ -795,10 +797,15 @@ export async function holdShip(ctx, id) {
   const ship = await reviewShipRow(id);
   checkCanDecide(ship, user);
   const now = Date.now();
-  const row = await db.get(`UPDATE ships SET hold = $1, hold_note = $2, hold_by = $3, hold_at = $4, claimed_by = NULL, claimed_until = NULL,
-      release_note = NULL, release_by = NULL, released_at = NULL
-    WHERE id = $5 AND ${decidable(6, now, isAdmin(user))} RETURNING *`, kind, reason, nameOf(user), now, ship.id, user?.id ?? null);
-  if (!row) throw await whyNot(ship.id, user);
+  const row = await db.tx(async () => {
+    const held = await db.get(`UPDATE ships SET hold = $1, hold_note = $2, hold_by = $3, hold_at = $4, claimed_by = NULL, claimed_until = NULL,
+        release_note = NULL, release_by = NULL, released_at = NULL
+      WHERE id = $5 AND ${decidable(6, now, isAdmin(user))} RETURNING *`, kind, reason, nameOf(user), now, ship.id, user?.id ?? null);
+    if (!held) throw await whyNot(ship.id, user);
+    // A reviewer's hold is work too: it waits as a review, for the admin to grade.
+    if (!isAdmin(user)) await addPendingReview(held, user, 'held', { kind, reason });
+    return held;
+  });
   await logAction(actor, kind === 'fraud' ? 'send-fraud' : 'send-admin', `ship:${row.id}`, reason.slice(0, 200));
   await post(config, 'adminChannel', `${esc(nameOf(user))} ${kind === 'fraud' ? 'reported possible fraud in' : 'sent an admin'} “${esc(row.title)}”:\n${quote(reason)}\n${config.publicOrigin}/review?ship=${row.id}`);
   return json({ ship: shipView(row, ctx.origin, { full: true }) });
@@ -822,14 +829,21 @@ export async function unholdShip(ctx, id) {
   if (duplicate && [...note].length < DUP_JUSTIFICATION_MIN) {
     throw new HttpError(422, `Say why it isn’t a duplicate, in ${DUP_JUSTIFICATION_MIN} characters or more: what’s new since then. It goes to the YSWS database as the duplicate justification.`, { field: 'note' });
   }
+  const review = await pendingReview(ship.id);
+  const held = review?.decision === 'held' ? review : null;
+  const check = readCheck(body, held);
   const cleared = new Set(parse(ship.dup_cleared, []));
   if (duplicate) for (const m of parse(ship.dup_matches, [])) cleared.add(matchKey(m));
   const now = Date.now();
-  const row = await db.get(`UPDATE ships SET hold = NULL, release_note = $1, release_by = $2, released_at = $3, dup_cleared = $4,
-      dup_justification = CASE WHEN $5 THEN $1 ELSE dup_justification END
-    WHERE id = $6 AND status = 'pending' AND hold = $7 RETURNING *`, note, nameOf(user), now, JSON.stringify([...cleared]), duplicate, ship.id, ship.hold);
-  if (!row) throw new HttpError(409, 'Someone else changed this ship just now. Reload it.', { code: 'changed' });
-  await logAction(actor, 'release-hold', `ship:${row.id}`, `${ship.hold}: ${note.slice(0, 180)}`);
+  const row = await db.tx(async () => {
+    const released = await db.get(`UPDATE ships SET hold = NULL, release_note = $1, release_by = $2, released_at = $3, dup_cleared = $4,
+        dup_justification = CASE WHEN $5 THEN $1 ELSE dup_justification END
+      WHERE id = $6 AND status = 'pending' AND hold = $7 RETURNING *`, note, nameOf(user), now, JSON.stringify([...cleared]), duplicate, ship.id, ship.hold);
+    if (!released) throw new HttpError(409, 'Someone else changed this ship just now. Reload it.', { code: 'changed' });
+    if (held) await closeReview(ctx.config, held, released, check, { sent: 'released', admin: nameOf(user), actor });
+    await logAction(actor, 'release-hold', `ship:${released.id}`, `${ship.hold}: ${note.slice(0, 180)}`);
+    return released;
+  });
   return json({ ship: shipView(row, ctx.origin, { full: true }) });
 }
 
@@ -851,16 +865,17 @@ export async function rejectShip(ctx, id) {
   if (!isAdmin(user)) return submitReview(ctx, ship, user, 'rejected', { feedback, auditNote });
   const review = await pendingReview(ship.id);
   const check = readCheck(body, review);
+  const decider = review?.decision === 'held' ? null : review;
   const now = Date.now();
   const decided = await db.tx(async () => {
     // The ship is decided by an admin: $1 for the checks, the reviewer's name on the ship.
     const row = await db.get(`UPDATE ships SET status = 'rejected', final = $7, reviewer_id = $8, reviewer_name = $2, reviewed_at = $3, feedback = $4,
         audit_note = $6, claimed_by = NULL, claimed_until = NULL, hold = NULL
-      WHERE id = $5 AND ${decidable(1, now, true)} RETURNING *`, user?.id ?? null, review?.reviewer_name ?? nameOf(user), now, feedback, ship.id, auditNote, final,
-    review?.reviewer_id ?? user?.id ?? null);
+      WHERE id = $5 AND ${decidable(1, now, true)} RETURNING *`, user?.id ?? null, decider?.reviewer_name ?? nameOf(user), now, feedback, ship.id, auditNote, final,
+    decider?.reviewer_id ?? user?.id ?? null);
     if (!row) throw await whyNot(ship.id, user);
     if (review) await closeReview(ctx.config, review, row, check, { sent: final ? 'final' : 'rejected', admin: nameOf(user), actor });
-    else await addDirectReview(row, user, 'rejected', final ? 'final' : 'rejected');
+    if (!decider) await addDirectReview(row, user, 'rejected', final ? 'final' : 'rejected');
     const url = `${ctx.config.publicOrigin}/play/${row.game_id}`;
     if (final) {
       await notify(row.user_id, 'ship-rejected', { gameId: row.game_id, params: { title: row.title, feedback } });

@@ -47,10 +47,13 @@ const REVIEW_STATES: Record<string, [string, string]> = {
   pending: ['Waiting for an admin', 'yellow'], accepted: ['Accepted', 'green'], declined: ['Not accepted', 'bad'], returned: ['Put back in the queue', 'orange'],
 };
 const choice = (d: string, h: number | null) => (d === 'approved' ? `Approve${h != null ? `, ${hoursText(h)}` : ''}` : d === 'final' ? 'Reject' : 'Needs changes');
+// A review's choice: a decision, or sending the ship to an admin.
+const reviewChoice = (r: any) => (r.decision === 'held' ? (r.yours.kind === 'fraud' ? 'Reported possible fraud' : 'Sent to an admin') : choice(r.decision, r.yours.hours));
 const sentChoice = (d: string, h: number | null) => (d === 'approved' ? `Approved${h != null ? ` (${hoursText(h)})` : ''}` : d === 'final' ? 'Rejected' : 'Needs changes');
 // What changed between the reviewer's decision and what went out.
 function changed(r: any) {
   if (!r.sent) return '';
+  if (r.decision === 'held') return r.sent.decision === 'released' ? 'sent back to the reviewers' : `then ${sentChoice(r.sent.decision, r.sent.hours)}`;
   const parts = [];
   if (r.sent.decision !== r.decision) parts.push(`sent as ${sentChoice(r.sent.decision, r.sent.hours)}`);
   else if (r.decision === 'approved' && r.sent.hours != null && r.yours.hours != null && Math.abs(r.sent.hours - r.yours.hours) > 0.05) parts.push(`hours changed to ${hoursText(r.sent.hours)}`);
@@ -139,7 +142,7 @@ const DESCRIPTION = 'Make a game in your browser, ship it, and get real things f
             <img v-if="r.thumbnail" :src="r.thumbnail" alt=""><span v-else class="ph" aria-hidden="true" />
             <div class="queue-body">
               <div class="t">{{ r.gameTitle }}</div>
-              <div class="m">{{ choice(r.decision, r.yours.hours) }} · {{ r.reviewer }} · {{ timeAgo(r.createdAt) }}</div>
+              <div class="m">{{ reviewChoice(r) }} · {{ r.reviewer }} · {{ timeAgo(r.createdAt) }}</div>
             </div>
           </NuxtLink>
         </div>
@@ -199,7 +202,7 @@ const DESCRIPTION = 'Make a game in your browser, ship it, and get real things f
                 <span v-if="r.highQuality" class="c-chip blue">High quality</span>
                 <span v-if="r.coins" class="c-chip green">+{{ r.coins }} {{ r.coins === 1 ? 'coin' : 'coins' }}</span>
               </div>
-              <div class="m">{{ choice(r.decision, r.yours.hours) }} · {{ timeAgo(r.createdAt) }}<template v-if="changed(r)"> · {{ changed(r) }}</template></div>
+              <div class="m">{{ reviewChoice(r) }} · {{ timeAgo(r.createdAt) }}<template v-if="changed(r)"> · {{ changed(r) }}</template></div>
               <p v-if="r.feedback" class="prose review-feedback">“{{ r.feedback }}”<span v-if="r.checkedBy" class="fine"> · {{ r.checkedBy }}</span></p>
             </div>
           </NuxtLink>

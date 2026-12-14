@@ -8,7 +8,7 @@
 // when opening the list finds new ones).
 interface Note {
   id: string;
-  type: 'ship-approved' | 'ship-returned' | 'ship-rejected' | 'comment' | 'like' | 'order-sent' | 'order-refused' | 'coins';
+  type: 'ship-approved' | 'ship-returned' | 'ship-rejected' | 'comment' | 'like' | 'order-sent' | 'order-refused' | 'coins' | 'review-paid' | 'review-declined';
   unread: boolean;
   createdAt: number;
   link: string | null;
@@ -20,6 +20,8 @@ interface Note {
   refund: number | null;
   item: string | null;
   grant: boolean;
+  highQuality: number | null;
+  returned: boolean;
   text: string | null;
 }
 
@@ -157,7 +159,7 @@ const plural = (n: number, one: string, many: string) => `${formatCount(n)} ${n 
         <li v-for="n in items" :key="n.id" :class="['note', { unread: n.unread }]">
           <component :is="n.link ? linkTag : 'div'" :to="n.link || undefined" class="note-link" @click="n.link && close()">
             <Avatar v-if="n.actor" :user="n.actor" />
-            <span v-else :class="['note-icon', n.type === 'ship-approved' || n.type === 'coins' || n.refund ? 'is-coin' : 'is-letter']" aria-hidden="true" />
+            <span v-else :class="['note-icon', n.type === 'ship-approved' || n.type === 'coins' || n.type === 'review-paid' || n.refund ? 'is-coin' : 'is-letter']" aria-hidden="true" />
             <span class="note-body">
               <span class="note-line">
                 <template v-if="n.type === 'ship-approved'">
@@ -185,6 +187,18 @@ const plural = (n: number, one: string, many: string) => `${formatCount(n)} ${n 
                 </template>
                 <template v-else-if="n.type === 'order-refused'">
                   Your order of <b>{{ n.item }}</b> couldn’t be sent<template v-if="n.refund">, so you got your {{ plural(n.refund, 'coin', 'coins') }} back</template>.
+                </template>
+                <template v-else-if="n.type === 'review-paid' && n.count > 1">
+                  An admin accepted {{ formatCount(n.count) }} of your reviews<template v-if="n.highQuality"> ({{ formatCount(n.highQuality) }} high quality)</template>. You got {{ plural(n.coins ?? 0, 'coin', 'coins') }}.
+                </template>
+                <template v-else-if="n.type === 'review-paid'">
+                  An admin accepted your review of <b>{{ n.title }}</b><template v-if="n.highQuality"> as high quality</template>. You got {{ plural(n.coins ?? 0, 'coin', 'coins') }}.
+                </template>
+                <template v-else-if="n.type === 'review-declined' && n.returned">
+                  An admin put <b>{{ n.title }}</b> back in the queue for another reviewer:
+                </template>
+                <template v-else-if="n.type === 'review-declined'">
+                  An admin didn’t accept your review of <b>{{ n.title }}</b>:
                 </template>
                 <template v-else-if="n.type === 'coins'">
                   <template v-if="(n.delta ?? 0) > 0">An admin gave you {{ plural(n.delta ?? 0, 'coin', 'coins') }}.</template>

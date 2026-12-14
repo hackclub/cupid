@@ -1025,10 +1025,10 @@ table.data tr:hover td { background: var(--hover-row); }
 .decide-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .decide .reasons { gap: 6px; margin-top: 6px; }
 .decide .draft-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 10px; }
-.decide .checks { margin: 0; padding: 10px 12px; border: 1px solid var(--strip-line); background: var(--surface-2); display: grid; gap: 6px; }
-.decide .checks legend { padding: 0 4px; font-weight: bold; }
-.decide .check { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
-.decide .check input { margin: 2px 0 0; }
+.decide .checks, .checks.grade { margin: 0; padding: 10px 12px; border: 1px solid var(--strip-line); background: var(--surface-2); display: grid; gap: 6px; }
+.decide .checks legend, .checks.grade legend { padding: 0 4px; font-weight: bold; }
+.decide .check, .checks.grade .check { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.decide .check input, .checks.grade .check input { margin: 2px 0 0; }
 .check-cover { display: block; width: fit-content; }
 .check-cover::after { content: none; }
 .decide .check-cover { margin-left: 24px; }

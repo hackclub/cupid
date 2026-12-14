@@ -10,13 +10,19 @@
 // of new time, one more for high quality. 'declined' doesn't count. An
 // admin can also put the ship back in the queue ('returned'), with feedback.
 // An admin's own decisions go out at once ('direct') and pay nothing.
+//
+// A reviewer who sends a ship to an admin or reports possible fraud did
+// some of the work too: the hold waits as a review ('held'), graded and
+// paid the same way when the admin sends the ship back to the queue
+// (sent_decision 'released') or decides it. 'declined' is for holds that
+// weren't needed.
 
 import { HttpError, json, readJson } from './http.js';
 import { db } from './db.js';
 import { addEntry } from './ledger.js';
 import { logAction } from './log.js';
 import { LIMITS, cleanText } from './validate.js';
-import { notify } from './notifications.js';
+import { notify, notifyReviewPaid } from './notifications.js';
 import { hoursOf as hours } from './hours.js';
 
 export const GRADES = ['accepted', 'high-quality', 'declined'];
@@ -82,7 +88,9 @@ export async function closeReview(config, review, ship, check, { sent, admin, ac
   if (coins > 0 && row.reviewer_id) {
     const note = `Your review of “${ship.title}”${check.grade === 'high-quality' ? ' (high quality)' : ''}`;
     await addEntry(row.reviewer_id, coins, 'review', { ref: `review:${row.id}`, note, actor });
-    await notify(row.reviewer_id, 'coins', { params: { delta: coins, note } });
+    await notifyReviewPaid(row.reviewer_id, { title: ship.title, coins, highQuality: check.grade === 'high-quality' });
+  } else if (check.grade === 'declined') {
+    await notify(row.reviewer_id, 'review-declined', { params: { title: ship.title, feedback: check.feedback } });
   }
   await logAction(actor, 'grade-review', `review:${row.id}`, `${check.grade}, ${coins} coins`);
   return row;
@@ -99,8 +107,10 @@ export async function returnReview(ctx, id, { requireAdmin }) {
   const feedback = cleanText('checkFeedback', body.feedback, LIMITS.feedback, { label: 'feedback for the reviewer', required: true, words: false });
   const note = cleanText('checkNote', body.note, LIMITS.feedback, { label: 'note', words: false });
   const row = await db.get(`UPDATE reviews SET status = 'returned', check_feedback = $1, check_note = $2, checked_by = $3, checked_at = $4
-    WHERE ship_id = $5 AND status = 'pending' RETURNING *`, feedback, note || null, user ? user.display_name || user.username : 'admin token', Date.now(), Number(id));
+    WHERE ship_id = $5 AND status = 'pending' AND decision <> 'held' RETURNING *`, feedback, note || null, user ? user.display_name || user.username : 'admin token', Date.now(), Number(id));
   if (!row) throw new HttpError(409, 'This ship has no review waiting for you.', { code: 'no-review' });
+  const ship = await db.get('SELECT title FROM ships WHERE id = $1', row.ship_id);
+  await notify(row.reviewer_id, 'review-declined', { params: { title: ship?.title, feedback, returned: true } });
   await logAction(actor, 'return-review', `review:${row.id}`, feedback.slice(0, 200));
   return json({ returned: true });
 }
@@ -125,7 +135,7 @@ function reviewView(r, origin, admin) {
     coins: r.coins,
     createdAt: r.created_at,
     // What the reviewer wrote, and what went to the maker, to compare.
-    yours: { hours: draft.hours ?? null, multiplier: draft.multiplier ?? null, feedback: draft.feedback ?? null },
+    yours: { hours: draft.hours ?? null, multiplier: draft.multiplier ?? null, feedback: draft.feedback ?? null, kind: draft.kind ?? null, reason: draft.reason ?? null },
     sent: r.sent_decision ? {
       decision: r.sent_decision,
       hours: r.ship_status === 'approved' ? hours(r.approved_seconds) : null,
