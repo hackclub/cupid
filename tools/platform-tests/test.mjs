@@ -1630,6 +1630,18 @@ async function tests() {
     assert.equal(r.status, 409);
     assert.equal(r.data.code, 'claimed');
   });
+  await test('a reviewer can take a ship that another has open', async () => {
+    assert.equal((await call('POST', `/api/review/ships/${ship.id}/claim`, { session: rev2.session, body: { take: true } })).status, 200);
+    let r = await call('GET', `/api/review/ships/${ship.id}`, { session: rev2.session });
+    assert.equal(r.data.claim.byYou, true);
+    // The first reviewer's page can't renew its claim, or decide the ship.
+    r = await call('POST', `/api/review/ships/${ship.id}/claim`, { session: rev.session });
+    assert.equal(r.status, 409);
+    assert.equal(r.data.code, 'claimed');
+    // And takes it back, for the tests below.
+    assert.equal((await call('POST', `/api/review/ships/${ship.id}/claim`, { session: rev.session, body: { take: true } })).status, 200);
+    assert.equal((await call('GET', `/api/review/ships/${ship.id}`, { session: rev.session })).data.claim.byYou, true);
+  });
   await test('changed hours need a justification; the multiplier stays within bounds', async () => {
     let r = await call('POST', `/api/review/ships/${ship.id}/approve`, { session: rev.session, body: { hours: 2 } });
     assert.equal(r.status, 422);

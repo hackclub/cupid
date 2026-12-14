@@ -7,9 +7,10 @@
 // rail and what's typed in it stay put while the tabs change.
 //
 // Opening a pending ship claims it for a while, so two reviewers don't do
-// the same one. Deciding it opens the next waiting ship. A reviewer's
-// decision waits for an admin (src/reviews.js): until then, other reviewers
-// see whose review it is, and admins check it in the rail.
+// the same one; a reviewer can take a ship that another has open. Deciding
+// it opens the next waiting ship. A reviewer's decision waits for an admin
+// (src/reviews.js): until then, other reviewers see whose review it is, and
+// admins check it in the rail.
 import '~/assets/css/site.css';
 
 definePageMeta({ layout: false, key: (r) => r.fullPath });
@@ -85,6 +86,25 @@ onBeforeUnmount(() => {
   window.removeEventListener('pagehide', letGo);
   letGo();
 });
+
+// Taking the ship from the reviewer who has it open (a tab left open keeps its claim).
+const taking = ref(false);
+async function take() {
+  if (taking.value) return;
+  taking.value = true;
+  try {
+    await send(`/api/review/ships/${id}/claim`, { take: true });
+    data.value = await api(`/api/review/ships/${id}`);
+    if (!renewTimer && holdsClaim()) {
+      keepClaim();
+      window.addEventListener('pagehide', letGo);
+    }
+  } catch (e: any) {
+    toast(e.message, 'bad');
+  } finally {
+    taking.value = false;
+  }
+}
 
 async function loadQueue() {
   queue.value = await api('/api/review/queue').catch(() => null);
@@ -213,6 +233,11 @@ async function unhold() {
           <p v-if="data.ship.release.heldFor" class="fine mt-8">It was held because: {{ data.ship.release.heldFor }}</p>
         </div>
 
+        <div v-if="data.ship.status === 'pending' && data.claim && !data.claim.byYou && !(data.review && !data.admin) && (!data.ship.hold || data.admin)" id="taken" class="panel tint-orange">
+          <h3>{{ data.claim.by }} has this ship open</h3>
+          <p class="fine mt-8">Only one person reviews a ship at a time. If {{ data.claim.by }} isn’t reviewing it now, you can take it.</p>
+          <button type="button" :class="['c-btn', 'mt-8', { busy: taking }]" :disabled="taking" @click="take"><span v-if="taking" class="spinner" aria-hidden="true" />Review this ship</button>
+        </div>
         <div v-if="data.ship.status === 'pending' && data.review && !data.admin" class="panel tint-blue">
           <h3>{{ data.review.yours ? 'Your review is waiting for an admin' : `${data.review.by} reviewed this ship` }}</h3>
           <p class="fine mt-8">{{ data.review.yours ? 'You' : data.review.by }} chose {{ data.review.decision === 'approved' ? 'Approve' : 'Needs changes' }} {{ timeAgo(data.review.createdAt) }}. An admin checks each review before the decision goes to the maker. <NuxtLink to="/review">{{ data.review.yours ? 'See your reviews' : 'Back to the queue' }}</NuxtLink></p>

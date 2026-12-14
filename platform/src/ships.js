@@ -13,7 +13,8 @@
 //
 // Reviewers (and admins) work through the queue oldest first. Opening a
 // ship claims it for REVIEW_CLAIM_MINUTES so two reviewers don't do the
-// same one. The hours start at the tracked time with the caps applied (only
+// same one; a reviewer can take a ship that another has open (a tab left
+// open keeps its claim). The hours start at the tracked time with the caps applied (only
 // coding counts: art and sound time doesn't, and AI coding counts a third:
 // src/hours.js); approving other hours takes a reason. Approving also takes
 // the game's specific technical features, for the YSWS database's record
@@ -587,26 +588,27 @@ export async function reviewShip(ctx, id) {
   });
 }
 
-function checkCanDecide(ship, user) {
+function checkCanDecide(ship, user, { take = false } = {}) {
   if (ship.status !== 'pending') throw new HttpError(409, `This ship was already ${ship.status}.`, { code: 'decided' });
   if (user && ship.user_id === user.id) throw new HttpError(403, "You can't review your own ship.", { code: 'own-ship' });
   if (ship.hold && !isAdmin(user)) throw heldError();
   if (ship.review_waiting && !isAdmin(user)) throw new HttpError(409, 'Someone already reviewed this ship. It waits for an admin to check the review.', { code: 'checking' });
-  const holder = claimHolder(ship);
+  const holder = take ? null : claimHolder(ship);
   if (holder && (!user || holder !== user.id)) throw new HttpError(409, 'Another reviewer has this ship open right now.', { code: 'claimed' });
 }
 
 /**
  * The part of an UPDATE's WHERE that lets reviewer $<n> decide a ship: it's
  * still pending, it isn't theirs, it isn't held for the admins (unless they
- * are one), and nobody else holds a live claim on it.
+ * are one), and nobody else holds a live claim on it (take: a claim
+ * doesn't stop them, for taking the ship from who has it open).
  * Checked in the UPDATE itself, so two reviewers at the same moment can't
  * both get it (the second waits for the first's row lock, then sees its
  * change and matches nothing).
  */
-const decidable = (n, now, admin) => `status = 'pending' AND user_id IS DISTINCT FROM $${n}${admin ? '' : ` AND hold IS NULL
-  AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.ship_id = ships.id AND r.status = 'pending')`}
-  AND (claimed_by IS NULL OR claimed_until <= ${Number(now)} OR claimed_by = $${n})`;
+const decidable = (n, now, admin, take = false) => `status = 'pending' AND user_id IS DISTINCT FROM $${n}${admin ? '' : ` AND hold IS NULL
+  AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.ship_id = ships.id AND r.status = 'pending')`}${take ? '' : `
+  AND (claimed_by IS NULL OR claimed_until <= ${Number(now)} OR claimed_by = $${n})`}`;
 
 /**
  * A reviewer's decision: it waits for an admin (src/reviews.js) instead of
@@ -635,25 +637,31 @@ async function submitReview(ctx, ship, user, decision, draft) {
 }
 
 /** After an UPDATE matched nothing: the reason, from the row as it is now. */
-async function whyNot(id, user) {
+async function whyNot(id, user, options) {
   const ship = await reviewShipRow(id);
-  checkCanDecide(ship, user);
+  checkCanDecide(ship, user, options);
   return new HttpError(409, 'Someone already reviewed this ship.', { code: 'decided' });
 }
 
-/** POST /api/review/ships/<id>/claim: hold it for REVIEW_CLAIM_MINUTES. */
+/**
+ * POST /api/review/ships/<id>/claim {take}: hold it for REVIEW_CLAIM_MINUTES.
+ * take: also when another reviewer has it open, who then loses it.
+ */
 export async function claimShip(ctx, id) {
   const { user } = await requireReviewer(ctx);
   if (!user) throw new HttpError(400, 'Only reviewers who are signed in on the site can claim ships.');
+  const take = (await readOptionalJson(ctx.request)).take === true;
   const ship = await reviewShipRow(id);
-  checkCanDecide(ship, user);
+  checkCanDecide(ship, user, { take });
   const now = Date.now();
   const until = now + ctx.config.ysws.claimMinutes * 60_000;
-  const res = await db.run(`UPDATE ships SET claimed_by = $1, claimed_until = $2 WHERE id = $3 AND ${decidable(1, now, isAdmin(user))}`, user.id, until, ship.id);
+  const taken = take && claimHolder(ship, now) && ship.claimed_by !== user.id;
+  const res = await db.run(`UPDATE ships SET claimed_by = $1, claimed_until = $2 WHERE id = $3 AND ${decidable(1, now, isAdmin(user), take)}`, user.id, until, ship.id);
   if (!res.rowCount) {
-    await whyNot(ship.id, user);
+    await whyNot(ship.id, user, { take });
     throw new HttpError(409, 'Another reviewer has this ship open right now.', { code: 'claimed' });
   }
+  if (taken) await logAction(`@${user.username}`, 'take-claim', `ship:${ship.id}`, '');
   return json({ claimed: true, until });
 }
 
