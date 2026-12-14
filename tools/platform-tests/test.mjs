@@ -1554,6 +1554,19 @@ async function tests() {
       assert.equal(r.data.verification, verification);
     }
   });
+  await test('without a full address on Hack Club Auth: no ship (the YSWS database needs one)', async () => {
+    const partial = { id: 'addr!part', line_1: '1 Main St', city: 'Lahore', country: 'PK', primary: true };
+    for (const [who, addresses] of [['noaddr-ship', []], ['partaddr-ship', [partial]]]) {
+      const p = await person(who, { overrides: { addresses } });
+      await connectHackatime(p);
+      const g = await publish(p, { title: 'Mine', hackatimeProject: `${who}-p` });
+      ht.user(p.hackatimeId).projects[`${who}-p`] = 5 * 3600;
+      const r = await call('POST', `/api/games/${g.data.id}/ships`, { session: p.session, body: {} });
+      assert.equal(r.status, 409, JSON.stringify(r.data));
+      assert.equal(r.data.code, 'no-address');
+      assert.match(r.data.error, /auth\.hackclub\.com\/addresses/);
+    }
+  });
   await test('without Hackatime, or a thumbnail: no ship', async () => {
     const p = await person('cal-t');
     const g = await publish(p, { title: 'No time' });

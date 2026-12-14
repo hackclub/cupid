@@ -25,7 +25,7 @@
 // runs out (the pod died mid-send) lets another worker take the job again.
 
 import { db } from './db.js';
-import { fetchIdentity } from './hackclub.js';
+import { fetchIdentity, hasFullAddress } from './hackclub.js';
 
 const MAX_ATTEMPTS = 8;
 const TICK_MS = 2000;
@@ -229,6 +229,9 @@ async function sendJob(config, job) {
   const user = await db.get('SELECT * FROM users WHERE id = $1', ship.user_id);
   if (!user) throw Object.assign(new Error('the account was deleted'), { final: true });
   const identity = await fetchIdentity(config, user);
+  // The unified database refuses a record without an address: wait (and
+  // retry) until the maker adds one, rather than send one it refuses.
+  if (!hasFullAddress(identity)) throw new Error('the maker has no full address on Hack Club Auth');
   const data = await airtableRequest(config, 'POST', '', { records: [{ fields: await recordFields(config, { ship, game, identity, create: true }) }] });
   const id = data?.records?.[0]?.id;
   if (typeof id !== 'string') throw new Error('Airtable didn’t return a record id');

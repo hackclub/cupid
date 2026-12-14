@@ -85,6 +85,8 @@ const form = reactive({ heard: '', doingWell: '', improve: '', nps: '' });
 const shot = ref<{ blob: Blob; url: string } | null>(null);
 const shotAsCover = ref(false);
 const errors = reactive<Record<string, string>>({ nps: '', screenshot: '', form: '' });
+// Hack Club Auth has no address for them (src/ships.js 'no-address'): a link to add one.
+const addressMissing = ref(false);
 // Closed to go take a screenshot: opening again keeps what was filled in.
 let resume = false;
 
@@ -133,7 +135,8 @@ async function ship() {
     }));
     body.append('screenshot', shot.value.blob, 'screenshot.png');
     await api(`/api/games/${props.game.id}/ships`, { method: 'POST', body });
-  } catch (err) {
+  } catch (err: any) {
+    addressMissing.value = err?.data?.code === 'no-address';
     showFormError(dlg.value?.$el, errors, err);
     return;
   } finally {
@@ -213,6 +216,7 @@ async function ship() {
         </div>
       </details>
       <p class="error" data-error-for="form">{{ errors.form }}</p>
+      <p v-if="addressMissing" class="fine"><a href="https://auth.hackclub.com/addresses" target="_blank" rel="noopener">Add your address on Hack Club</a>, then press Ship it again.</p>
       <template #foot>
         <button type="button" class="c-btn ghost" @click="shipOpen = false">Cancel</button>
         <button type="submit" :class="['c-btn', 'primary', { busy: shipBusy }]" :disabled="shipBusy"><span v-if="shipBusy" class="spinner" aria-hidden="true" />Ship it</button>

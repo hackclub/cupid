@@ -102,6 +102,17 @@ export function normalizeIdentity(me, info) {
   };
 }
 
+/**
+ * Whether an identity has the address the unified YSWS database needs on
+ * every submission (its automation refuses a record without Address (Line
+ * 1), City, State / Province, ZIP / Postal Code and Country). Shipping asks
+ * for one first, as Stasis and Sleepover do.
+ */
+export function hasFullAddress(identity) {
+  const a = identity?.address;
+  return Boolean(a && a.line1 && a.city && a.state && a.postalCode && a.country);
+}
+
 // ---------------------------------------------------------------------------
 // Talking to Hack Club Auth
 

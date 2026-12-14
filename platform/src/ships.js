@@ -28,7 +28,7 @@ import { hasRole, isEligible, requireRole, verificationOf } from './auth.js';
 import { requireNda } from './nda.js';
 import { getRow, isOwner, isStaff, ownedRow, publicGame, slug, visibleRow } from './games.js';
 import { fetchGameHours, projectsOf, trustLevel } from './hackatime.js';
-import { fetchIdentity } from './hackclub.js';
+import { fetchIdentity, hasFullAddress } from './hackclub.js';
 import { discard, fileOf, save, serveFile, stage, stageCopy } from './storage.js';
 import { addEntry } from './ledger.js';
 import { logAction } from './log.js';
@@ -201,8 +201,9 @@ export async function shipGame(ctx, id) {
   // Eligibility, asked fresh (someone may just have been verified). If Hack
   // Club can't be reached, what it said last counts.
   let fresh = user;
+  let identity = null;
   try {
-    await fetchIdentity(config, user);
+    identity = await fetchIdentity(config, user);
     fresh = await db.get('SELECT * FROM users WHERE id = $1', user.id);
   } catch (e) {
     if (e.status !== 502 && e.status !== 503) throw e;
@@ -214,6 +215,10 @@ export async function shipGame(ctx, id) {
       : v === 'ineligible'
         ? 'Your Hack Club account isn’t eligible for YSWS programs (they’re for teenagers, 13 to 18).'
         : 'Verify your identity with Hack Club first (auth.hackclub.com), then ship.', { code: 'not-eligible', verification: v });
+  }
+  // The YSWS database needs the maker's address with every ship.
+  if (identity && !hasFullAddress(identity)) {
+    throw new HttpError(409, 'Add your full address to your Hack Club account first (auth.hackclub.com/addresses), then ship again.', { code: 'no-address' });
   }
 
   if (!config.hackatime) throw new HttpError(503, 'Hackatime isn’t set up on this site yet, so the site can’t count hours for ships.', { code: 'hackatime-off' });
