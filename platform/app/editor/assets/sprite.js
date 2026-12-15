@@ -447,10 +447,11 @@ export class SpriteEditor {
     this.viewport.append(this.coords);
 
     // Colors
-    this.primarySw = h('button', { type: 'button', class: 'sp-big primary', title: 'Primary color (left click)' });
-    this.secondarySw = h('button', { type: 'button', class: 'sp-big secondary', title: 'Secondary color (right click)' });
-    this.primarySw.addEventListener('click', () => this.openColorPop());
-    this.secondarySw.addEventListener('click', () => this.swapColors());
+    // Marked L and R (CSS), as the palette marks the swatches they're set to.
+    this.primarySw = h('button', { type: 'button', class: 'sp-big primary', title: 'Primary color (left click)', dataset: { mouse: 'L' } });
+    this.secondarySw = h('button', { type: 'button', class: 'sp-big secondary', title: 'Secondary color (right click)', dataset: { mouse: 'R' } });
+    this.primarySw.addEventListener('click', () => this.openColorPop(0));
+    this.secondarySw.addEventListener('click', () => this.openColorPop(1));
     this.colorPop = null;
     this.paletteEl = h('div', { class: 'sp-palette', role: 'listbox', 'aria-label': 'Palette' });
     this.recentEl = h('div', { class: 'sp-palette sp-recent', 'aria-label': 'Recent colors' });
@@ -607,7 +608,7 @@ export class SpriteEditor {
     for (const el of this.el.querySelectorAll('.sp-swatch')) {
       const c = el._color;
       el.classList.toggle('is-primary', !!c && sameColor(c, this.primary));
-      el.classList.toggle('is-secondary', !!c && sameColor(c, this.secondary) && !sameColor(c, this.primary));
+      el.classList.toggle('is-secondary', !!c && sameColor(c, this.secondary));
     }
   }
 
@@ -1257,12 +1258,18 @@ export class SpriteEditor {
   // The color picker: a saturation and brightness square, a hue strip and a
   // hex field, for the primary color. It changes the color as you drag.
 
-  openColorPop() {
-    if (this.colorPop) { this.closeColorPop(); return; }
+  /** The picker for the primary color (which 0) or the secondary one (1); again for the same one closes it. */
+  openColorPop(which = 0) {
+    if (this.colorPop) {
+      const same = this.colorPop.which === which;
+      this.closeColorPop();
+      if (same) return;
+    }
     if (this.resizePop) this.closeResize();
     this.closeOptPop();
     const SW = 200, SH = 140, HH = 14;
-    const start = this.primary[3] === 0 ? hexToRgba(SWEETIE_16[0]) : this.primary;
+    const cur = () => (which ? this.secondary : this.primary);
+    const start = cur()[3] === 0 ? hexToRgba(SWEETIE_16[0]) : cur();
     let hsv = rgbToHsv(start);
     const sv = h('canvas', { class: 'sp-sv', width: SW, height: SH, 'aria-label': 'Saturation and brightness' });
     const hue = h('canvas', { class: 'sp-hue', width: SW, height: HH, 'aria-label': 'Hue' });
@@ -1293,7 +1300,7 @@ export class SpriteEditor {
       chip.style.background = rgbaToHex(c);
       if (document.activeElement !== hex) hex.value = rgbaToHex(c);
     };
-    const apply = () => { this.setColor(hsvToRgb(hsv), 0, false); draw(); };
+    const apply = () => { this.setColor(hsvToRgb(hsv), which, false); draw(); };
     const dragOn = (el, set) => {
       const at = (e) => {
         const r = el.getBoundingClientRect();
@@ -1313,7 +1320,7 @@ export class SpriteEditor {
     const done = h('button', { type: 'button', class: 'at-btn at-primary' }, 'Done');
     done.addEventListener('click', () => this.closeColorPop());
     const pop = h('div', { class: 'at-pop sp-color-pop c-in', role: 'dialog', 'aria-label': 'Color' },
-      h('div', { class: 'c-label' }, 'Primary color'),
+      h('div', { class: 'c-label' }, which ? 'Secondary color' : 'Primary color'),
       sv, hue,
       h('div', { class: 'at-row' }, chip, hex, h('span', { class: 'at-spacer' }), done));
     pop.addEventListener('keydown', (e) => {
@@ -1322,16 +1329,17 @@ export class SpriteEditor {
     });
     // Changed elsewhere (a swatch, the eyedropper): follow it.
     pop.sync = () => {
-      if (this.primary[3] === 0) return;
+      if (cur()[3] === 0) return;
       const now = hsvToRgb(hsv);
-      if (!sameColor(now, this.primary)) { hsv = rgbToHsv(this.primary); draw(); }
+      if (!sameColor(now, cur())) { hsv = rgbToHsv(cur()); draw(); }
     };
+    pop.which = which;
     this.colorPop = pop;
     this.el.append(pop);
     const r = this.primarySw.getBoundingClientRect(), er = this.el.getBoundingClientRect();
     pop.style.top = `${r.bottom - er.top + 8}px`;
     pop.style.right = `${Math.max(8, er.right - r.right - 150)}px`;
-    if (this.primary[3] === 0) this.setColor(start, 0, false);
+    if (cur()[3] === 0) this.setColor(start, which, false);
     draw();
     hex.focus();
     hex.select();
@@ -1339,9 +1347,10 @@ export class SpriteEditor {
 
   closeColorPop() {
     if (!this.colorPop) return;
+    const which = this.colorPop.which;
     this.colorPop.remove();
     this.colorPop = null;
-    this.remember(this.primary);
+    this.remember(which ? this.secondary : this.primary);
   }
 
   // -------------------------------------------------------------------------

@@ -344,6 +344,23 @@
 .asset-tool .sp-big.secondary { left: 26px; top: 16px; }
 .asset-tool .sp-big:hover { filter: brightness(1.06); }
 .asset-tool .sp-big.is-clear, .asset-tool .sp-swatch.is-clear { background: var(--checker); background-size: 8px 8px; }
+/* A grey edge (high contrast has its own), so a color close to the panel's still shows. */
+:root:not([data-contrast="high"]) .asset-tool :is(.sp-big, .sp-swatch) { border-color: rgb(128 128 128 / 0.5); }
+/* Which mouse button paints with it: L on the primary color, R on the secondary. */
+.asset-tool .sp-big::after, .asset-tool .sp-swatch.is-primary::after, .asset-tool .sp-swatch.is-secondary::after {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  padding: 0 2px;
+  background: var(--fg);
+  color: var(--surface);
+  font: 700 9px/11px var(--font-mono);
+  pointer-events: none;
+}
+.asset-tool .sp-big::after { content: attr(data-mouse); }
+.asset-tool .sp-swatch.is-primary::after { content: 'L'; }
+.asset-tool .sp-swatch.is-secondary::after { content: 'R'; background: var(--fg-subtle); }
+.asset-tool .sp-swatch.is-primary.is-secondary::after { content: 'LR'; background: var(--fg); }
 .asset-tool .sp-swap { width: 30px; height: 30px; }
 /* The color picker (sprite.js openColorPop). */
 .asset-tool .sp-color-pop { width: auto; }
@@ -365,7 +382,8 @@
 .asset-tool .sp-swatch:hover { box-shadow: inset 0 0 0 2px var(--surface); }
 .asset-tool .sp-swatch:active { box-shadow: inset 0 0 0 2px var(--fg); }
 .asset-tool .sp-swatch.is-primary { box-shadow: inset 0 0 0 2px var(--surface), 0 0 0 2px var(--fg); z-index: 1; position: relative; }
-.asset-tool .sp-swatch.is-secondary { box-shadow: inset 0 0 0 2px var(--surface), 0 0 0 2px var(--fg-subtle); }
+.asset-tool .sp-swatch.is-secondary { box-shadow: inset 0 0 0 2px var(--surface), 0 0 0 2px var(--fg-subtle); position: relative; }
+.asset-tool .sp-swatch.is-primary.is-secondary { box-shadow: inset 0 0 0 2px var(--surface), 0 0 0 2px var(--fg); }
 .asset-tool .sp-swatch:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .asset-tool .sp-side-actions .at-btn { width: 100%; }
 .asset-tool .sp-none, .asset-tool .sp-hint { grid-column: 1 / -1; color: var(--fg-subtle); font-size: 11px; line-height: 1.4; }
