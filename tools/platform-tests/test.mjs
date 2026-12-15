@@ -3315,6 +3315,29 @@ async function socialTests() {
       siteConfig.commentLimit = was;
     }
   });
+  await test('people like comments: one like each, never their own, and the count follows', async () => {
+    const path = `/api/comments/${first.id}/like`;
+    let r = await call('POST', path, { session: stranger.session, body: { liked: true } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual(r.data, { id: first.id, liked: true, likes: 1 });
+    // Twice is still one like.
+    assert.equal((await call('POST', path, { session: stranger.session, body: { liked: true } })).data.likes, 1);
+    let seen = (await call('GET', `/api/games/${liked.id}/comments?limit=1000`, { session: stranger.session })).data.comments.find((c) => c.id === first.id);
+    assert.equal(seen.likes, 1);
+    assert.equal(seen.liked, true);
+    seen = (await call('GET', `/api/games/${liked.id}/comments?limit=1000`)).data.comments.find((c) => c.id === first.id);
+    assert.equal(seen.likes, 1);
+    assert.equal(seen.liked, false);
+    r = await call('POST', path, { session: author.session, body: { liked: true } });
+    assert.equal(r.status, 403);
+    assert.equal(r.data.code, 'own-comment');
+    assert.equal((await call('POST', path, { body: { liked: true } })).status, 401);
+    assert.equal((await call('POST', path, { session: stranger.session, body: { liked: 'yes' } })).status, 422);
+    assert.equal((await call('POST', '/api/comments/999999999/like', { session: stranger.session, body: { liked: true } })).status, 404);
+    // With no body, it flips.
+    r = await call('POST', path, { session: stranger.session });
+    assert.deepEqual(r.data, { id: first.id, liked: false, likes: 0 });
+  });
   await test('the author, the game’s owner and admins delete comments; nobody else', async () => {
     const mine = (await call('POST', `/api/games/${liked.id}/comments`, { session: stranger.session, body: { body: 'Delete me' } })).data.comment;
     assert.equal((await call('DELETE', `/api/comments/${mine.id}`, { session: author.session })).status, 403);

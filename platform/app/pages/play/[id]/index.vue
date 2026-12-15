@@ -305,6 +305,7 @@ const reportOpen = ref(false);
               <div class="row">
                 <span v-if="game.yours" class="like-count"><Icon name="heart" :size="14" /> {{ likes(game.likes) }}</span>
                 <button v-else ref="likeButton" type="button" class="c-btn small like-btn" :aria-pressed="String(Boolean(game.liked))" @click="toggleLike"><Icon name="heart" :size="14" /><span>Like</span><span class="count">{{ formatCount(game.likes) }}</span></button>
+                <a class="c-btn small" href="#comments-title"><Icon name="comment" :size="14" />Comments<span v-if="game.comments" class="count">{{ formatCount(game.comments) }}</span></a>
                 <button type="button" class="c-btn small" @click="fullscreen"><Icon name="expand" :size="14" />Fullscreen</button>
                 <button v-if="game.yours" type="button" class="c-btn small" @click="askCover"><Icon name="image" :size="14" />Change cover</button>
                 <a v-if="openInEditorUrl" class="c-btn small" :href="openInEditorUrl"><Icon name="edit" :size="14" />Open in editor</a>
@@ -324,6 +325,7 @@ const reportOpen = ref(false);
               </p>
             </template>
           </div>
+          <PlayComments v-if="game" :game="game" :me="me" :reasons="config?.reportReasons || []" @count="(d) => (game.comments = Math.max(0, (game.comments || 0) + d))" />
           <section class="box mt-16" aria-labelledby="log-title" :hidden="timeline.loaded && !timeline.error && !entries.length && !game?.yours">
             <h2 id="log-title">{{ game?.yours && timeline.ships.length ? 'Devlogs & ships' : 'Devlogs' }}</h2>
             <p v-if="game?.yours" class="fine mb-8">To create a devlog, open the <a :href="openInEditorUrl || editorUrl">editor</a> and click “Post devlog”. Uploading a devlog will also update your game.</p>
@@ -354,7 +356,6 @@ const reportOpen = ref(false);
               </template>
             </div>
           </section>
-          <PlayComments v-if="game" :game="game" :me="me" :reasons="config?.reportReasons || []" />
         </div>
         <aside id="side" class="side" :hidden="Boolean(game && !game.yours)">
           <template v-if="game?.yours">

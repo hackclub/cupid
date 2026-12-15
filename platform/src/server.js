@@ -42,7 +42,7 @@ import {
   getConfig, listGames, publishGame, getGame, updateGame, patchGame, deleteGame,
   getGameFile, getThumbnail, putThumbnail, countPlay, likeGame, reportGame, uploadLimit, getSource, getSourceFile,
 } from './games.js';
-import { listComments, postComment, deleteComment, reportComment } from './comments.js';
+import { listComments, postComment, deleteComment, reportComment, likeComment } from './comments.js';
 import { listGameDevlogs, listDevlogs, postDevlog, deleteDevlog, getDevlogImage } from './devlogs.js';
 import { shipGame, listGameShips, getShipFile, getShipScreenshot, backfillShipScreenshots, reviewQueue, reviewShip, claimShip, releaseShip, approveShip, rejectShip, holdShip, unholdShip, reviewerHome, returnReviewedShip } from './ships.js';
 import {
@@ -98,6 +98,7 @@ const API = [
   ['POST', new RegExp(`^/api/games/${ID}/comments$`), postComment],
   ['DELETE', new RegExp(`^/api/comments/${NUM}$`), deleteComment],
   ['POST', new RegExp(`^/api/comments/${NUM}/report$`), reportComment],
+  ['POST', new RegExp(`^/api/comments/${NUM}/like$`), likeComment],
   ['GET', new RegExp(`^/api/games/${ID}/devlogs$`), listGameDevlogs],
   ['POST', new RegExp(`^/api/games/${ID}/devlogs$`), postDevlog],
   ['GET', new RegExp(`^/api/games/${ID}/ships$`), listGameShips],

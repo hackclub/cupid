@@ -797,7 +797,7 @@ img.avatar { display: inline-block; }
 
 /* ---------------------------------------------------------------- Likes and comments */
 
-.like-btn .count, .like-count { font-variant-numeric: tabular-nums; }
+.like-btn .count, .like-count, .stage-bar .count { font-variant-numeric: tabular-nums; }
 .like-btn[aria-pressed="true"], .like-btn[aria-pressed="true"]:hover, .like-btn[aria-pressed="true"]:active { --btn: var(--pink); --btn-fg: #fff; --btn-rim: #a8174f; --btn-top: color-mix(in srgb, var(--btn) 80%, #fff); }
 .like-btn.pop .icon, .like-btn.pop svg { animation: c-pop var(--t-slow) var(--ease-out); }
 .comments { display: grid; gap: 0; }
@@ -807,7 +807,11 @@ img.avatar { display: inline-block; }
 .comment-head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: 11px; color: var(--fg-muted); }
 .comment-head a { font-weight: bold; font-size: 12px; }
 .comment-body { margin-top: 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.comment-actions { display: flex; gap: 4px; margin-top: 2px; }
+.comment-actions { display: flex; gap: 4px; align-items: center; margin-top: 2px; }
+.comment-actions .like-count { display: inline-flex; gap: 4px; align-items: center; }
+/* A liked comment: a filled pink heart (the button is a ghost, so not a pink button). */
+.comment-actions .c-btn.ghost.like-btn[aria-pressed="true"] { color: var(--pink); text-decoration: none; }
+.comment-actions .like-btn[aria-pressed="true"] svg { fill: currentColor; }
 .comment-form { display: grid; gap: 6px; margin-bottom: 10px; }
 .comment-form .c-input { width: 100%; }
 .comment-form .row { justify-content: space-between; }

@@ -4,9 +4,10 @@
 // one, like a game: REPORT_THRESHOLD open reports from different people hide
 // it until an admin restores or deletes it (admin.js). Accounts that
 // Hackatime banned can't comment, and comments by banned accounts don't
-// show.
+// show. People like comments as they like games (one like each, never their
+// own, and never for coins).
 
-import { HttpError, json, readJson } from './http.js';
+import { HttpError, json, readJson, readOptionalJson } from './http.js';
 import { db, rateLimit } from './db.js';
 import { notify } from './notifications.js';
 import { avatarUrl, currentUser, hasRole, ipHash, isAdminToken, requireUser } from './auth.js';
@@ -28,14 +29,16 @@ function mayDelete(ctx, row) {
   return Boolean(user && (row.user_id === user.id || row.game_owner === user.id || hasRole(user, 'admin')));
 }
 
-/** A comment as pages see it. yours and canDelete are about whoever asks. */
-export function commentView(row, ctx) {
+/** A comment as pages see it. yours, canDelete and liked are about whoever asks. */
+export function commentView(row, ctx, liked = false) {
   const user = currentUser(ctx);
   return {
     id: row.id,
     gameId: row.game_id,
     body: row.body,
     createdAt: row.created_at,
+    likes: row.likes ?? 0,
+    liked: Boolean(user && liked),
     author: { username: row.username, displayName: row.display_name, avatar: avatarUrl(row, ctx.origin) },
     yours: Boolean(user && row.user_id === user.id),
     canDelete: mayDelete(ctx, row),
@@ -61,8 +64,15 @@ export async function listComments(ctx, id) {
   const rows = await db.all(`${SELECT_COMMENT} WHERE c.game_id = $1 AND c.status = 'public' AND u.status = 'active'
     ${before ? 'AND c.id < $3' : ''} ORDER BY c.id DESC LIMIT $2`, id, limit + 1, ...(before ? [before] : []));
   const page = rows.slice(0, limit);
+  const user = currentUser(ctx);
+  const liked = new Set();
+  if (user && page.length) {
+    const mine = await db.all(`SELECT comment_id FROM comment_likes WHERE user_id = $1 AND comment_id IN (${page.map((_, i) => `$${i + 2}`).join(', ')})`,
+      user.id, ...page.map((r) => r.id));
+    for (const m of mine) liked.add(String(m.comment_id));
+  }
   return json({
-    comments: page.map((r) => commentView(r, ctx)),
+    comments: page.map((r) => commentView(r, ctx, liked.has(String(r.id)))),
     next: rows.length > limit ? String(page.at(-1).id) : null,
   });
 }
@@ -110,6 +120,34 @@ export async function deleteComment(ctx, id) {
   await db.run('DELETE FROM comments WHERE id = $1', row.id);
   if (actor) await logAction(actor, 'delete-comment', `comment:${row.id}`, `on game:${row.game_id}, by @${row.username}`);
   return json({ id: row.id, deleted: true });
+}
+
+/**
+ * POST /api/comments/<id>/like {liked}: likes the comment (true) or takes
+ * the like back (false); with no body, it flips. One like per account and
+ * comment, and nobody likes their own. Answers {id, liked, likes}.
+ */
+export async function likeComment(ctx, id) {
+  const user = requireUser(ctx);
+  const body = await readOptionalJson(ctx.request);
+  if ('liked' in body && typeof body.liked !== 'boolean') throw new HttpError(422, 'liked must be true or false.', { field: 'liked' });
+  const row = await commentRow(id);
+  if (!row || row.status !== 'public' || row.user_status !== 'active') throw new HttpError(404, 'That comment doesn’t exist.');
+  await visibleRow(ctx, row.game_id);
+  if (row.user_id === user.id) throw new HttpError(403, 'You can’t like your own comment.', { code: 'own-comment' });
+  await checkAddress(ctx, 'like comments');
+  await rateLimit(`comment-like:u:${user.id}`, ctx.config.likeLimit, 'liked comments');
+  const liked = typeof body.liked === 'boolean' ? body.liked
+    : !await db.get('SELECT 1 FROM comment_likes WHERE comment_id = $1 AND user_id = $2', row.id, user.id);
+  try {
+    if (liked) await db.run('INSERT INTO comment_likes (comment_id, user_id, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', row.id, user.id, Date.now());
+    else await db.run('DELETE FROM comment_likes WHERE comment_id = $1 AND user_id = $2', row.id, user.id);
+  } catch (e) {
+    if (e.code === '23503') throw new HttpError(404, 'That comment doesn’t exist.');
+    throw e;
+  }
+  const fresh = await db.get('SELECT likes FROM comments WHERE id = $1', row.id);
+  return json({ id: row.id, liked, likes: fresh?.likes ?? 0 });
 }
 
 /**

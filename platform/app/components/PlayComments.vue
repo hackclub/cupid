@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // A game's comments: newest first, a page at a time, the form for a new
-// one (or a line that says why there's none), and deleting and reporting.
-// Everything people write is shown as text.
+// one (or a line that says why there's none), liking, deleting and
+// reporting. Everything people write is shown as text.
 const props = defineProps<{ game: any; me: any; reasons: { id: string; label: string }[] }>();
+// +1 or -1 when a comment is posted or deleted, for the count by the game.
+const emit = defineEmits<{ count: [delta: number] }>();
 
 const COMMENT_MAX = 1000;
 const signInUrl = useSignInUrl();
@@ -57,6 +59,7 @@ async function post() {
     const { comment } = await send(`/api/games/${props.game.id}/comments`, { body: text.value });
     text.value = '';
     comments.value.unshift(comment);
+    emit('count', 1);
   } catch (err) {
     showFormError(formEl.value, errors, err);
   } finally {
@@ -75,8 +78,32 @@ async function deleteComment() {
   try {
     await send(`/api/comments/${c.id}`, undefined, 'DELETE');
     comments.value = comments.value.filter((x) => x.id !== c.id);
+    emit('count', -1);
   } catch (e: any) {
     toast(e.message, 'bad');
+  }
+}
+
+const liking = new Set<string>();
+async function toggleLike(c: any) {
+  if (!props.me) {
+    await navigateTo(signInUrl.value);
+    return;
+  }
+  if (liking.has(c.id)) return;
+  liking.add(c.id);
+  const was = [Boolean(c.liked), c.likes];
+  c.liked = !was[0];
+  c.likes = Math.max(0, was[1] + (c.liked ? 1 : -1));
+  try {
+    const r = await send(`/api/comments/${c.id}/like`, { liked: c.liked });
+    c.liked = r.liked;
+    c.likes = r.likes;
+  } catch (e: any) {
+    [c.liked, c.likes] = was;
+    toast(e.message, 'bad');
+  } finally {
+    liking.delete(c.id);
   }
 }
 
@@ -114,7 +141,9 @@ const profile = (c: any) => `/u/${encodeURIComponent(c.author.username)}`;
             <time :datetime="new Date(c.createdAt).toISOString()">{{ timeAgo(c.createdAt) }}</time>
           </div>
           <p class="comment-body">{{ c.body }}</p>
-          <div v-if="c.canDelete || (me && !c.yours)" class="comment-actions">
+          <div class="comment-actions">
+            <span v-if="c.yours" class="like-count fine" :hidden="!c.likes"><Icon name="heart" :size="12" /> {{ likes(c.likes) }}</span>
+            <button v-else type="button" class="c-btn small ghost like-btn" :aria-pressed="String(Boolean(c.liked))" :aria-label="`Like (${likes(c.likes)})`" @click="toggleLike(c)"><Icon name="heart" :size="12" /><span v-if="c.likes" class="count">{{ formatCount(c.likes) }}</span></button>
             <button v-if="c.canDelete" type="button" class="c-btn small ghost" @click="askDelete(c)">Delete</button>
             <button v-if="me && !c.yours" type="button" class="c-btn small ghost" @click="report(c)">Report</button>
           </div>
