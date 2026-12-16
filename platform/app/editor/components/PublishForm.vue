@@ -21,6 +21,8 @@ const props = defineProps({
   draftAt: { type: Number, default: null },
   /** Your games on the site, to pick one to update ([] hides the menu). */
   games: { type: Array, default: () => [] },
+  /** Why the picked game was picked already: 'hackatime', 'title' or ''. */
+  guess: { type: String, default: '' },
 });
 const title = defineModel('title', { type: String, default: '' });
 const description = defineModel('description', { type: String, default: '' });
@@ -72,7 +74,9 @@ defineExpose({
       <option value="">A new game</option>
       <option v-for="g in games" :key="g.id" :value="g.id">Update “{{ g.title }}”</option>
     </select>
-    <div class="setting-desc">If you already posted this game from another project or browser, pick it here so that its page is updated.</div>
+    <div v-if="guess === 'hackatime'" class="setting-desc">This project’s coding time already counts toward this game, so posting updates it.</div>
+    <div v-else-if="guess === 'title'" class="setting-desc">This game has the same name as this project. If it’s a different game, pick “A new game”.</div>
+    <div v-else class="setting-desc">If you already posted this game from another project or browser, pick it here so that its page is updated.</div>
   </div>
   <div class="publish-grid">
     <div style="display: grid; gap: 12px; align-content: start">

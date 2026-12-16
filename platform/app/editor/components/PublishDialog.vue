@@ -8,7 +8,9 @@
 // posted (utils/drafts.ts): closing the dialog or the editor doesn't lose it.
 // A project that isn't linked to a game yet (new, or rebuilt in a browser
 // that lost the old one) can pick one of your games to update instead of
-// making a new one.
+// making a new one. A game that clearly is this project is picked already:
+// its Hackatime projects have this project's, or its title is the
+// project's name (case and punctuation aside, and GitHub's "-main").
 import { ref, shallowRef, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { loadDraft, saveDraft, clearDraft } from '../../utils/drafts';
 import { confirmDialog, showMenu, toast } from '../ui.js';
@@ -79,13 +81,28 @@ const formView = ref(null);
 // Which game a project that isn't linked yet posts to: '' makes a new one.
 const games = ref([]); // your games on the site, when this project isn't linked
 const target = ref('');
+const guess = ref(null); // {id, why: 'hackatime' | 'title'}: the game picked already, and why
 const picking = computed(() => !props.existing && games.value.length > 0 && view.value === 'form');
+const sameName = (s) => String(s || '').trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[-_ ](main|master)$/, '').replace(/[^\p{L}\p{N}]+/gu, '');
+function guessGame(list) {
+  const own = props.project.hackatime || props.project.name;
+  const byTime = list.filter((g) => (g.hackatimeProjects || []).includes(own));
+  if (byTime.length === 1) return { id: byTime[0].id, why: 'hackatime' };
+  const name = sameName(props.project.name);
+  const byTitle = name ? list.filter((g) => sameName(g.title) === name) : [];
+  return byTitle.length === 1 ? { id: byTitle[0].id, why: 'title' } : null;
+}
 async function loadGames() {
   if (props.existing || existing.value) return;
   try {
     games.value = await props.site.myGames();
   } catch {
     games.value = [];
+  }
+  const g = guessGame(games.value);
+  if (g && !target.value && !existing.value) {
+    guess.value = g;
+    target.value = g.id;
   }
 }
 watch(target, (id) => {
@@ -308,6 +325,7 @@ onBeforeUnmount(() => {
     v-model:cover="cover"
     v-model:target="target"
     :games="picking ? games : []"
+    :guess="guess && guess.id === target ? guess.why : ''"
     :draft-at="draftAt"
     :user="user"
     :existing="existing"
