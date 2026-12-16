@@ -6,6 +6,9 @@
 // site's side (packing, uploading, deleting) is publish.js's: site. The
 // devlog being written is kept in this browser, per project, until it's
 // posted (utils/drafts.ts): closing the dialog or the editor doesn't lose it.
+// A project that isn't linked to a game yet (new, or rebuilt in a browser
+// that lost the old one) can pick one of your games to update instead of
+// making a new one.
 import { ref, shallowRef, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { loadDraft, saveDraft, clearDraft } from '../../utils/drafts';
 import { confirmDialog, showMenu, toast } from '../ui.js';
@@ -33,7 +36,7 @@ const props = defineProps({
   screenshot: { type: Function, default: null },
   /** {title, description, devlog}: the longest each can be. */
   limits: { type: Object, required: true },
-  /** {published(), send({existing, user, title, description, devlog, shot, cover, say}), remove(game)} */
+  /** {published(), send({existing, user, title, description, devlog, shot, cover, say}), remove(game), myGames(), link(game)} */
   site: { type: Object, required: true },
   /** The dialog's footer and form (elements), and its finish(value). */
   footer: { default: null },
@@ -73,6 +76,28 @@ const result = ref(null); // {id, url, version} once published
 const done = ref(null); // {url, updated}
 const formView = ref(null);
 
+// Which game a project that isn't linked yet posts to: '' makes a new one.
+const games = ref([]); // your games on the site, when this project isn't linked
+const target = ref('');
+const picking = computed(() => !props.existing && games.value.length > 0 && view.value === 'form');
+async function loadGames() {
+  if (props.existing || existing.value) return;
+  try {
+    games.value = await props.site.myGames();
+  } catch {
+    games.value = [];
+  }
+}
+watch(target, (id) => {
+  const game = games.value.find((g) => g.id === id);
+  existing.value = game
+    ? { id: game.id, url: game.playUrl, title: game.title, description: game.description || '', version: game.version }
+    : null;
+  title.value = game ? game.title : props.project.name;
+  description.value = game ? game.description || '' : '';
+  cover.value = !game;
+});
+
 if (user.value) {
   refreshAccount(props.base).then((u) => {
     githubRequired.value = isGithubRequired(props.base);
@@ -83,6 +108,7 @@ if (user.value) {
     } else if (u) {
       user.value = u;
       if (view.value !== 'done') view.value = viewFor(u);
+      loadGames();
     }
   });
 }
@@ -129,6 +155,7 @@ function onSignedIn(u) {
   githubRequired.value = isGithubRequired(props.base);
   existing.value = props.site.published();
   view.value = viewFor(u);
+  loadGames();
 }
 
 function onGithubConnected(u) {
@@ -165,6 +192,11 @@ async function doPublish() {
   }
   busy.value = true;
   try {
+    // Posting to a game picked from the list links this project to it from now on.
+    if (target.value && existing.value?.id === target.value) {
+      const game = games.value.find((g) => g.id === target.value);
+      if (game) existing.value = props.site.link(game);
+    }
     const res = await props.site.send({
       existing: existing.value,
       user: user.value,
@@ -185,7 +217,10 @@ async function doPublish() {
     progress.value = '';
     error.value = e.data?.code === 'sign-in' || e.status === 401 ? 'You were signed out of the site. Sign in again.' : e.message;
     // The game isn't on the site anymore (or isn't this account's): publishing makes a new one.
-    if (e.gone) existing.value = null;
+    if (e.gone) {
+      existing.value = null;
+      target.value = '';
+    }
     if (e.data?.code === 'github-not-connected') {
       if (user.value) user.value = { ...user.value, github: null };
       githubRequired.value = true;
@@ -227,7 +262,7 @@ const actions = computed(() => {
     ];
   }
   return [
-    ...(existing.value ? [{ label: 'Remove from the site', value: 'delete', ghost: true, left: true }] : []),
+    ...(existing.value && !target.value ? [{ label: 'Remove from the site', value: 'delete', ghost: true, left: true }] : []),
     { label: 'Cancel', value: null, ghost: true },
     { label: 'Post devlog', value: 'publish', primary: true, submit: true },
   ];
@@ -271,6 +306,8 @@ onBeforeUnmount(() => {
     v-model:description="description"
     v-model:devlog="devlog"
     v-model:cover="cover"
+    v-model:target="target"
+    :games="picking ? games : []"
     :draft-at="draftAt"
     :user="user"
     :existing="existing"

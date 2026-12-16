@@ -3,6 +3,8 @@
 // screenshot, and (the first time, or under "Title and description") the
 // game page's title and description. PublishDialog.vue keeps the state; the
 // screenshot's menu is its too ('choose-thumb' with the screenshot button).
+// games: your games on the site, when this project isn't linked to one; the
+// "Game" menu then picks one to update (target, its id) or a new one ('').
 import { ref, watch, onBeforeUnmount } from 'vue';
 import EditorIcon from './EditorIcon.vue';
 import { timeAgo } from '../../utils/format';
@@ -17,11 +19,14 @@ const props = defineProps({
   limits: { type: Object, required: true },
   /** When the devlog's unsent draft was saved, if it was restored. */
   draftAt: { type: Number, default: null },
+  /** Your games on the site, to pick one to update ([] hides the menu). */
+  games: { type: Array, default: () => [] },
 });
 const title = defineModel('title', { type: String, default: '' });
 const description = defineModel('description', { type: String, default: '' });
 const devlog = defineModel('devlog', { type: String, default: '' });
 const cover = defineModel('cover', { type: Boolean, default: false });
+const target = defineModel('target', { type: String, default: '' });
 const emit = defineEmits(['choose-thumb', 'sign-out', 'discard-draft']);
 
 const devlogInput = ref(null);
@@ -60,6 +65,14 @@ defineExpose({
     <span>Posting as <strong>{{ user.displayName || user.username }}</strong> @{{ user.username }}</span>
     <span class="spacer" />
     <button type="button" class="btn small ghost" @click="emit('sign-out')">Sign out</button>
+  </div>
+  <div v-if="games.length" class="field publish-target">
+    <label for="publish-target">Game</label>
+    <select id="publish-target" v-model="target" class="input">
+      <option value="">A new game</option>
+      <option v-for="g in games" :key="g.id" :value="g.id">Update “{{ g.title }}”</option>
+    </select>
+    <div class="setting-desc">If you already posted this game from another project or browser, pick it here so that its page is updated.</div>
   </div>
   <div class="publish-grid">
     <div style="display: grid; gap: 12px; align-content: start">

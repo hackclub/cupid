@@ -48,6 +48,7 @@ const game = ref<any>(null);
 const config = ref<any>(null);
 const missing = ref('');
 const localProjectId = ref<string | null>(null);
+const localChecked = ref(false); // whether this browser was checked for the game's project
 const router = useRouter();
 
 useSeoMeta({
@@ -74,7 +75,10 @@ onMounted(async () => {
     return;
   }
   loadTimeline();
-  if (game.value?.yours) localProjectId.value = await localProjectIdForGame(game.value.id);
+  if (game.value?.yours) {
+    localProjectId.value = await localProjectIdForGame(game.value.id);
+    localChecked.value = true;
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -106,7 +110,12 @@ function fullscreen() {
 }
 
 const remixUrl = computed(() => `${editorUrl.value}#remix=${game.value?.id}&site=${encodeURIComponent(origin)}`);
-const openInEditorUrl = computed(() => (localProjectId.value ? `${editorUrl.value}#project=${encodeURIComponent(localProjectId.value)}` : ''));
+// Your project in this browser, or (when this browser doesn't have it) the game as it is on the site, linked to it.
+const openInEditorUrl = computed(() => {
+  if (localProjectId.value) return `${editorUrl.value}#project=${encodeURIComponent(localProjectId.value)}`;
+  if (game.value?.yours && localChecked.value) return `${editorUrl.value}#edit=${encodeURIComponent(game.value.id)}`;
+  return '';
+});
 
 // ---------------------------------------------------------------------------
 // Likes: one per person, never on your own game. Likes don't earn coins.

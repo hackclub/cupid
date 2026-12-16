@@ -19,6 +19,13 @@
 //     A published game's source, to open as a new project
 //     (<editor>#remix=<id>). Call rememberRemix(newProjectId, id) after
 //     creating it so its first publish records the remix.
+//   fetchOwnGame(platformUrl, id) -> {name, files, game}
+//     Your own game's source, to open as a project that updates it
+//     (<editor>#edit=<id>, for a browser that lost the project). Call
+//     linkGame(newProjectId, game) after creating it.
+//   linkGame(projectId, game)   makes posting from the project update game.
+//     The Post devlog dialog does this too when a project that isn't
+//     linked picks one of your games instead of making a new one.
 //
 // Shipping (asking for review, to earn coins, which lists the game) happens
 // on the site, on the game's page: the dialog links there when it's done.
@@ -73,6 +80,17 @@ function savePublished(projectId, entry) {
   if (entry) all[projectId] = entry;
   else delete all[projectId];
   writeJSON(PUBLISHED_KEY, all);
+}
+
+/** Makes posting a devlog from the project update game ({id, title, ...} from the site). */
+export function linkGame(projectId, game, platformUrl) {
+  const base = baseUrl(platformUrl);
+  savePublished(projectId, {
+    id: game.id, url: game.playUrl || `${base}/play/${game.id}`, platformUrl: base,
+    owner: account(base)?.username, title: game.title, description: game.description || '',
+    version: game.version, updatedAt: Date.now(),
+  });
+  return published(projectId, base);
 }
 
 export function rememberRemix(projectId, gameId) {
@@ -214,6 +232,8 @@ export async function publishDialog({ project, files, screenshot, platformUrl } 
       return result;
     },
     remove: (game) => removeGame(base, project.id, game),
+    myGames: () => myGames(base),
+    link: (game) => linkGame(project.id, game, base),
   };
 
   const body = document.createElement('div');
@@ -262,10 +282,18 @@ export async function publishDialog({ project, files, screenshot, platformUrl } 
 // ---------------------------------------------------------------------------
 // Remixing
 
-export async function fetchRemix(platformUrl, gameId) {
-  const base = baseUrl(platformUrl);
+/** The signed-in account's games on the site, newest first. */
+async function myGames(base) {
+  const token = accountToken(base);
+  const { games } = await request(`${base}/api/account/games`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  return games || [];
+}
+
+/** A game on the site and its files ({path: data}). */
+async function downloadGame(base, gameId) {
   if (!/^[0-9a-zA-Z_-]{4,32}$/.test(String(gameId))) throw new Error("That isn't a valid game ID.");
-  const { game } = await request(`${base}/api/games/${gameId}`);
+  const token = accountToken(base);
+  const { game } = await request(`${base}/api/games/${gameId}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   const src = game.gameUrl || game.sourceUrl || `${base}/api/games/${gameId}/game.love`;
   let res;
   try {
@@ -275,5 +303,17 @@ export async function fetchRemix(platformUrl, gameId) {
   }
   if (!res.ok) throw new Error(`The game couldn't be downloaded (error ${res.status}).`);
   const files = await unzipToProjectFiles(new Uint8Array(await res.arrayBuffer()));
+  return { game, files };
+}
+
+export async function fetchRemix(platformUrl, gameId) {
+  const { game, files } = await downloadGame(baseUrl(platformUrl), gameId);
   return { name: `${game.title} (remix)`.slice(0, 80), files, remixOf: game.id, title: game.title };
+}
+
+export async function fetchOwnGame(platformUrl, gameId) {
+  const base = baseUrl(platformUrl);
+  const { game, files } = await downloadGame(base, gameId);
+  if (!game.yours) throw new Error('This game belongs to another account. Use Remix to make your own copy.');
+  return { name: game.title.slice(0, 80), files, game };
 }

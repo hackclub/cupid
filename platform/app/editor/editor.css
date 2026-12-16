@@ -1397,6 +1397,7 @@ kbd {
 .publish-who { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 14px; background: var(--bg); font-size: 12.5px; }
 .publish-who strong { font-weight: 800; }
 .publish-who .spacer { flex: 1; }
+.publish-target { margin-bottom: 14px; }
 .publish-grid { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 16px; }
 .publish-thumb {
   display: grid; place-items: center; aspect-ratio: 16 / 10; background: var(--bg-2); color: var(--fg-subtle);

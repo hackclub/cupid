@@ -30,7 +30,7 @@ import { forgetSave } from './game-saves.js';
 import { createShareLink, readShareHash } from './share.js';
 import { checkProject } from './compat.js';
 import { account, accountRequest, connectGithub, isGithubRequired, signIn, signOut } from './account.js';
-import { publishDialog, published, fetchRemix, rememberRemix, changeCover } from './publish.js';
+import { publishDialog, published, fetchRemix, fetchOwnGame, linkGame, rememberRemix, changeCover } from './publish.js';
 import { formatTime, trackDevlogSince, refreshStatus as refreshHackatimeStatus, trackedNames } from './hackatime.js';
 import ShareLink from './components/ShareLink.vue';
 import { reviewing, reviewShipId, fetchReviewCopy } from './review.js';
@@ -288,9 +288,9 @@ export async function createFromTemplate(template, name) {
   return project;
 }
 
-/** Opens a project from the page's address (#project=, #remix=, #template= or a share link), if it has one. */
+/** Opens a project from the page's address (#project=, #edit=, #remix=, #template= or a share link), if it has one. */
 export async function openFromHash() {
-  return (await openProjectHash()) || (await importRemixHash()) || (await importTemplateHash()) || (await importShareHash());
+  return (await openProjectHash()) || (await importOwnGameHash()) || (await importRemixHash()) || (await importTemplateHash()) || (await importShareHash());
 }
 
 /** <editor>#project=<id>: opens a project saved in this browser. */
@@ -328,6 +328,29 @@ async function importTemplateHash() {
     return false;
   }
   await createFromTemplate(template);
+  return true;
+}
+
+/**
+ * <editor>#edit=<id>: your own game, from the site, as a project that updates
+ * it. For a browser that doesn't have the project anymore (the game page
+ * links here then).
+ */
+async function importOwnGameHash() {
+  const m = /[#&]edit=([\w-]+)/.exec(location.hash);
+  if (!m) return false;
+  history.replaceState(null, '', location.pathname + location.search);
+  let r;
+  try {
+    r = await fetchOwnGame(null, m[1]);
+  } catch (e) {
+    toast(e.status === 401 ? 'Sign in on the site first, then open the game again.' : e.message, { type: 'error', timeout: 6000 });
+    return false;
+  }
+  const project = await fs.createProject(await uniqueProjectName(r.name), r.files);
+  linkGame(project.id, r.game);
+  await openProject(project.id);
+  toast(`This is “${r.game.title}” as it is on the site. Posting a devlog from here updates it.`, { type: 'success', timeout: 6000 });
   return true;
 }
 
