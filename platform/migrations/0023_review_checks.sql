@@ -1,7 +1,6 @@
 -- Every decision a reviewer makes waits for an admin, who can change it
--- before the maker sees it, and grades it (src/reviews.js). As Terra keeps
--- decisions (review_decisions) and grades them (review_spot_checks: a grade,
--- feedback the reviewer sees and a note only admins see), with the coins a
+-- before the maker sees it, and grades it (src/reviews.js): a grade,
+-- feedback the reviewer sees and a note only admins see, with the coins a
 -- review earned kept on it, as Stardance keeps stardust_earned.
 --
 -- status: pending (waiting for an admin), accepted (sent out, and it

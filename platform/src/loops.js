@@ -5,8 +5,7 @@
 // counts a program's sign-ups from these events (the unified database's
 // "Total Sign Ups" counts Loops events named after the program: cupid…).
 //
-// The row is Breadboard's (hackclub/breadboard src/lib/loops/airtable.ts):
-// upserted on Email, the name in First Name / Last Name, the milestones as
+// The row is upserted on Email, the name in First Name / Last Name, the milestones as
 // timestamps that are set once and never cleared, and the mailing list's id
 // in "Loops List - Cupid". The queue is Stardance's (app/jobs/airtable/
 // user_sync_job.rb): users.loops_due_at says who waits, the oldest first,

@@ -1880,7 +1880,7 @@ async function tests() {
     assert.equal(f['Optional - Override Hours Spent Justification'], undefined);
     assert.equal(f['Justification - Specific Technical Features'], FEATURES);
     assert.equal(f['Justification - Deflation Justification'], undefined);
-    // tty's update statement, and Save Point's duplicate justification, which Unified's automation asks for.
+    // tty's update statement, and the duplicate justification, which Unified's automation asks for.
     assert.match(f['Justification - Additional Justification'], /^This is an update to a project previously submitted to the same program\. It was previously approved for 3 hours\. The submitter has since: .* Approving 2 hours for the update only, tracked after the previous approval\.\n\n2 hours approved on .* UTC by /);
     assert.match(f['Optional - Override Duplicate Justification'], /^This updates an earlier Cupid ship of this game \(\d+\/\d+\/\d{4}, 3 hours\)\. This record claims only the 2 hours since then, \d+\/\d+\/\d{4}-\d+\/\d+\/\d{4}\.$/);
     // The first record is as it was.

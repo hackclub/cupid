@@ -1,7 +1,6 @@
 // The admin analytics (Admin › Overview): four views, each one request,
 // for a range of UTC days (?from=YYYY-MM-DD&to=YYYY-MM-DD, the last 30 days
-// by default). Modelled on Terra's admin overview (This week, Growth,
-// Review pipeline, Economy). Counts only active accounts (not banned).
+// by default): This week, Growth, Review pipeline and Economy. Counts only active accounts (not banned).
 //
 // Weeks run Monday to Sunday, UTC, like the days in daily_activity. Panels
 // that follow every program week (the weekly loop, retention, cohorts,
@@ -318,7 +317,7 @@ const FUNNEL = [
 ];
 
 /**
- * A strict funnel, as in Terra: a step counts the people who reached it and
+ * A strict funnel: a step counts the people who reached it and
  * every step before it, with the median days from signing up and from the
  * step before. reachedAnyOrder counts everyone who reached it at all.
  */
@@ -437,7 +436,7 @@ export async function analyticsGrowth(ctx) {
     return { week: w.start, size: members.length, active };
   });
 
-  // Churn, as Terra counts it: active in a week, then two full weeks with
+  // Churn: active in a week, then two full weeks with
   // no DAU day. Only finished weeks count.
   const done = weeks.filter((w) => !w.current);
   const churn = done.map((w, i) => {

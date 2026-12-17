@@ -1,9 +1,9 @@
 // Reviews of reviews. A reviewer's decision on a ship (src/ships.js) doesn't
 // go to the maker: it waits as a pending review until an admin opens the
 // ship, changes what they want (the hours, the feedback, even the decision),
-// sends it out, and grades the review. As Terra grades past decisions
-// (review_spot_checks: feedback the reviewer sees, a note they don't) and
-// Stardance keeps what each review earned on it (stardust_earned).
+// sends it out, and grades the review: feedback the reviewer sees, and a
+// note they don't. What each review earned is kept on it, as Stardance
+// keeps stardust_earned.
 //
 // Grades: 'accepted' and 'high-quality' count, and pay the reviewer
 // config.ysws.reviewPay: a coin, one more when the ship was over longHours

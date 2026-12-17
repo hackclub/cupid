@@ -326,8 +326,8 @@ the queue and retry by hand in **Admin › YSWS sync**. Without these
 settings, ships wait in the queue and are sent once the settings are in
 place.
 
-Each approved ship gets its own record, an update too, as Save Point, tty,
-Survive and Battletown do. A ship counts only the time since the game's last
+Each approved ship gets its own record, an update too, as tty, Survive
+and Battletown do. A ship counts only the time since the game's last
 approved ship, so each record claims only its own hours. The record's id is
 kept on the ship's queue job, and sending the job again
 (`POST /api/admin/sync/<id>/retry`) updates that record. The site uses the fields of the "YSWS Project
@@ -352,7 +352,7 @@ justification and as other Hack Club YSWS programs fill them in. The base's
 | Justification - Specific Technical Features | What the reviewer wrote under the specific technical features |
 | Justification - Deflation Justification | Only for a ship approved with fewer hours than Hackatime tracked: the hours before and after, and the reviewer's reason |
 | Justification - Additional Justification | For an update, tty's statement of what it updates and the hours approved before. Then the hours, the date and the reviewer, the time Hackatime tracked, the reason when more hours were approved than Hackatime tracked, the reviewer's justification notes, and the game's page and its number of devlogs |
-| Optional - Override Duplicate Justification | When the duplicate check found the game's code elsewhere: why it isn't a duplicate, from the admin who let it through or approved it. For an update, as Save Point writes it: the game's earlier approved ships (date and hours), and that this record claims only the hours since then. The unified database's automation turns away a Code URL it already has unless this field has text |
+| Optional - Override Duplicate Justification | When the duplicate check found the game's code elsewhere: why it isn't a duplicate, from the admin who let it through or approved it. For an update: the game's earlier approved ships (date and hours), and that this record claims only the hours since then. The unified database's automation turns away a Code URL it already has unless this field has text |
 | How did you hear about this?, What are we doing well?, How can we improve? | Optional questions that people answer when they ship |
 
 The maker never sees the Justification fields. A new record leaves out
@@ -367,8 +367,7 @@ field that the site sends, Airtable rejects the record
 Hack Club programs reach Loops only through Airtable: the YSWS docs forbid
 calling the Loops API. Everyone who signs up gets a row in the base's
 **Users** table (`AIRTABLE_USERS_TABLE`), and Hack Club's email-tools copies
-its `Loops - …` fields to Loops. The row is Breadboard's, and the queue is
-Stardance's user sync. Signing up, signing in, making a game and shipping
+its `Loops - …` fields to Loops. The queue is Stardance's user sync. Signing up, signing in, making a game and shipping
 mark the person due (`users.loops_due_at`); a background worker sends due
 rows, the oldest first, and tries again later when sending fails. Everyone
 who signed up before this was added goes too.

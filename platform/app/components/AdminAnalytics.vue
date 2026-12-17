@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Admin › Overview: the program's analytics, in four views like Terra's
+// Admin › Overview: the program's analytics, in four views
 // (Activity, Growth, Review pipeline, Economy), and where people come from (Referrals), for a range of UTC days.
 // The view and the range live in the address (?view=growth&from=…&to=…).
 // While a view reloads, the old one stays, paler, rather than flashing.

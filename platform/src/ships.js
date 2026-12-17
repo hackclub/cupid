@@ -98,7 +98,7 @@ export function shipView(s, origin, { full = false } = {}) {
     out.auditNote = s.audit_note || null;
     out.flag = s.flag || null;
     out.hold = s.hold ? { kind: s.hold, note: s.hold_note || '', by: s.hold_by || null, at: s.hold_at || null } : null;
-    // An admin's note for the reviewers, with why the ship was held (Terra shows both).
+    // An admin's note for the reviewers, with why the ship was held.
     out.release = s.release_note ? {
       note: s.release_note, by: s.release_by || null, at: s.released_at || null, heldFor: s.hold_note || null, heldBy: s.hold_by || null,
     } : null;
@@ -380,9 +380,8 @@ function claimHolder(ship, now = Date.now()) {
 /** Admins (and the admin token, with no user) decide held ships. */
 const isAdmin = (user) => !user || hasRole(user, 'admin');
 
-// Telescreen's Hackatime workbench, built the way Save Point builds it
-// (hackclub/savepoint app/models/telescreen.rb; Stardance and Fellow use the
-// same address). Only admins get it: other reviewers don't get Telescreen.
+// Telescreen's Hackatime workbench (Stardance uses the same address).
+// Only admins get it: other reviewers don't get Telescreen.
 const TELESCREEN_HACKATIME = 'https://telescreen.hackclub.com/workbench/hackatime/overview';
 
 /** The maker's Hackatime projects in Telescreen, or null without a numeric Hackatime ID. */
@@ -396,8 +395,7 @@ export function telescreenUrl(hackatimeId, projects = []) {
 const heldError = () => new HttpError(403, 'This ship waits for an admin. It comes back to the queue when they send it back.', { code: 'held' });
 
 // ---------------------------------------------------------------------------
-// Holds and duplicates, as Terra has them (hackclub/terra, docs/REVIEW.md):
-// a held ship leaves the reviewers' queue and waits at the top of the
+// Holds and duplicates: a held ship leaves the reviewers' queue and waits at the top of the
 // admins'. The duplicate check holds a ship by itself; a reviewer sends one
 // with a reason. The maker still sees "in review".
 
@@ -789,7 +787,7 @@ async function duplicateGate(config, ship, user, body) {
   return reason;
 }
 
-/** POST /api/review/ships/<id>/hold {kind: 'admin' | 'fraud', reason}: sends the ship to the admins, as Terra's "Move review" does. */
+/** POST /api/review/ships/<id>/hold {kind: 'admin' | 'fraud', reason}: sends the ship to the admins. */
 export async function holdShip(ctx, id) {
   const { config } = ctx;
   const { user, actor } = await requireReviewer(ctx);

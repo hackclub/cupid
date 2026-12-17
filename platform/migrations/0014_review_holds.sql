@@ -1,4 +1,4 @@
--- Ships held for the admins, as Terra holds them (src/ships.js): the
+-- Ships held for the admins (src/ships.js): the
 -- duplicate check (src/duplicates.js) holds a ship whose Code URL is
 -- already in the unified YSWS database or Cupid's Airtable, and a reviewer
 -- can send a ship to the admins or report it as possible fraud. Reviewers

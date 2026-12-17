@@ -4,7 +4,7 @@
 // need justification notes, as in Ari: internal, and 100 characters or more
 // to approve. A
 // reviewer can also send it to an admin, or report it as possible fraud,
-// with a reason (as in Terra). An admin can also reject the game for good
+// with a reason. An admin can also reject the game for good
 // (Stardance's permanent rejection): it can't be shipped again, and the
 // feedback is the reason. Emits done once it's decided or sent. What
 // they've typed is kept in this browser until then (utils/drafts.ts), so

@@ -1,6 +1,4 @@
-// Is this game already somewhere else? Checked the way Terra checks
-// (hackclub/terra: packages/api/src/utils/canonicalUrl.ts and
-// review/unified.ts). A ship's Code URL is looked up in two places, both
+// Is this game already somewhere else? A ship's Code URL is looked up in two places, both
 // only read:
 //
 // - the unified YSWS database, with its own read-only token

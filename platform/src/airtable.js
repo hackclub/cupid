@@ -4,8 +4,8 @@
 // AIRTABLE_TOKEN and AIRTABLE_BASE_ID are set; approvals queue up in
 // sync_queue either way, so turning it on later sends what waited.
 //
-// One record per approved ship, an update too, as Save Point, tty, Survive
-// and Battletown make them: each claims only its own hours (a ship counts
+// One record per approved ship, an update too, as tty, Survive and
+// Battletown make them: each claims only its own hours (a ship counts
 // the time since the game's last approved ship), and an update says which
 // earlier records it follows in its duplicate justification, which the
 // unified database's automation asks for when a Code URL is there already.
@@ -100,7 +100,7 @@ function raisedOf(s) {
  * tty's update statement, the reviewer's justification notes, and the game's
  * page and number of devlogs. For an update, the duplicate justification
  * names the earlier approved ships of the game and says that this record
- * claims only the hours since then (Save Point's app/models/airtable_fields.rb).
+ * claims only the hours since then.
  * Empty fields are null.
  */
 export async function justificationFor(shipId, origin = '') {
@@ -123,7 +123,7 @@ export async function justificationFor(shipId, origin = '') {
   if (raised) additional.push(raised);
   if (s.audit_note) additional.push(`Justification notes: ${s.audit_note}`);
   additional.push(`Game page: ${origin}/play/${s.game_id}. Devlogs: ${s.devlog_count}.`);
-  // Save Point's duplicate(): the earlier ships, and what this record claims.
+  // The duplicate justification: the earlier ships, and what this record claims.
   const duplicate = [s.dup_justification];
   if (earlier.length) {
     const days = Object.values(ranges);

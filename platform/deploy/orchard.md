@@ -105,7 +105,7 @@ Remove the protection when the Hack Club app is ready and the program opens.
 | | |
 | --- | --- |
 | Orchard project | **Cupid**, in the YSWS organization |
-| Code | `hackclub/cupid` (private), branch `main`. A push to `main` builds and deploys the site |
+| Code | `hackclub/cupid` (public), branch `main`. A push to `main` builds and deploys the site |
 | The site | `cupid-site`, at https://cupid.hackclub.com (the DNS record is `cupid` in `hackclub/dns`). It used a volume, `cupid-data` (5 Gi) at `/data`, which this version no longer reads: it needs `DATABASE_URL` and `SECRET` instead (see "Storage"). Remove the volume once the site runs on PostgreSQL |
 | The editor | https://cupid.hackclub.com/editor (a page of `cupid-site`) |
 | Protection | Orchard sign-in on every address. On the site, `/api` and `/player` stay public |
