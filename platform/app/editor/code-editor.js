@@ -224,6 +224,8 @@ class CMEditor {
       Se.search({ top: true }),
       V.keymap.of([
         ...A.closeBracketsKeymap,
+        // Shift+Enter starts a new line below, wherever the cursor is on this one.
+        { key: 'Shift-Enter', run: C.insertBlankLine },
         ...C.defaultKeymap,
         ...Se.searchKeymap,
         ...C.historyKeymap,
