@@ -29,7 +29,7 @@ const tab = computed(() => {
 const current = (name: string) => (tab.value === name ? 'page' : undefined);
 
 const COINS_KEY = 'cupid.coins-seen';
-const shown = ref(0);
+const shown = ref<number>(user.value?.coins ?? 0);
 const bumping = ref(false);
 const chip = ref<{ $el: HTMLElement } | null>(null);
 

@@ -24,6 +24,7 @@ export default defineNitroPlugin((nitroApp) => {
     const html = typeof response.body === 'string' ? response.body : '';
     const kind = path === '/editor' || path.startsWith('/editor/') ? 'editor' : AUTH_PAGES.has(path) ? 'auth' : 'site';
     const headers = pageHeaders(kind, config, html);
-    response.headers = { ...response.headers, ...headers, 'cache-control': 'no-cache' };
+    // private: a page holds who's signed in (app/plugins/account.server.ts).
+    response.headers = { ...response.headers, ...headers, 'cache-control': 'private, no-cache' };
   });
 });

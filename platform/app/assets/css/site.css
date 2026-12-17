@@ -695,8 +695,9 @@ img.avatar { display: inline-block; }
 .tabs.wraps { flex-wrap: wrap; }
 .tabs button, .tabs a {
   border: 0; border-radius: 2px; padding: 0 14px; min-height: 30px; cursor: pointer; color: var(--fg); text-decoration: none;
-  font: bold 12px/30px var(--font-ui); background: transparent;
+  font: bold 12px/30px var(--font-ui); background: transparent; white-space: nowrap;
 }
+@media (max-width: 600px) { .tabs button, .tabs a { padding: 0 10px; } }
 .tabs a::after { content: none; }
 .tabs button:hover, .tabs a:hover { background: #dcd5e8; text-decoration: none; color: var(--fg); }
 .tabs [aria-pressed="true"], .tabs [aria-selected="true"], .tabs [aria-pressed="true"]:hover, .tabs [aria-selected="true"]:hover {
@@ -785,14 +786,15 @@ img.avatar { display: inline-block; }
 .entry.pending::before { background-color: #e8a200; }
 .entry-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11px; color: var(--fg-muted); margin-bottom: 4px; }
 .entry-body { padding: 10px 12px; }
-.entry-body img { margin-top: 10px; max-height: 420px; width: auto; max-width: 100%; background: var(--bg-2); cursor: zoom-in; border-radius: 3px; }
+/* A box of a set shape, so the page doesn't move when the picture arrives. */
+.entry-body img { display: block; margin-top: 10px; width: 100%; aspect-ratio: 4 / 3; max-height: 420px; object-fit: contain; background: var(--bg-2); cursor: zoom-in; border-radius: 3px; }
 
 .devlog-card { display: grid; gap: 0; overflow: hidden; text-decoration: none; transition: background-color var(--t-fast); }
 .devlog-card:hover { background: var(--hover-row); text-decoration: none; color: inherit; }
 .devlog-card .dl-head { display: flex; gap: 10px; align-items: center; padding: 10px 12px 0; }
 .devlog-card .dl-head img { width: 64px; height: 48px; object-fit: cover; background: var(--bg-2); border-radius: 3px; }
 .devlog-card .dl-text { padding: 8px 12px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.devlog-card .dl-shot { max-height: 380px; width: 100%; object-fit: cover; }
+.devlog-card .dl-shot { aspect-ratio: 4 / 3; max-height: 380px; width: 100%; object-fit: cover; }
 .feed { display: grid; gap: 14px; max-width: 760px; }
 
 /* ---------------------------------------------------------------- Likes and comments */
@@ -833,6 +835,12 @@ img.avatar { display: inline-block; }
 .field label, .field .label { font-weight: bold; font-size: 12px; }
 .field .hint { font-size: 11px; color: var(--fg-muted); }
 .c-input.area { min-height: 110px; padding: 8px 10px; resize: vertical; line-height: 1.45; font-family: var(--font-ui); }
+/* Grow to fit the text (and the example text when empty) instead of
+   scrolling inside a short box. Browsers without it keep the plain box. */
+.c-input.area { field-sizing: content; max-height: 60vh; }
+/* Lists that fill in after the page opens hold the screen until then, so
+   the footer starts below it instead of jumping down. */
+#feed:empty, #account:empty, #admin-body:empty, .hold-screen { min-height: 100vh; }
 .c-input.wide { width: 100%; }
 select.c-input { padding-right: 28px; }
 .error { color: var(--bad); font-weight: bold; font-size: 12px; min-height: 0; }

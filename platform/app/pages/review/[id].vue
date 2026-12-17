@@ -16,7 +16,7 @@ import '~/assets/css/site.css';
 definePageMeta({ layout: false, key: (r) => r.fullPath });
 const route = useRoute();
 const id = Number(route.params.id);
-const { ready } = useAccount();
+const { account, ready } = useAccount();
 const signInUrl = useSignInUrl();
 
 const data = ref<any>(null);
@@ -47,13 +47,22 @@ const place = computed(() => {
   return { n: i + 1, of: list.length, prev: list[i - 1]?.id, next: list[i + 1]?.id };
 });
 
-async function load() {
+// first: the ship's data, when it was already asked for (alongside the
+// sign-in check). Claiming changes only the claim, so the page keeps that
+// answer instead of asking for the whole ship again.
+async function load(first?: Promise<any>) {
   try {
-    const peek = await api(`/api/review/ships/${id}`);
-    if (peek.ship.status === 'pending' && !(peek.claim && !peek.claim.byYou) && !(peek.review && !peek.admin)) {
-      await send(`/api/review/ships/${id}/claim`).catch((e) => toast(e.message, 'bad'));
+    let shown = await (first ?? api(`/api/review/ships/${id}`));
+    if (shown.ship.status === 'pending' && !(shown.claim && !shown.claim.byYou) && !(shown.review && !shown.admin)) {
+      try {
+        const r = await send(`/api/review/ships/${id}/claim`);
+        shown = { ...shown, claim: { by: account.value.user?.displayName ?? '', byYou: true, until: r.until } };
+      } catch (e: any) {
+        toast(e.message, 'bad');
+        shown = await api(`/api/review/ships/${id}`);
+      }
     }
-    data.value = await api(`/api/review/ships/${id}`);
+    data.value = shown;
   } catch (e: any) {
     if (e.status === 401) navigateTo(signInUrl.value, { replace: true });
     else failure.value = e.message;
@@ -122,6 +131,9 @@ async function next() {
 }
 
 onMounted(async () => {
+  // Asked for now, used once the sign-in check says this is a reviewer.
+  const first = api(`/api/review/ships/${id}`);
+  first.catch(() => {});
   const { user } = await ready();
   if (!user) {
     navigateTo(signInUrl.value, { replace: true });
@@ -135,12 +147,14 @@ onMounted(async () => {
     const saved = localStorage.getItem('cupid.reviewTab') as Tab | null;
     if (saved && TABS.some(([t]) => t === saved)) select(saved);
   } catch { /* private mode */ }
-  await load();
+  // The queue (for "2 of 5") comes back first, so the bar doesn't change
+  // under the ship once it shows.
+  loadQueue();
+  await load(first);
   if (holdsClaim()) {
     keepClaim();
     window.addEventListener('pagehide', letGo);
   }
-  loadQueue();
 });
 
 // Sending a held ship back to the reviewers (admins only), with a note for

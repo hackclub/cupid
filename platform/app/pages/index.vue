@@ -102,7 +102,9 @@ onMounted(() => {
 });
 
 watch([() => account.value.loaded, user], async ([loaded, u]) => {
-  if (!loaded) return;
+  // The account can be known while the server renders the page, but these
+  // lists are the browser's to ask for (the server's ask has no cookie).
+  if (!loaded || !import.meta.client) return;
   const seq = ++accountSeq;
   showAllGames.value = false;
   if (!u) {

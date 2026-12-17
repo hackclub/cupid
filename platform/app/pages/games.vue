@@ -27,7 +27,8 @@ const text = ref(q.value);
 // (it stays above any games loaded after it), or what to say when there are
 // none.
 const games = ref<any[]>([]);
-const loading = ref(false);
+// Signed in: skeletons from the first paint, as the list is asked for at once.
+const loading = ref(Boolean(account.value.user));
 const loaded = ref(false);
 const error = ref('');
 const gallery = ref<any>(null);

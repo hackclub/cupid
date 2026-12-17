@@ -254,28 +254,27 @@ async function reject(final = false) {
     </div>
     <div class="field" :hidden="!less && !more">
       <label>{{ more ? 'Why more than Hackatime tracked' : 'Deflation justification' }}</label>
-      <span class="hint">{{ more
-        ? `Hackatime tracked ${hoursText(suggested)} for this ship. Say why it deserves more.`
-        : `Why you approved fewer than ${hoursText(suggested)}: what you saw, and what you didn’t count. When in doubt, approve fewer hours.` }}</span>
-      <textarea v-model="form.justification" class="c-input area wide" name="justification" maxlength="2000" />
+      <textarea
+        v-model="form.justification" class="c-input area wide" name="justification" maxlength="2000"
+        :placeholder="more
+          ? `Hackatime tracked ${hoursText(suggested)} for this ship. Say why it deserves more.`
+          : `Why you approved fewer than ${hoursText(suggested)}: what you saw, and what you didn’t count. When in doubt, approve fewer hours.`"
+      />
       <span class="error" data-error-for="justification">{{ errors.justification }}</span>
     </div>
     <div v-if="matches.length" class="field">
       <label>Duplicate justification</label>
-      <span class="hint">This game’s code is already somewhere else (see Duplicates above). Say what this ship adds, in 40 characters or more. It goes to the YSWS database.</span>
-      <textarea v-model="form.duplicateJustification" class="c-input area wide" name="duplicateJustification" maxlength="2000" />
+      <textarea v-model="form.duplicateJustification" class="c-input area wide" name="duplicateJustification" maxlength="2000" placeholder="This game’s code is already somewhere else (see Duplicates above). Say what this ship adds, in 40 characters or more. It goes to the YSWS database." />
       <span class="error" data-error-for="duplicateJustification">{{ errors.duplicateJustification }}</span>
     </div>
     <div class="field">
       <label>Specific technical features</label>
-      <span class="hint">For the YSWS database; the maker doesn’t see it. What took real work, for example realtime multiplayer, procedurally generated levels or save files, not “a fun game”.</span>
-      <textarea v-model="form.features" class="c-input area wide" name="features" maxlength="1000" required placeholder="Realtime multiplayer, procedurally generated levels, save files…" />
+      <textarea v-model="form.features" class="c-input area wide" name="features" maxlength="1000" required placeholder="For the YSWS database; the maker doesn’t see it. What took real work, for example realtime multiplayer, procedurally generated levels or save files, not “a fun game”." />
       <span class="error" data-error-for="features">{{ errors.features }}</span>
     </div>
     <div class="field">
       <label>Justification notes</label>
-      <span class="hint">Internal: the maker never sees them. What you checked, and why the hours fit the work. An approval needs {{ AUDIT_MIN }} characters; they go to the YSWS database as the additional justification.</span>
-      <textarea v-model="form.auditNote" class="c-input area wide" name="auditNote" maxlength="2000" required />
+      <textarea v-model="form.auditNote" class="c-input area wide" name="auditNote" maxlength="2000" required :placeholder="`Internal: the maker never sees them. What you checked, and why the hours fit the work. An approval needs ${AUDIT_MIN} characters; they go to the YSWS database as the additional justification.`" />
       <div class="counter" aria-live="polite">{{ auditLength }} / {{ AUDIT_MIN }} to approve</div>
       <span class="error" data-error-for="auditNote">{{ errors.auditNote }}</span>
     </div>
@@ -341,8 +340,7 @@ async function reject(final = false) {
       </div>
       <div v-if="sendKind" class="field mt-8">
         <label for="hold-reason">{{ sendKind === 'fraud' ? 'What looks like fraud' : 'What an admin should look at' }}</label>
-        <span class="hint">20 characters or more. The maker doesn’t see it: they still see “in review”.</span>
-        <textarea id="hold-reason" v-model="form.reason" class="c-input area wide" name="reason" maxlength="2000" />
+        <textarea id="hold-reason" v-model="form.reason" class="c-input area wide" name="reason" maxlength="2000" placeholder="20 characters or more. The maker doesn’t see it: they still see “in review”." />
         <span class="error" data-error-for="reason">{{ errors.reason || errors.kind }}</span>
         <div class="row mt-8">
           <button type="button" :class="['c-btn', { busy: holding }]" :disabled="holding" @click="hold"><span v-if="holding" class="spinner" aria-hidden="true" />{{ sendKind === 'fraud' ? 'Report it' : 'Send it' }}</button>

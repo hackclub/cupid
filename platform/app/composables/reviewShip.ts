@@ -63,7 +63,10 @@ export function useShipView(data: Ref<any>) {
     if (d.createdAt > ship.createdAt) return ['After this ship', ''];
     if (last && d.createdAt <= last.createdAt) return ['Earlier ship', ''];
     if (d.hours == null) return [`In this ${what}`, 'blue'];
-    return [`${hoursText(Math.max(0, last ? d.hours - last.trackedHours : d.hours))} into this ${what}`, 'blue'];
+    // The Hackatime time since the devlog before it (devlogs come newest first).
+    const prev = data.value.devlogs.find((p: any) => p.createdAt < d.createdAt && p.hours != null);
+    if (!prev) return [`${hoursText(d.hours)} (first devlog)`, 'blue'];
+    return [`${hoursText(Math.max(0, d.hours - prev.hours))} since the last devlog`, 'blue'];
   }
 
   // The duplicate check (src/duplicates.js): what it found, and where it looked.

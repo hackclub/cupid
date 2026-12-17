@@ -63,7 +63,10 @@ async function save() {
     };
     const r = item ? await send(`/api/admin/shop/items/${item.id}`, payload, 'PATCH') : await send('/api/admin/shop/items', payload);
     const file = picture.value?.files?.[0];
-    if (file) await api(`/api/admin/shop/items/${r.item.id}/image`, { method: 'PUT', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file });
+    if (file) {
+      const small = await shopPictureOf(file);
+      await api(`/api/admin/shop/items/${r.item.id}/image`, { method: 'PUT', headers: { 'Content-Type': small.type || 'application/octet-stream' }, body: small });
+    }
     open.value = false;
     emit('saved');
   } catch (err) {

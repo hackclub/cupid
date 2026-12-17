@@ -500,39 +500,34 @@ export async function reviewShip(ctx, id) {
   const { config } = ctx;
   const { user } = await requireReviewer(ctx);
   let ship = await reviewShipRow(id);
-  if (ship.status === 'pending' && (ship.dup_checked_at == null || ship.dup_status === 'error' || Date.now() - ship.dup_checked_at > DUP_RECHECK_MS)) {
-    try {
-      ship = await checkDuplicates(config, ship.id);
-    } catch (e) {
-      console.error(`Duplicate check of ship ${ship.id}: ${e.message}`);
-    }
-  }
-  const game = await getRow(ship.game_id);
-  const owner = await db.get('SELECT * FROM users WHERE id = $1', ship.user_id);
-  let live = null;
-  let liveError = null;
-  if (ship.status === 'pending' && config.hackatime) {
-    try {
-      live = await fetchGameHours(config, ship.game_id);
-    } catch (e) {
-      liveError = e.message;
-    }
-  }
-  const trust = owner ? await trustLevel(config, owner) : null;
-  // The code: what GitHub says now (kept for a few minutes), next to what it said when shipped.
+  const pending = ship.status === 'pending';
+  // Airtable, Hackatime and GitHub are asked at the same time, not one after
+  // another: each can take a second or more. The duplicate check only writes
+  // the ship's duplicate and hold fields, which nothing else here reads.
+  const dupDue = pending && (ship.dup_checked_at == null || ship.dup_status === 'error' || Date.now() - ship.dup_checked_at > DUP_RECHECK_MS);
+  const [game, owner] = await Promise.all([getRow(ship.game_id), db.get('SELECT * FROM users WHERE id = $1', ship.user_id)]);
   const repoUrl = ship.repo_url || game?.github_url || null;
-  const repoNow = repoUrl && ship.status === 'pending' ? await checkRepo(config, repoUrl) : null;
+  let liveError = null;
+  const [checked, live, trust, repoNow, devlogCount, history, otherGames, devlogs, presets] = await Promise.all([
+    dupDue ? checkDuplicates(config, ship.id).catch((e) => { console.error(`Duplicate check of ship ${ship.id}: ${e.message}`); return null; }) : null,
+    pending && config.hackatime ? fetchGameHours(config, ship.game_id).catch((e) => { liveError = e.message; return null; }) : null,
+    owner ? trustLevel(config, owner) : null,
+    // The code: what GitHub says now (kept for a few minutes), next to what it said when shipped.
+    repoUrl && pending ? checkRepo(config, repoUrl) : null,
+    db.get('SELECT COUNT(*) AS n FROM devlogs WHERE game_id = $1', ship.game_id).then((r) => r.n),
+    db.all('SELECT * FROM ships WHERE game_id = $1 AND id <> $2 ORDER BY created_at DESC LIMIT 50', ship.game_id, ship.id),
+    db.all(`SELECT s.*, g.title AS current_title FROM ships s JOIN games g ON g.id = s.game_id
+      WHERE s.user_id = $1 AND s.game_id <> $2 ORDER BY s.created_at DESC LIMIT 20`, ship.user_id, ship.game_id),
+    db.all('SELECT id, body, image_ext, hackatime_seconds, game_version, created_at FROM devlogs WHERE game_id = $1 ORDER BY created_at DESC LIMIT 100', ship.game_id),
+    listPresets(user),
+  ]);
+  if (checked) ship = checked;
   const commits = repoNow?.checked ? repoNow.commits : ship.repo_commits;
-  const devlogCount = (await db.get('SELECT COUNT(*) AS n FROM devlogs WHERE game_id = $1', ship.game_id)).n;
-  const history = await db.all('SELECT * FROM ships WHERE game_id = $1 AND id <> $2 ORDER BY created_at DESC LIMIT 50', ship.game_id, ship.id);
-  const otherGames = await db.all(`SELECT s.*, g.title AS current_title FROM ships s JOIN games g ON g.id = s.game_id
-    WHERE s.user_id = $1 AND s.game_id <> $2 ORDER BY s.created_at DESC LIMIT 20`, ship.user_id, ship.game_id);
-  const devlogs = await db.all('SELECT id, body, image_ext, hackatime_seconds, game_version, created_at FROM devlogs WHERE game_id = $1 ORDER BY created_at DESC LIMIT 100', ship.game_id);
   const counted = Object.keys(parse(ship.breakdown, {}));
   const claimer = claimHolder(ship) ? await db.get('SELECT username, display_name FROM users WHERE id = $1', ship.claimed_by) : null;
   return json({
     ship: shipView(ship, ctx.origin, { full: true }),
-    presets: await listPresets(user),
+    presets,
     claim: claimer ? { by: claimer.display_name, byYou: Boolean(user && ship.claimed_by === user.id), until: ship.claimed_until } : null,
     game: game ? {
       ...publicGame(game, ctx.origin),

@@ -48,6 +48,13 @@ const manage = ref<any>(null);
 const shownCoins = ref(0);
 
 async function load() {
+  // Known from the page (plugins/account.server.ts): the rest is asked for
+  // while the account is asked again for fresh coins.
+  if (account.value.loaded && account.value.user) {
+    await Promise.all([refresh(), render()]);
+    if (!account.value.user) router.replace(signInUrl.value);
+    return;
+  }
   const { user: u } = await refresh();
   if (!u) {
     router.replace(signInUrl.value);

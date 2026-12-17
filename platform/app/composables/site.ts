@@ -90,6 +90,7 @@ let loading: Promise<AccountState> | null = null;
 const CHANNEL = 'cupid-account';
 const SEEN_KEY = 'cupid.account-seen';
 let channel: BroadcastChannel | null = null;
+let noted = false;
 
 function noteSignedIn(username: string | null) {
   let seen: string | null = null;
@@ -103,8 +104,10 @@ function noteSignedIn(username: string | null) {
 }
 
 /**
- * Who's signed in, asked once per visit in the browser (pages show the
- * signed-out state until then): {loaded, user, eligible}. refresh() asks again.
+ * Who's signed in: found while the server renders the page
+ * (plugins/account.server.ts), or else asked once per visit in the browser
+ * (pages show the signed-out state until then): {loaded, user, eligible}.
+ * refresh() asks again.
  */
 export function useAccount() {
   const state = useState<AccountState>('account', () => ({ loaded: false, user: null, eligible: false, via: null }));
@@ -113,6 +116,7 @@ export function useAccount() {
       .then((d) => ({ loaded: true, user: d.user, eligible: Boolean(d.eligible), via: d.via ?? null }))
       .catch(() => ({ loaded: true, user: null, eligible: false, via: null }));
     state.value = await loading;
+    noted = true;
     noteSignedIn(state.value.user?.username ?? null);
     return state.value;
   };
@@ -121,6 +125,12 @@ export function useAccount() {
     channel.addEventListener('message', () => { refresh(); });
   }
   if (import.meta.client && !state.value.loaded && !loading) refresh();
+  // Found while the page was rendered (plugins/account.server.ts): tell the
+  // editor, as refresh() does.
+  else if (import.meta.client && state.value.loaded && !noted) {
+    noted = true;
+    noteSignedIn(state.value.user?.username ?? null);
+  }
   /** Resolves once the account is known. */
   const ready = async () => (state.value.loaded ? state.value : loading ? (state.value = await loading) : refresh());
   return { account: state, refresh, ready };

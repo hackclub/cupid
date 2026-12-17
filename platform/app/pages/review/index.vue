@@ -119,7 +119,7 @@ const DESCRIPTION = 'Make a game in your browser, ship it, and get real things f
       <p><a class="c-btn primary" href="https://nda.hackclub.com" rel="noopener" target="_blank">Sign the NDA at nda.hackclub.com</a></p>
       <p class="fine mt-16">If you have already signed the NDA, it can take a minute to show up. <a href="/review">Reload this page</a>.</p>
     </div>
-    <div v-else-if="!queue && !notice" class="panel"><span class="spinner" /> Loading…</div>
+    <div v-else-if="!queue && !notice" class="hold-screen"><div class="panel"><span class="spinner" /> Loading…</div></div>
     <div v-else-if="queue" class="review-stack">
       <div v-if="home?.stats.total" id="review-stats" class="panel review-stats row">
         <b>Your reviews so far</b>
