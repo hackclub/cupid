@@ -163,7 +163,7 @@ export function formatTime(seconds) {
  *   projectName(): the project's name (Hackatime's "project")
  *   current(): the file you're working on right now: a project path, or null
  *   position(path): where the cursor is in it, {lineno, cursorpos, lines}, or null
- * Returns { saved(path), stop() }: call saved(path) when a file is saved.
+ * Returns { saved(path, {auto}), stop() }: call saved(path) when a file is saved.
  */
 export function startHackatime({ projectName, root, current: currentFile, position = () => null }) {
   let last = { entity: null, time: 0 };
@@ -199,7 +199,8 @@ export function startHackatime({ projectName, root, current: currentFile, positi
   refreshStatus();
 
   return {
-    saved(path) { beat(path, { isWrite: true }); },
+    // An auto save counts as typing, so it doesn't send a heartbeat after every pause.
+    saved(path, { auto = false } = {}) { beat(path, { isWrite: !auto }); },
     stop() {
       if (openProject === projectName) openProject = () => null;
       root.removeEventListener('keydown', onInput, true);

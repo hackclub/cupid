@@ -556,7 +556,7 @@ export function onEditorChange(path) {
   if (!path) return;
   if (settings.get('autoSave') === 'delay') {
     clearTimeout(autoSaveTimer);
-    autoSaveTimer = setTimeout(() => saveAll({ quiet: true }), 1000);
+    autoSaveTimer = setTimeout(() => saveAll({ quiet: true, auto: true }), 1000);
   }
   const wasDirty = state.dirty.has(path);
   const isDirty = parts.editor.getText(path) !== state.saved.get(path);
@@ -571,7 +571,8 @@ export function onCursor(line, col, sel) {
   state.cursor = `Ln ${line}, Col ${col}${sel > 1 ? ` (${sel} cursors)` : ''}`;
 }
 
-async function saveFile(path) {
+/** auto: an auto save while typing, which leaves trailing spaces and the last line alone. */
+async function saveFile(path, { auto = false } = {}) {
   const { editor, assets, tracker } = parts;
   if (assets.has(path)) {
     await assets.save(path);
@@ -579,20 +580,20 @@ async function saveFile(path) {
     return true;
   }
   if (!editor.has(path)) return false;
-  editor.normalize(path, { trim: settings.get('trimWhitespaceOnSave'), finalNewline: settings.get('finalNewlineOnSave') });
+  if (!auto) editor.normalize(path, { trim: settings.get('trimWhitespaceOnSave'), finalNewline: settings.get('finalNewlineOnSave') });
   const text = editor.getText(path);
   await fs.writeFile(state.project.id, path, text);
   const entry = state.entries.get(path);
   if (entry) entry.data = text;
   state.saved.set(path, text);
   state.dirty.delete(path);
-  tracker?.saved(path);
+  tracker?.saved(path, { auto });
   return true;
 }
 
-export async function saveAll({ quiet = false } = {}) {
+export async function saveAll({ quiet = false, auto = false } = {}) {
   const paths = [...state.dirty];
-  for (const p of paths) await saveFile(p);
+  for (const p of paths) await saveFile(p, { auto });
   if (paths.length) {
     parts.tree.render();
     if (!quiet) flashStatus(`Saved ${paths.length} file${paths.length === 1 ? '' : 's'}`);
@@ -1197,6 +1198,7 @@ function commandList() {
     ['Files', [
       { id: 'quickOpen', label: 'Go to file', keys: [[m, 'P']], icon: 'search', run: quickOpen },
       { id: 'symbol', label: 'Go to function in file', keys: [[m, 'Shift', 'O']], icon: 'hash', run: goToSymbol },
+      { id: 'searchFiles', label: 'Search all files', keys: [[m, 'Shift', 'F']], icon: 'search', run: searchAllFiles },
       { id: 'save', label: 'Save', keys: [[m, 'S']], icon: 'save', run: saveActive },
       { id: 'saveAll', label: 'Save all', keys: [[m, 'Shift', 'S']], icon: 'save', run: () => saveAll() },
       { id: 'newFile', label: 'New file', keys: [[alt, 'N']], icon: 'filePlus', run: () => newFile('') },
@@ -1223,6 +1225,8 @@ function commandList() {
       { id: 'zoomIn', label: 'Increase font size', keys: [[m, '=']], run: () => zoomEditor(1) },
       { id: 'zoomOut', label: 'Decrease font size', keys: [[m, '-']], run: () => zoomEditor(-1) },
       { id: 'zoomReset', label: 'Reset font size', keys: [[m, '0']], run: () => zoomEditor(0) },
+      { id: 'rename', label: 'Rename variable', keys: [['F2']], run: () => editorAction('renameAtCursor', 'Put the cursor on a name to rename it') },
+      { id: 'reindent', label: 'Fix indentation', keys: [['Shift', alt, 'F']], run: () => editorAction('reindent') },
       { id: 'comment', label: 'Toggle comment', keys: [[m, '/']] },
       { id: 'complete', label: 'Show suggestions', keys: [['Ctrl', 'Space']] },
       { id: 'selectNext', label: 'Select next match', keys: [[m, 'D']] },
@@ -1308,7 +1312,7 @@ export function onSettingChanged(key, value) {
     case 'autoSave': clearTimeout(autoSaveTimer); break;
     default: break;
   }
-  if (['tabSize', 'insertSpaces', 'wordWrap', 'lineNumbers', 'highlightActiveLine', 'closeBrackets', 'autocomplete', 'showWhitespace'].includes(key)) {
+  if (['tabSize', 'insertSpaces', 'wordWrap', 'lineNumbers', 'highlightActiveLine', 'closeBrackets', 'autocomplete', 'showWhitespace', 'syntaxCheck'].includes(key)) {
     editor?.applySettings(settings.all());
   }
   if (key === 'tabSize' || key === 'insertSpaces') updateIndentStatus();
@@ -1343,6 +1347,63 @@ function goToSymbol() {
     if (m) items.push({ label: m[1] || m[2], hint: `line ${i + 1}`, icon: 'hash', run: () => openFile(path, { line: i + 1, focus: true }) });
   });
   openPicker({ placeholder: `Go to function in ${baseName(path)}`, items, emptyText: 'No functions in this file' });
+}
+
+/** Runs one of the code editor's commands on the open file (from the command palette). */
+function editorAction(name, failText) {
+  const { editor } = parts;
+  if (!state.active || !editor.has(state.active) || typeof editor[name] !== 'function') {
+    flashStatus('Open a code file first');
+    return;
+  }
+  // Let the palette give focus back to the editor first.
+  setTimeout(() => {
+    editor.focus();
+    if (!editor[name]() && failText) flashStatus(failText);
+  }, 0);
+}
+
+const SEARCH_LIMIT = 300;
+
+/** Ctrl+Shift+F: every line in the project's text files that has the query in it (case doesn't matter). */
+function searchAllFiles() {
+  if (!state.project) return;
+  const { editor } = parts;
+  const files = filePaths()
+    .filter((p) => isText(p) && (editor.has(p) || typeof state.entries.get(p)?.data === 'string'))
+    .map((p) => ({ path: p, lines: (editor.has(p) ? editor.getText(p) : state.entries.get(p).data).split(/\r\n|\r|\n/) }));
+  // The open file first.
+  files.sort((a, b) => (b.path === state.active) - (a.path === state.active));
+  const selected = editor.selectedText?.() || '';
+  const search = (q) => {
+    if (!q) return [];
+    const needle = q.toLowerCase();
+    const out = [];
+    for (const { path, lines } of files) {
+      for (let i = 0; i < lines.length && out.length < SEARCH_LIMIT; i++) {
+        const col = lines[i].toLowerCase().indexOf(needle);
+        if (col < 0) continue;
+        const indent = lines[i].length - lines[i].trimStart().length;
+        const label = lines[i].trim().slice(0, 200);
+        const start = col - indent;
+        const marks = [];
+        for (let k = start; k < start + needle.length && k < label.length; k++) marks.push(k);
+        const line = i + 1;
+        out.push({
+          item: {
+            label, hint: `${path}:${line}`, icon: iconFor(path, state.entries.get(path)?.data),
+            run: async () => {
+              await openFile(path, { line, focus: true });
+              editor.selectAt?.(line, col + 1, needle.length);
+            },
+          },
+          marks,
+        });
+      }
+    }
+    return out;
+  };
+  openPicker({ placeholder: 'Search all files', items: [], search, initialQuery: selected, emptyText: 'No matches in this project' });
 }
 
 // ---------------------------------------------------------------------------
@@ -1384,6 +1445,7 @@ export function handleShortcut(e, fromGame = false) {
   if (key === 'F1' || (mod && e.shiftKey && lower === 'p')) { commandPalette(); return true; }
   if (mod && !e.shiftKey && key === ',') { showSettings(); return true; }
   if (mod && e.shiftKey && lower === 'o') { goToSymbol(); return true; }
+  if (mod && e.shiftKey && !e.altKey && lower === 'f') { searchAllFiles(); return true; }
   if (mod && !e.altKey && (key === '=' || key === '+')) { zoomEditor(1); return true; }
   if (mod && !e.altKey && key === '-') { zoomEditor(-1); return true; }
   if (mod && !e.altKey && key === '0') { zoomEditor(0); return true; }

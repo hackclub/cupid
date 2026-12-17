@@ -32,7 +32,8 @@ export const DEFAULTS = {
   hoverDocs: !matchMedia('(hover: none)').matches,
   signatureHelp: matchMedia('(hover: none)').matches ? 'short' : 'full', // 'full' | 'short' | 'off'
   showWhitespace: false,
-  autoSave: 'off',          // 'off' | 'delay' | 'blur'
+  syntaxCheck: true,
+  autoSave: 'delay',        // 'off' | 'delay' | 'blur'
   trimWhitespaceOnSave: true,
   finalNewlineOnSave: true,
   // Running

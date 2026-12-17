@@ -7,11 +7,13 @@
 //   setError(path, marks), clearErrors(), gotoLine(line, col)
 //   (marks: [{ line, message, caller }], caller marking the line that called the function that failed)
 //   applySettings(settings), normalize(path, {trim, finalNewline})
+//   renameAtCursor(), reindent(), selectAt(line, col, length)
 //   focus(), hide(), current, kind
 
 import { h } from './ui.js';
 import { languageOf } from './file-types.js';
 import { docExtensions } from './code-docs.js';
+import { checkLua, luaSymbols, luaIndents } from './lua-syntax.js';
 
 export async function loadCodeMirror(timeoutMs = 15000) {
   const modules = import('./vendor/codemirror.js');
@@ -69,7 +71,7 @@ class CMEditor {
     this.prefs = {
       tabSize: 2, insertSpaces: true, wordWrap: false, lineNumbers: true, highlightActiveLine: true,
       closeBrackets: true, autocomplete: true, showWhitespace: false,
-      hoverDocs: true, signatureHelp: 'full',
+      hoverDocs: true, signatureHelp: 'full', syntaxCheck: true,
     };
 
     const { state: S, view: V, language: L, highlight: H } = cm;
@@ -106,6 +108,40 @@ class CMEditor {
           return V.Decoration.set(ranges, true);
         }
         return tr.docChanged ? deco.map(tr.changes) : deco;
+      },
+      provide: (f) => V.EditorView.decorations.from(f),
+    });
+
+    // The syntax error in a Lua file, checked a moment after typing stops
+    // (lua-syntax.js): a wavy underline, a dashed bar on its line and the
+    // message at the end of the line. Quieter than an error from a run.
+    this.setSyntaxEffect = S.StateEffect.define();
+    const setSyntaxEffect = this.setSyntaxEffect;
+
+    class SyntaxWidget extends V.WidgetType {
+      constructor(message) { super(); this.message = message; }
+      eq(other) { return other.message === this.message; }
+      toDOM() { return h('span', { class: 'cm-syntax-message', title: this.message }, this.message); }
+    }
+
+    this.syntaxField = S.StateField.define({
+      create: () => V.Decoration.none,
+      update(deco, tr) {
+        for (const e of tr.effects) {
+          if (!e.is(setSyntaxEffect)) continue;
+          const err = e.value;
+          if (!err) return V.Decoration.none;
+          const doc = tr.state.doc;
+          const from = Math.min(err.from, doc.length);
+          const to = Math.min(Math.max(err.to, from), doc.length);
+          const line = doc.lineAt(from);
+          const ranges = [V.Decoration.line({ class: 'cm-syntax-line' }).range(line.from)];
+          if (to > from) ranges.push(V.Decoration.mark({ class: 'cm-syntax-error', attributes: { title: err.message } }).range(from, to));
+          ranges.push(V.Decoration.widget({ widget: new SyntaxWidget(err.message), side: 1 }).range(line.to));
+          return V.Decoration.set(ranges, true);
+        }
+        // An edit makes the old mark stale: drop it until the next check.
+        return tr.docChanged ? V.Decoration.none : deco;
       },
       provide: (f) => V.EditorView.decorations.from(f),
     });
@@ -190,6 +226,9 @@ class CMEditor {
       '.cm-error-widget': { margin: '2px 0 6px', padding: '6px 10px 6px 12px', borderLeft: '4px solid var(--red)', backgroundColor: 'var(--error-widget-bg)', color: 'var(--error-fg)', fontFamily: 'var(--font-mono)', fontSize: '12px', whiteSpace: 'pre-wrap', borderRadius: '0' },
       // The line that called the function that failed: the same red, quieter.
       '.cm-error-line.cm-error-caller': { backgroundColor: 'color-mix(in srgb, var(--red) 5%, transparent)', boxShadow: 'inset 4px 0 0 color-mix(in srgb, var(--red) 55%, transparent)' },
+      '.cm-syntax-line': { boxShadow: 'inset 4px 0 0 color-mix(in srgb, var(--red) 55%, transparent)' },
+      '.cm-syntax-error': { textDecoration: 'underline wavy var(--red)', textDecorationSkipInk: 'none', textUnderlineOffset: '3px' },
+      '.cm-syntax-message': { marginLeft: '2em', color: 'var(--error-fg)', fontFamily: 'var(--font-ui)', fontSize: '12px', opacity: '0.85', whiteSpace: 'pre' },
       '.cm-error-widget.cm-error-caller': { borderLeft: '4px dashed color-mix(in srgb, var(--red) 55%, transparent)', backgroundColor: 'transparent', color: 'var(--fg-muted)' },
     });
 
@@ -236,14 +275,20 @@ class CMEditor {
         C.indentWithTab,
         { key: 'Mod-g', run: Se.gotoLine },
         { key: 'Mod-h', run: Se.openSearchPanel },
+        { key: 'F2', run: () => this.renameAtCursor() },
+        { key: 'Shift-Alt-f', run: () => this.reindent() },
       ]),
       this.errorField,
+      this.syntaxField,
       this.theme,
       lang ? this.languages[lang] : [],
       lang === 'lua' ? docExtensions(this.cm, () => this.docs, () => ({ path: this.current }), () => this.prefs) : [],
       V.EditorView.updateListener.of((u) => {
         this.findAsYouType(u);
-        if (u.docChanged) this.opts.onChange?.(this.current);
+        if (u.docChanged) {
+          this.opts.onChange?.(this.current);
+          this.scheduleSyntaxCheck();
+        }
         if (u.docChanged || u.selectionSet) this.reportCursor(u.state);
       }),
     ];
@@ -275,6 +320,7 @@ class CMEditor {
     const keys = Object.keys(this.prefs);
     if (keys.every((k) => this.prefs[k] === s[k])) return;
     for (const k of keys) if (k in s) this.prefs[k] = s[k];
+    this.scheduleSyntaxCheck(0);
     this.stash();
     for (const [path, st] of this.states) {
       const next = st.update({ effects: this.prefsCompartment.reconfigure(this.prefExtensions(path)) }).state;
@@ -346,6 +392,7 @@ class CMEditor {
     this.view.setState(this.states.get(path));
     this.view.dom.hidden = false;
     this.reportCursor(this.view.state);
+    this.scheduleSyntaxCheck(0);
     if (this.scrollPositions?.has(path)) {
       const top = this.scrollPositions.get(path);
       requestAnimationFrame(() => { this.view.scrollDOM.scrollTop = top; });
@@ -411,6 +458,101 @@ class CMEditor {
       this.current = to;
       this.view.setState(fresh);
     }
+  }
+
+  /** Checks the open Lua file for a syntax error once typing has stopped for `delay` ms. */
+  scheduleSyntaxCheck(delay = 700) {
+    clearTimeout(this.syntaxTimer);
+    this.syntaxTimer = setTimeout(() => this.checkSyntax(), delay);
+  }
+
+  checkSyntax() {
+    const path = this.current;
+    if (!path) return;
+    const st = this.view.state;
+    const err = this.prefs.syntaxCheck && languageOf(path) === 'lua' ? checkLua(st.doc.toString()) : null;
+    const old = st.field(this.syntaxField).size > 0;
+    if (!err && !old) return;
+    this.view.dispatch({ effects: this.setSyntaxEffect.of(err) });
+  }
+
+  /**
+   * F2: puts a cursor on every use of the variable under the cursor, so that
+   * typing renames all of them. Lua files go by scope (another local with
+   * the same name stays as it is); other files by whole word.
+   */
+  renameAtCursor() {
+    if (!this.current) return false;
+    const view = this.view;
+    const st = view.state;
+    const head = st.selection.main.head;
+    const word = st.wordAt(head);
+    if (!word) return false;
+    let ranges = [];
+    let byName = false;
+    if (languageOf(this.current) === 'lua') {
+      const { names, error } = luaSymbols(st.doc.toString());
+      byName = !!error;
+      const at = names.find((n) => n.from <= head && head <= n.to && n.from === word.from);
+      if (!at) return false;
+      ranges = names.filter((n) => n.id === at.id);
+    } else {
+      const text = st.sliceDoc(word.from, word.to);
+      const re = new RegExp(`(?<![\\w$])${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$])`, 'g');
+      for (const m of st.doc.toString().matchAll(re)) ranges.push({ from: m.index, to: m.index + text.length });
+    }
+    if (!ranges.length) return false;
+    const { EditorSelection } = this.cm.state;
+    const main = Math.max(0, ranges.findIndex((r) => r.from === word.from));
+    view.dispatch({ selection: EditorSelection.create(ranges.map((r) => EditorSelection.range(r.from, r.to)), main), userEvent: 'select' });
+    const status = ranges.length === 1 ? 'Type the new name' : `Type the new name for all ${ranges.length} uses · Esc when done`;
+    this.opts.onStatus?.(byName ? `${status} (by name: the file has a syntax error)` : status);
+    return true;
+  }
+
+  /** Shift+Alt+F: indents every line of the file by the code's structure (not inside [[long strings]]). */
+  reindent() {
+    if (!this.current) return false;
+    const L = this.cm.language;
+    const view = this.view;
+    const st = view.state;
+    const lua = languageOf(this.current) === 'lua' ? luaIndents(st.doc.toString()) : null;
+    if (!lua) L.ensureSyntaxTree(st, st.doc.length, 1000);
+    const changes = [];
+    for (let n = 1; n <= st.doc.lines; n++) {
+      const line = st.doc.line(n);
+      if (!/\S/.test(line.text)) continue;
+      const want = lua ? (lua[n - 1] == null ? null : lua[n - 1] * L.getIndentUnit(st)) : L.getIndentation(st, line.from);
+      if (want == null) continue;
+      const current = /^[ \t]*/.exec(line.text)[0];
+      const next = L.indentString(st, want);
+      if (current !== next) changes.push({ from: line.from, to: line.from + current.length, insert: next });
+    }
+    if (!changes.length) {
+      this.opts.onStatus?.('The indentation is already right');
+      return true;
+    }
+    view.dispatch({ changes, userEvent: 'input.indent' });
+    this.opts.onStatus?.(`Fixed the indentation of ${changes.length} line${changes.length === 1 ? '' : 's'}`);
+    return true;
+  }
+
+  /** The selected text when it's on one line (to search for), else ''. */
+  selectedText() {
+    if (!this.current) return '';
+    const { from, to } = this.view.state.selection.main;
+    const text = this.view.state.sliceDoc(from, to);
+    return text.includes('\n') ? '' : text.trim();
+  }
+
+  /** Selects `length` characters from line/col (from 1), and scrolls there. */
+  selectAt(line, col, length) {
+    const doc = this.view.state.doc;
+    const l = doc.line(Math.max(1, Math.min(line, doc.lines)));
+    const from = Math.min(l.to, l.from + Math.max(0, col - 1));
+    const to = Math.min(l.to, from + length);
+    this.view.dispatch({ selection: { anchor: from, head: to }, effects: this.cm.view.EditorView.scrollIntoView(from, { y: 'center' }) });
+    this.view.focus();
   }
 
   setError(path, marks) {

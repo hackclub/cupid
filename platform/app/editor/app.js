@@ -110,7 +110,7 @@ async function init(root) {
   parts.runner.prepare(runQuery()); // the engine loads while the editor does
   preloadCupid(); // cupid.lua too, while this deploy's copy is on the server (cupid-lib.js)
 
-  parts.editor = await createEditor($('#editor-host'), { onChange: onEditorChange, onCursor });
+  parts.editor = await createEditor($('#editor-host'), { onChange: onEditorChange, onCursor, onStatus: flashStatus });
   attachCompletions();
   applyAllSettings();
   settings.onChange(onSettingChanged);

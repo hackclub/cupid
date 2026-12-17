@@ -36,10 +36,11 @@ function rank(items, q) {
 
 /**
  * items: [{label, hint?, icon?, keys?: [[...combo], ...], run()}]
+ * search: optional (query) => [{item, marks}], for lists that depend on the query
  * Items keep their order when the query is empty (put recent ones first).
  * Resolves with null when the dialog closes (an item runs just after).
  */
-export function openPicker({ placeholder, items, emptyText = 'No matches', initialQuery = '' }) {
+export function openPicker({ placeholder, items, emptyText = 'No matches', initialQuery = '', search = null }) {
   const body = document.createElement('div');
   let finish = null;
   const app = createApp(PalettePicker, {
@@ -47,7 +48,8 @@ export function openPicker({ placeholder, items, emptyText = 'No matches', initi
     items,
     emptyText,
     initialQuery,
-    rank,
+    // search(query) → [{item, marks}] replaces the fuzzy match (Search all files).
+    rank: search ? (_, q) => search(q) : rank,
     onChoose: (item) => {
       finish?.(null);
       // Let the dialog close (and give focus back) before running the action.

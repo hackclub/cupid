@@ -33,6 +33,7 @@ function buildSections(shortcutGroups) {
         { key: 'wordWrap', label: 'Word wrap', desc: 'Wrap long lines so that they fit the width of the editor (Alt+Z).', control: switchControl() },
         { key: 'lineNumbers', label: 'Line numbers', control: switchControl() },
         { key: 'highlightActiveLine', label: 'Highlight the current line', control: switchControl() },
+        { key: 'syntaxCheck', label: 'Show syntax errors while you type', desc: 'Marks Lua code that can\'t run, such as a missing end, before you run the game.', keywords: 'lint error check', control: switchControl() },
         { key: 'showWhitespace', label: 'Show whitespace', desc: 'Show a dot for each space and an arrow for each tab.', control: switchControl() },
         { key: 'closeBrackets', label: 'Close brackets and quotes automatically', control: switchControl() },
         { key: 'autocomplete', label: 'Show suggestions while you type', desc: 'Suggests names from the LÖVE API, Lua keywords and names from your files. You can always press Ctrl+Space to show suggestions.', control: switchControl() },
