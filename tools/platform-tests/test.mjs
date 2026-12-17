@@ -1624,6 +1624,23 @@ async function tests() {
     assert.equal(r.data.owner.hackatimeTrust, 'blue');
     assert.equal(r.data.ship.note, 'Try the second level.');
   });
+  await test('each reviewer keeps their own feedback presets', async () => {
+    const presets = async (who) => (await call('GET', `/api/review/ships/${ship.id}`, who)).data.presets;
+    assert.deepEqual(await presets({ session: rev.session }), []);
+    let r = await call('PUT', '/api/review/presets', { session: rev.session, body: { presets: [{ label: 'Crash', body: 'It crashes on start.\r\n' }, { body: 'Nice art!' }] } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const saved = [{ label: 'Crash', body: 'It crashes on start.' }, { label: '', body: 'Nice art!' }];
+    assert.deepEqual(await presets({ session: rev.session }), saved);
+    assert.deepEqual(await presets({ session: rev2.session }), []);
+    // A preset needs its text; saving again replaces the list.
+    r = await call('PUT', '/api/review/presets', { session: rev.session, body: { presets: [{ label: 'Empty', body: ' ' }] } });
+    assert.equal(r.status, 422);
+    assert.equal(r.data.field, 'preset-0-body');
+    assert.deepEqual(await presets({ session: rev.session }), saved);
+    assert.equal((await call('PUT', '/api/review/presets', { session: rev.session, body: { presets: [] } })).status, 200);
+    assert.deepEqual(await presets({ session: rev.session }), []);
+    assert.equal((await call('PUT', '/api/review/presets', { session: ada.session, body: { presets: [] } })).status, 403);
+  });
   await test('admins get the maker’s projects in Telescreen, and other reviewers don’t', async () => {
     const telescreen = async (who) => (await call('GET', `/api/review/ships/${ship.id}`, who)).data.telescreenUrl;
     // The stand-in's Hackatime IDs aren't numeric, like real ones are: no link.

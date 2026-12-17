@@ -42,7 +42,7 @@ import { ensureGamePushed } from './githubrepos.js';
 import { hoursOf as hours } from './hours.js';
 import { describeMatch, findDuplicates } from './duplicates.js';
 import { loopsDue } from './loops.js';
-import { addDirectReview, addPendingReview, closeReview, pendingReview, pendingView, readCheck, returnReview, reviewHome } from './reviews.js';
+import { addDirectReview, addPendingReview, closeReview, listPresets, pendingReview, pendingView, readCheck, returnReview, reviewHome, savePresets } from './reviews.js';
 
 const SURVEY_MAX = 500;
 const FEATURES_MAX = 1000;
@@ -534,6 +534,7 @@ export async function reviewShip(ctx, id) {
   const claimer = claimHolder(ship) ? await db.get('SELECT username, display_name FROM users WHERE id = $1', ship.claimed_by) : null;
   return json({
     ship: shipView(ship, ctx.origin, { full: true }),
+    presets: await listPresets(user),
     claim: claimer ? { by: claimer.display_name, byYou: Boolean(user && ship.claimed_by === user.id), until: ship.claimed_until } : null,
     game: game ? {
       ...publicGame(game, ctx.origin),
@@ -902,6 +903,7 @@ export async function shipsOf(userId, origin, limit = 100) {
 
 /** GET /api/review/home: the reviewer's own page (src/reviews.js). */
 export const reviewerHome = (ctx) => reviewHome(ctx, { requireReviewer, isAdmin });
+export const saveReviewPresets = (ctx) => savePresets(ctx, { requireReviewer });
 
 /** POST /api/review/ships/<id>/return: an admin puts a reviewed ship back in the queue. */
 export const returnReviewedShip = (ctx, id) => returnReview(ctx, id, {

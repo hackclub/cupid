@@ -44,7 +44,7 @@ import {
 } from './games.js';
 import { listComments, postComment, deleteComment, reportComment, likeComment } from './comments.js';
 import { listGameDevlogs, listDevlogs, postDevlog, deleteDevlog, getDevlogImage } from './devlogs.js';
-import { shipGame, listGameShips, getShipFile, getShipScreenshot, backfillShipScreenshots, reviewQueue, reviewShip, claimShip, releaseShip, approveShip, rejectShip, holdShip, unholdShip, reviewerHome, returnReviewedShip } from './ships.js';
+import { shipGame, listGameShips, getShipFile, getShipScreenshot, backfillShipScreenshots, reviewQueue, reviewShip, claimShip, releaseShip, approveShip, rejectShip, holdShip, unholdShip, reviewerHome, returnReviewedShip, saveReviewPresets } from './ships.js';
 import {
   listShop, getItemImage, orderItem, pinItem,
   adminShop, adminCreateItem, adminUpdateItem, adminItemImage, adminDeleteItem,
@@ -154,6 +154,7 @@ const API = [
 
   ['GET', /^\/api\/review\/queue$/, reviewQueue],
   ['GET', /^\/api\/review\/home$/, reviewerHome],
+  ['PUT', /^\/api\/review\/presets$/, saveReviewPresets],
   ['GET', new RegExp(`^/api/review/ships/${NUM}$`), reviewShip],
   ['POST', new RegExp(`^/api/review/ships/${NUM}/claim$`), claimShip],
   ['POST', new RegExp(`^/api/review/ships/${NUM}/release$`), releaseShip],

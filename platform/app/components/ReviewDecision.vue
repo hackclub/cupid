@@ -99,16 +99,44 @@ const CHECKS = [
 const checked = reactive<Record<string, boolean>>({});
 const allChecked = computed(() => CHECKS.every((c) => checked[c.key]));
 
-// Common reasons to send a ship back: each adds its sentence to the feedback.
-const REASONS = [
-  'The game doesn’t start, or crashes.',
-  'The devlogs don’t explain the hours.',
-  'Some of the code isn’t in the repository.',
-  'It’s too close to the tutorial or the game it remixes.',
-  'Try again with a screenshot of the running game.',
-];
+// The reviewer's own feedback presets (src/reviews.js, only they see them):
+// each button adds its text to the feedback, which they can still change.
+type Preset = { label: string; body: string };
+const presets = ref<Preset[]>(props.data.presets || []);
+const editingPresets = ref(false);
+const presetDraft = ref<Preset[]>([]);
+const savingPresets = ref(false);
+const presetError = ref('');
 function addReason(r: string) {
   form.feedback = form.feedback.trim() ? `${form.feedback.trim()} ${r}` : r;
+}
+function editPresets() {
+  if (editingPresets.value) {
+    editingPresets.value = false;
+    return;
+  }
+  presetDraft.value = presets.value.map((p) => ({ ...p }));
+  if (!presetDraft.value.length) presetDraft.value.push({ label: '', body: '' });
+  presetError.value = '';
+  editingPresets.value = true;
+}
+async function savePresets() {
+  if (savingPresets.value) return;
+  // Rows left blank go; the rest keep their places, so an error's field names the right row.
+  presetDraft.value = presetDraft.value.filter((p) => p.label.trim() || p.body.trim());
+  presetError.value = '';
+  try {
+    const r = await busy(savingPresets, () => send<{ presets: Preset[] }>('/api/review/presets', { presets: presetDraft.value }, 'PUT'));
+    presets.value = r.presets;
+    editingPresets.value = false;
+    toast('Presets saved.', 'good');
+  } catch (err: any) {
+    presetError.value = err?.message || String(err);
+    await nextTick();
+    const input = err?.data?.field ? (formEl.value?.elements.namedItem(err.data.field) as HTMLElement | null) : null;
+    replay(input || formEl.value, 'c-nope');
+    input?.focus();
+  }
 }
 
 const less = computed(() => hrs.value < suggested - 0.05);
@@ -254,7 +282,28 @@ async function reject(final = false) {
     <div class="field">
       <label>Feedback for the maker</label>
       <textarea v-model="form.feedback" class="c-input area wide" name="feedback" maxlength="2000" placeholder="What did you like? What should they try next? Feedback is required if the ship needs changes." />
-      <div class="row reasons"><span class="fine">Needs changes?</span><button v-for="r in REASONS" :key="r" type="button" class="c-btn small" @click="addReason(r)">{{ r }}</button></div>
+      <div class="row reasons">
+        <span class="fine">Your presets:</span>
+        <button v-for="(p, i) in presets" :key="i" type="button" class="c-btn small preset" :title="p.body" @click="addReason(p.body)">{{ p.label || p.body }}</button>
+        <span v-if="!presets.length" class="fine subtle">none yet</span>
+        <button type="button" class="c-btn small ghost" :aria-expanded="String(editingPresets)" aria-controls="preset-editor" @click="editPresets">{{ presets.length ? 'Edit presets' : 'Add presets' }}</button>
+      </div>
+      <div v-if="editingPresets" id="preset-editor" class="preset-editor">
+        <p class="hint">Only you see these. Each one becomes a button that adds its text to the feedback.</p>
+        <div v-for="(p, i) in presetDraft" :key="i" class="preset-row">
+          <input v-model="p.label" class="c-input" :name="`preset-${i}-label`" maxlength="60" placeholder="Button name (optional)" @keydown.enter.prevent>
+          <textarea v-model="p.body" class="c-input area" :name="`preset-${i}-body`" maxlength="2000" placeholder="The text it adds" />
+          <button type="button" class="c-btn small ghost" @click="presetDraft.splice(i, 1)">Remove</button>
+        </div>
+        <div class="row">
+          <button type="button" class="c-btn small" @click="presetDraft.push({ label: '', body: '' })">Add a preset</button>
+          <button v-if="form.feedback.trim()" type="button" class="c-btn small" @click="presetDraft.push({ label: '', body: form.feedback.trim() })">Add the feedback above</button>
+          <div class="grow" />
+          <button type="button" class="c-btn small ghost" @click="editingPresets = false">Cancel</button>
+          <button type="button" :class="['c-btn', 'small', { busy: savingPresets }]" :disabled="savingPresets" @click="savePresets"><span v-if="savingPresets" class="spinner" aria-hidden="true" />Save presets</button>
+        </div>
+        <p class="error">{{ presetError }}</p>
+      </div>
       <CharCounter :value="form.feedback" :max="2000" />
       <span class="error" data-error-for="feedback">{{ errors.feedback }}</span>
     </div>

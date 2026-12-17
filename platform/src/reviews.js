@@ -21,7 +21,7 @@ import { HttpError, json, readJson } from './http.js';
 import { db } from './db.js';
 import { addEntry } from './ledger.js';
 import { logAction } from './log.js';
-import { LIMITS, cleanText } from './validate.js';
+import { LIMITS, cleanLine, cleanText } from './validate.js';
 import { notify, notifyReviewPaid } from './notifications.js';
 import { hoursOf as hours } from './hours.js';
 
@@ -217,4 +217,42 @@ export function pendingView(review, user, admin) {
     createdAt: review.created_at,
     ...(admin || yours ? { draft: parse(review.draft, {}) } : {}),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Feedback presets: each reviewer's own buttons under the feedback box
+// (migrations/0026). The review page gets them with the ship, and saving
+// replaces the whole list in one go.
+
+const PRESETS_MAX = 30;
+const PRESET_LABEL_MAX = 60;
+
+const presetView = (r) => ({ label: r.label, body: r.body });
+
+/** A reviewer's presets in their order ([] for the admin token, which has no account). */
+export async function listPresets(user) {
+  if (!user) return [];
+  return (await db.all('SELECT label, body FROM review_presets WHERE user_id = $1 ORDER BY sort_order, id', user.id)).map(presetView);
+}
+
+/** PUT /api/review/presets {presets: [{label, body}]}: replaces the reviewer's list. */
+export async function savePresets(ctx, { requireReviewer }) {
+  const { user } = await requireReviewer(ctx);
+  if (!user) throw new HttpError(400, 'Presets belong to a reviewer’s account, so sign in to save them.');
+  const body = await readJson(ctx.request);
+  const list = Array.isArray(body?.presets) ? body.presets : null;
+  if (!list) throw new HttpError(422, 'Send the presets as a list.', { field: 'presets' });
+  if (list.length > PRESETS_MAX) throw new HttpError(422, `You can keep ${PRESETS_MAX} presets at most.`, { field: 'presets' });
+  const clean = list.map((p, i) => ({
+    label: cleanLine(`preset-${i}-label`, p?.label ?? '', PRESET_LABEL_MAX, { required: false, label: 'preset’s name', words: false }),
+    body: cleanText(`preset-${i}-body`, p?.body ?? '', LIMITS.feedback, { required: true, label: 'preset’s text', words: false }),
+  }));
+  const now = Date.now();
+  await db.tx(async () => {
+    await db.run('DELETE FROM review_presets WHERE user_id = $1', user.id);
+    for (const [i, p] of clean.entries()) {
+      await db.run('INSERT INTO review_presets (user_id, label, body, sort_order, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $5)', user.id, p.label, p.body, i, now);
+    }
+  });
+  return json({ presets: clean });
 }
