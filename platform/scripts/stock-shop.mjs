@@ -91,6 +91,7 @@ const ITEMS = [
   ['Raspberry Pi Zero 2 W', 'A tiny Linux computer with Wi-Fi.', 15, 'parcel', { color: 'green' }],
   ['ESP32 starter kit', 'Board with sensors, buttons, LEDs and wires.', 25, 'parcel', { color: 'green' }],
   ['Pinecil', 'Compact USB-C soldering iron.', 26, 'parcel', { color: 'yellow' }],
+  ['Blåhaj', 'Smol Blåhaj to cuddle on your darkest of days', 30, 'parcel', { color: 'blue', picture: 'blahaj' }],
   ['Drawing tablet', 'Small pen tablet (UGEE or Huion).', 40, 'parcel', { color: 'yellow' }],
   ['Logitech G305', 'A wireless gaming mouse.', 40, 'parcel', { color: 'blue' }],
   ['8BitDo SN30 Pro', 'Wireless gamepad.', 45, 'parcel', { color: 'violet', picture: '8bitdo-controller', formerly: '8BitDo controller' }],
