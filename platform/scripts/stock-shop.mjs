@@ -100,6 +100,7 @@ const ITEMS = [
   ['Raspberry Pi 5 (4 GB)', 'Single-board Linux computer.', 60, 'parcel', { color: 'green', picture: 'raspberry-pi-5', formerly: 'Raspberry Pi 5' }],
   ['CMF Buds 2 Plus', 'Wireless earbuds with noise cancelling.', 60, 'parcel', { color: 'pink' }],
   ['Anbernic RG35XX', 'Retro handheld that also runs LÖVE games.', 65, 'parcel', { color: 'violet' }],
+  ['Anbernic RG SP', 'Flip-open retro handheld that also runs LÖVE games.', 65, 'parcel', { color: 'violet' }],
   ['Aula F75', 'A 75% mechanical keyboard.', 70, 'parcel', { color: 'blue' }],
   ['Logitech MX Master 3S', 'Ergonomic wireless mouse.', 100, 'parcel', { color: 'blue' }],
   ['Sony WH-CH720N', 'Wireless headphones with noise cancelling.', 100, 'parcel', { color: 'pink' }],
