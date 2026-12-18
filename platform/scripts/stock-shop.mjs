@@ -95,6 +95,8 @@ const ITEMS = [
   ['Blåhaj', 'Smol Blåhaj to cuddle with when you’re sleepy', 13, 'parcel', { color: 'blue', picture: 'blahaj' }],
   ['Drawing tablet', 'Small pen tablet (UGEE or Huion).', 40, 'parcel', { color: 'yellow' }],
   ['Logitech G305', 'A wireless gaming mouse.', 40, 'parcel', { color: 'blue' }],
+  ['Snowsky Echo Nano', 'Pocket music player for your own files.', 50, 'parcel', { color: 'blue' }],
+  ['Snowsky Echo Mini', 'Music player styled like a cassette.', 60, 'parcel', { color: 'blue' }],
 
   ['Raspberry Pi 5 (4 GB)', 'Single-board Linux computer.', 60, 'parcel', { color: 'green', picture: 'raspberry-pi-5', formerly: 'Raspberry Pi 5' }],
   ['CMF Buds 2 Plus', 'Wireless earbuds with noise cancelling.', 60, 'parcel', { color: 'pink' }],
