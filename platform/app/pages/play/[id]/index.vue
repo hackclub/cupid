@@ -368,7 +368,7 @@ const reportOpen = ref(false);
         </div>
         <aside id="side" class="side" :hidden="Boolean(game && !game.yours)">
           <template v-if="game?.yours">
-            <PlayShipBox :key="`ship-${sideKey}`" :game="game" :config="config" :screenshot="screenshotOfGame" @shipped="loadTimeline" @need-game="playForScreenshot('Ship this version')" @cover="(url) => (game.thumbnail = url)" />
+            <PlayShipBox :key="`ship-${sideKey}`" :game="game" :config="config" :screenshot="screenshotOfGame" @shipped="loadTimeline" @withdrawn="loadTimeline" @need-game="playForScreenshot('Ship this version')" @cover="(url) => (game.thumbnail = url)" />
             <PlaySettings
               :key="`settings-${sideKey}`"
               :game="game"

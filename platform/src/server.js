@@ -44,7 +44,7 @@ import {
 } from './games.js';
 import { listComments, postComment, deleteComment, reportComment, likeComment } from './comments.js';
 import { listGameDevlogs, listDevlogs, postDevlog, deleteDevlog, getDevlogImage } from './devlogs.js';
-import { shipGame, listGameShips, getShipFile, getShipScreenshot, backfillShipScreenshots, reviewQueue, reviewShip, claimShip, releaseShip, approveShip, rejectShip, holdShip, unholdShip, reviewerHome, returnReviewedShip, saveReviewPresets } from './ships.js';
+import { shipGame, withdrawShip, listGameShips, getShipFile, getShipScreenshot, backfillShipScreenshots, reviewQueue, reviewShip, claimShip, releaseShip, approveShip, rejectShip, holdShip, unholdShip, reviewerHome, returnReviewedShip, saveReviewPresets } from './ships.js';
 import {
   listShop, getItemImage, orderItem, pinItem,
   adminShop, adminCreateItem, adminUpdateItem, adminItemImage, adminDeleteItem,
@@ -103,6 +103,7 @@ const API = [
   ['POST', new RegExp(`^/api/games/${ID}/devlogs$`), postDevlog],
   ['GET', new RegExp(`^/api/games/${ID}/ships$`), listGameShips],
   ['POST', new RegExp(`^/api/games/${ID}/ships$`), shipGame],
+  ['DELETE', new RegExp(`^/api/games/${ID}/ships/${NUM}$`), withdrawShip],
   ['GET', new RegExp(`^/api/games/${ID}/ships/${NUM}/[^/]+\\.love$`), getShipFile],
   ['GET', new RegExp(`^/api/games/${ID}/ships/${NUM}/screenshot\\.(?:png|jpg|gif|webp)$`), getShipScreenshot],
   ['GET', new RegExp(`^/api/games/${ID}/[^/]+\\.love$`), getGameFile],

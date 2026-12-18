@@ -3,9 +3,10 @@
 // the last one got), the new time against what a ship needs, what's still
 // missing (a devlog since the last approved ship, among others), and the
 // ship dialog (a screenshot of the running game for the YSWS database, and a
-// short survey). Shipping lists the game in the gallery.
+// short survey). Shipping lists the game in the gallery. A ship that no
+// reviewer has got to yet can be withdrawn (the server says if it can't).
 const props = defineProps<{ game: any; config: any; screenshot: () => Promise<Blob | null> }>();
-const emit = defineEmits<{ shipped: []; 'need-game': []; cover: [url: string] }>();
+const emit = defineEmits<{ shipped: []; withdrawn: []; 'need-game': []; cover: [url: string] }>();
 const route = useRoute();
 const router = useRouter();
 const { refresh } = useAccount();
@@ -73,6 +74,27 @@ onMounted(() => {
     router.replace({ query: {} });
   }
 });
+
+// Withdrawing the waiting ship.
+const withdrawOpen = ref(false);
+const withdrawing = ref(false);
+
+async function withdraw() {
+  if (!pending.value) return;
+  withdrawing.value = true;
+  try {
+    await api(`/api/games/${props.game.id}/ships/${pending.value.id}`, { method: 'DELETE' });
+    withdrawOpen.value = false;
+    toast('Ship withdrawn. You can ship again whenever you’re ready.', 'good');
+    await load();
+    emit('withdrawn');
+  } catch (e: any) {
+    withdrawOpen.value = false;
+    toast(e.message, 'bad');
+  } finally {
+    withdrawing.value = false;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // The ship dialog
@@ -168,6 +190,7 @@ async function ship() {
       <h2>{{ pending ? 'Waiting for review' : rejected ? 'Rejected' : 'Ship it' }}</h2>
       <template v-if="pending">
         <p class="mt-8">You shipped {{ hoursText(pending.hours) }} of new time {{ timeAgo(pending.createdAt) }}. A reviewer will play it soon.</p>
+        <p class="mt-8"><button type="button" class="c-btn small ghost" @click="withdrawOpen = true">Withdraw ship</button></p>
       </template>
       <div v-else-if="rejected" class="notice bad mt-8"><b>An admin rejected this game, so you can’t ship it again. Reason: </b>{{ rejected.feedback || '' }}</div>
       <div v-else-if="user?.hackatimeBanned" class="notice bad mt-8">Hackatime has banned your account, so you can’t ship games or order from the shop here.</div>
@@ -192,6 +215,13 @@ async function ship() {
       </template>
     </template>
 
+    <AppDialog v-model:open="withdrawOpen" title="Withdraw this ship?">
+      <p>It leaves the review queue. Your hours and devlogs stay, so you can ship again later.</p>
+      <template #foot>
+        <button type="button" class="c-btn ghost" @click="withdrawOpen = false">Keep it</button>
+        <button type="button" :class="['c-btn', 'danger', { busy: withdrawing }]" :disabled="withdrawing" @click="withdraw"><span v-if="withdrawing" class="spinner" aria-hidden="true" />Withdraw ship</button>
+      </template>
+    </AppDialog>
     <AppDialog ref="dlg" v-model:open="shipOpen" title="Ship this version?" @submit="ship">
       <p class="muted">A reviewer will play this exact version and read your devlogs when checking your hours. Shipping also lists your game in the gallery and on your profile. You can keep working while you wait.</p>
       <div class="field">

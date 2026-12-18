@@ -29,7 +29,7 @@ import { requireNda } from './nda.js';
 import { getRow, isOwner, isStaff, ownedRow, publicGame, slug, visibleRow } from './games.js';
 import { fetchGameHours, projectsOf, trustLevel } from './hackatime.js';
 import { fetchIdentity, hasFullAddress } from './hackclub.js';
-import { discard, fileOf, save, serveFile, stage, stageCopy } from './storage.js';
+import { discard, fileOf, save, serveFile, stage, stageCopy, sweepSoon } from './storage.js';
 import { addEntry } from './ledger.js';
 import { logAction } from './log.js';
 import { LIMITS, cleanText, inspectImage } from './validate.js';
@@ -309,6 +309,36 @@ export async function listGameShips(ctx, id) {
       return v;
     }),
   });
+}
+
+/**
+ * DELETE /api/games/<id>/ships/<ship>: its maker takes a ship back before
+ * anyone has reviewed it. It's deleted outright, with its copy of the game
+ * and its screenshot: nothing was awarded or sent to the YSWS database, and
+ * the game can ship again (with the same hours). Not once a reviewer has it
+ * open or has decided it, and not while it's held for an admin. A game
+ * that was never shipped before leaves the gallery again.
+ */
+export async function withdrawShip(ctx, id, shipId) {
+  const { user } = await ownedRow(ctx, id, { editor: false });
+  const now = Date.now();
+  const gone = await db.tx(async () => {
+    const ship = await db.get('SELECT * FROM ships WHERE id = $1 AND game_id = $2 FOR UPDATE', Number(shipId), id);
+    if (!ship) throw new HttpError(404, 'That ship doesn’t exist.');
+    if (ship.status !== 'pending') throw new HttpError(409, 'This ship was already reviewed, so it can’t be withdrawn.', { code: 'reviewed' });
+    if (await db.get('SELECT 1 FROM reviews WHERE ship_id = $1 LIMIT 1', ship.id)) {
+      throw new HttpError(409, 'A reviewer already got to this ship, so it can’t be withdrawn.', { code: 'reviewed' });
+    }
+    if (ship.hold) throw new HttpError(409, 'An admin is checking this ship, so it can’t be withdrawn right now.', { code: 'held' });
+    if (claimHolder(ship, now)) throw new HttpError(409, 'A reviewer has this ship open right now, so it can’t be withdrawn. Try again later.', { code: 'claimed' });
+    await db.run('DELETE FROM ships WHERE id = $1', ship.id);
+    await db.run('UPDATE games SET listed = false WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM ships WHERE game_id = $1)', id);
+    return ship;
+  });
+  await logAction(`@${user.username}`, 'withdraw-ship', `ship:${gone.id}`, `of game:${id}, v${gone.game_version}`);
+  sweepSoon();
+  await loopsDue(user.id);
+  return json({ id: gone.id, withdrawn: true });
 }
 
 /** GET /api/games/<id>/ships/<ship>/<name>.love: the game as shipped (public for public games, so the sandboxed player can fetch it). */

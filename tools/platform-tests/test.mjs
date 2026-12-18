@@ -1542,6 +1542,32 @@ async function tests() {
     assert.equal(r.status, 409);
     assert.equal(r.data.code, 'pending');
   });
+  await test('its maker can withdraw a ship nobody has reviewed yet, and ship again', async () => {
+    const url = (id) => `/api/games/${game.id}/ships/${id}`;
+    const other = await signUp('bea-withdraw');
+    assert.equal((await call('DELETE', url(ship.id), { session: other.session })).status, 403);
+    assert.equal((await call('DELETE', url(ship.id), { token: ada.token })).status, 403, 'not from the editor');
+    await db.run('UPDATE ships SET claimed_by = $1, claimed_until = $2 WHERE id = $3', (await db.get('SELECT id FROM users WHERE username = $1', other.username)).id, Date.now() + 60_000, ship.id);
+    let r = await call('DELETE', url(ship.id), { session: ada.session });
+    assert.equal(r.status, 409);
+    assert.equal(r.data.code, 'claimed');
+    await db.run("UPDATE ships SET claimed_by = NULL, claimed_until = NULL, hold = 'admin' WHERE id = $1", ship.id);
+    r = await call('DELETE', url(ship.id), { session: ada.session });
+    assert.equal(r.data.code, 'held');
+    await db.run('UPDATE ships SET hold = NULL WHERE id = $1', ship.id);
+    r = await call('DELETE', url(ship.id), { session: ada.session });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.ok(!(await db.get('SELECT 1 FROM ships WHERE id = $1', ship.id)));
+    assert.ok(!(await db.get('SELECT 1 FROM files WHERE ship_id = $1', ship.id)), 'its copy of the game goes too');
+    assert.equal((await call('GET', `/api/games/${game.id}`)).data.game.listed, false, 'never shipped, so unlisted again');
+    assert.equal((await call('DELETE', url(ship.id), { session: ada.session })).status, 404);
+    r = await call('POST', `/api/games/${game.id}/ships`, { session: ada.session, body: { note: 'Try the second level.', survey: { heard: 'A friend', improve: 'More examples' } } });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    ship = r.data.ship;
+    assert.equal(ship.hours, 3.3, 'the same hours');
+    // This ship counted against the hourly limit; the tests after need the room.
+    await db.run("UPDATE rate_limits SET count = count - 1 WHERE key = $1", `ship:u:${(await db.get('SELECT id FROM users WHERE username = $1', ada.username)).id}`);
+  });
   await test('not verified, or not eligible: no ship', async () => {
     for (const [who, over, verification] of [['dee-t', { verification_status: 'pending' }, 'pending'], ['eli-t', { ysws_eligible: false }, 'ineligible']]) {
       const p = await person(who, { overrides: over });
