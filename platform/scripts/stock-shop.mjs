@@ -109,6 +109,7 @@ const ITEMS = [
   ['Flipper Zero', 'Pocket multi-tool for radio, NFC and infrared.', 199, 'parcel', { color: 'orange' }],
   ['Playdate', 'Crank handheld you can write Lua games for.', 229, 'parcel', { color: 'yellow' }],
   ['Bambu Lab A1 mini', 'A 3D printer.', 249, 'big', { color: 'green' }],
+  ['Meta Quest 3S', 'Standalone VR headset (128 GB).', 350, 'parcel', { color: 'blue' }],
 ];
 
 const slugOf = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
