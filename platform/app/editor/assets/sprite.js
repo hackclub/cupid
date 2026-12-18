@@ -2,12 +2,13 @@
 //
 // One image, or a horizontal strip of equal frames for an animation (the
 // frame count and speed ride along in the PNG's "cupid" tEXt chunk, see
-// png.js). Tools: pencil, eraser, fill, line, rectangle, circle, move and
-// eyedropper, with a brush size and mirror drawing left-right and
+// png.js). Tools: pencil, eraser, fill, line, rectangle, circle, select,
+// move and eyedropper, with a brush size and mirror drawing left-right and
 // top-bottom; a palette (Sweetie 16 plus your own colors) and a color picker
 // of its own; zoom, pan, grid, onion skin (frames before and after), undo
 // and redo; the canvas size, or scaling the drawing; frames with a preview,
-// and flipping, turning and clearing a frame.
+// and flipping, turning and clearing a frame. A selection can be moved,
+// nudged, copied, cut, pasted (into another frame or sprite) and cleared.
 
 import { h, icon, button, pulse, copyLuaButton, luaName, isEditorKey } from './dom.js';
 import { encodePNG, readSpriteMeta, spriteMetaText } from './png.js';
@@ -36,11 +37,15 @@ const TOOLS = [
   { id: 'line', name: 'Line', icon: 'line', label: 'Line', key: 'l' },
   { id: 'rect', name: 'Rectangle', icon: 'rect', label: 'Rectangle (click it again to draw filled rectangles)', key: 'r' },
   { id: 'circle', name: 'Circle', icon: 'circle', label: 'Circle (click it again to draw filled circles; Shift keeps it round)', key: 'c' },
+  { id: 'select', name: 'Select', icon: 'select', label: 'Select (drag the selection to move it; Ctrl+C copies it and Ctrl+V pastes it)', key: 's' },
   { id: 'move', name: 'Move', icon: 'move', label: 'Move the frame’s pixels (arrow keys nudge them)', key: 'v' },
   { id: 'picker', name: 'Eyedropper', icon: 'picker', label: 'Eyedropper', key: 'i' },
 ];
 
 const TRANSPARENT = [0, 0, 0, 0];
+
+// What Ctrl+C or Ctrl+X took, for Ctrl+V in any frame of any sprite: { data, w, h, x, y }.
+let clipboard = null;
 const hexToRgba = (hex) => {
   const m = /^#?([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(hex || '');
   if (!m) return [0, 0, 0, 255];
@@ -256,6 +261,8 @@ export class SpriteEditor {
     this.redoStack = [];
     this.dirty = false;
     this.preview = null;   // frame data with a line, shape or move being dragged
+    this.sel = null;       // the selection, { x, y, w, h }
+    this.float = null;     // pixels moved or pasted that can still move: { data, w, h, x, y, base }
     this.hover = null;     // [x, y] under the pointer
     this.drag = null;
     this.spaceDown = false;
@@ -541,6 +548,7 @@ export class SpriteEditor {
 
   setTool(id) {
     if ((id === 'rect' || id === 'circle') && this.tool === id) this.setShapeFill(id, !this[`${id}Fill`]);
+    if (id !== 'select' && (this.sel || this.float)) { this.sel = null; this.float = null; this.render(); }
     this.tool = id;
     this.syncButtons();
     pulse(this.toolBtns.find((x) => x.dataset.tool === id));
@@ -692,6 +700,7 @@ export class SpriteEditor {
     }
     press(this.fillMode, this.fillAll);
     this.obHint.textContent = t === 'move' ? 'Drag the pixels, or nudge them with the arrow keys.'
+      : t === 'select' ? 'Drag a box around pixels, then drag them or nudge them with the arrow keys. Ctrl+C copies them, and Ctrl+V pastes them in the same place in another frame.'
       : t === 'picker' ? 'Left click picks the primary color, and right click picks the secondary color.' : '';
   }
 
@@ -714,6 +723,7 @@ export class SpriteEditor {
   }
 
   restore(s) {
+    this.float = null;
     this.frames = s.frames;
     this.fw = s.fw;
     this.fh = s.fh;
@@ -744,6 +754,7 @@ export class SpriteEditor {
   // Frames
 
   addFrame(duplicate) {
+    this.float = null;
     this.pushUndo();
     const data = duplicate ? this.frames[this.current].slice() : new Uint8ClampedArray(this.fw * this.fh * 4);
     this.frames.splice(this.current + 1, 0, data);
@@ -755,6 +766,7 @@ export class SpriteEditor {
   }
 
   deleteFrame() {
+    this.float = null;
     if (this.frames.length < 2) {
       this.host.toast('A sprite must have at least one frame.', { type: 'info' });
       pulse(this.framesEl.children[0], 'c-nope');
@@ -770,6 +782,7 @@ export class SpriteEditor {
   }
 
   moveFrame(dir, to) {
+    this.float = null;
     const from = this.current;
     const target = to ?? from + dir;
     if (target < 0 || target >= this.frames.length || target === from) return;
@@ -784,6 +797,8 @@ export class SpriteEditor {
 
   selectFrame(i) {
     if (i === this.current || i < 0 || i >= this.frames.length) return;
+    // The selection stays, so the same pixels can be copied from the next frame.
+    this.float = null;
     this.current = i;
     this.renderFrames();
     this.render();
@@ -1006,8 +1021,21 @@ export class SpriteEditor {
       if (this.mirrorY) g.fillRect(x0 - 6, Math.round(y0 + H / 2) - 1, W + 12, 2);
       g.globalAlpha = 1;
     }
+    // The selection: a dashed box, dark on light so it shows on any color.
+    if (this.sel) {
+      const s = this.sel;
+      const rx = Math.round(x0 + s.x * z) + 0.5, ry = Math.round(y0 + s.y * z) + 0.5;
+      const rw = Math.max(Math.round(s.w * z) - 1, 1), rh = Math.max(Math.round(s.h * z) - 1, 1);
+      g.lineWidth = 1;
+      g.strokeStyle = col.a;
+      g.strokeRect(rx, ry, rw, rh);
+      g.setLineDash([4, 4]);
+      g.strokeStyle = col.fg;
+      g.strokeRect(rx, ry, rw, rh);
+      g.setLineDash([]);
+    }
     // The pixel under the pointer
-    if (this.hover && !this.drag?.pan) {
+    if (this.hover && !this.drag?.pan && !this.drag?.float) {
       const [hx, hy] = this.hover;
       const size = this.paintsMirrored() ? this.brush : 1;
       const [before] = brushSpan(size);
@@ -1136,6 +1164,20 @@ export class SpriteEditor {
       this.drag = { picker: true, which };
       return;
     }
+    if (tool === 'select') {
+      const s = this.sel;
+      if (s && x >= s.x && y >= s.y && x < s.x + s.w && y < s.y + s.h) {
+        const lifted = !this.float;
+        this.lift();
+        this.drag = { float: true, lifted, start: [x, y], at: [this.float.x, this.float.y] };
+      } else {
+        this.float = null;
+        this.sel = null;
+        this.drag = { select: true, start: [x, y] };
+      }
+      this.render();
+      return;
+    }
     const data = this.frames[this.current];
     if (tool === 'fill') {
       if (!this.inside(x, y)) return;
@@ -1196,6 +1238,12 @@ export class SpriteEditor {
     } else if (d.shape) {
       this.preview = this.frames[this.current].slice();
       this.shape(this.preview, d.start, [x, y], d.color, e.shiftKey);
+    } else if (d.select) {
+      const [sx, sy] = d.start;
+      this.sel = this.clipRect({ x: Math.min(sx, x), y: Math.min(sy, y), w: Math.abs(x - sx) + 1, h: Math.abs(y - sy) + 1 });
+    } else if (d.float) {
+      const nx = d.at[0] + x - d.start[0], ny = d.at[1] + y - d.start[1];
+      if (nx !== this.float.x || ny !== this.float.y) { this.placeFloat(nx, ny); d.moved = true; }
     } else if (d.move) {
       d.dx = x - d.start[0];
       d.dy = y - d.start[1];
@@ -1218,6 +1266,11 @@ export class SpriteEditor {
       } else {
         this.undoStack.pop(); // nothing moved
       }
+      this.syncButtons();
+    }
+    if (d.float) {
+      if (!d.moved && d.lifted) { this.undoStack.pop(); this.float = null; } // a click, not a move
+      if (d.moved) this.refreshThumb();
       this.syncButtons();
     }
     if (d.shape && this.preview) {
@@ -1251,6 +1304,128 @@ export class SpriteEditor {
     this.changed();
     this.refreshThumb();
     this.syncButtons();
+    this.render();
+  }
+
+  // -------------------------------------------------------------------------
+  // The selection. Moved or pasted pixels float: the frame shows them where
+  // they are, and they move again without cutting into what's under them,
+  // until something else changes the frame.
+
+  /** A rectangle cut to the frame's edges, or null if none of it is inside. */
+  clipRect(r) {
+    const x = Math.max(0, r.x), y = Math.max(0, r.y);
+    const w = Math.min(this.fw, r.x + r.w) - x, hh = Math.min(this.fh, r.y + r.h) - y;
+    return w > 0 && hh > 0 ? { x, y, w, h: hh } : null;
+  }
+
+  readRect(src, r) {
+    const out = new Uint8ClampedArray(r.w * r.h * 4);
+    for (let y = 0; y < r.h; y++) {
+      const i = ((r.y + y) * this.fw + r.x) * 4;
+      out.set(src.subarray(i, i + r.w * 4), y * r.w * 4);
+    }
+    return out;
+  }
+
+  /** Draws px (w × hh) onto dst at x, y; its transparent pixels leave dst as it was. */
+  stamp(dst, px, w, hh, x, y) {
+    for (let sy = 0; sy < hh; sy++) {
+      const ty = y + sy;
+      if (ty < 0 || ty >= this.fh) continue;
+      for (let sx = 0; sx < w; sx++) {
+        const tx = x + sx, i = (sy * w + sx) * 4;
+        if (tx < 0 || tx >= this.fw || px[i + 3] === 0) continue;
+        dst.set(px.subarray(i, i + 4), (ty * this.fw + tx) * 4);
+      }
+    }
+    return dst;
+  }
+
+  /** Picks up the selected pixels so they can move, leaving a hole where they were. */
+  lift() {
+    if (this.float || !this.sel) return;
+    const r = this.clipRect(this.sel);
+    if (!r) return;
+    this.pushUndo();
+    const src = this.frames[this.current], base = src.slice();
+    for (let y = 0; y < r.h; y++) base.fill(0, ((r.y + y) * this.fw + r.x) * 4, ((r.y + y) * this.fw + r.x + r.w) * 4);
+    this.float = { data: this.readRect(src, r), w: r.w, h: r.h, x: r.x, y: r.y, base };
+  }
+
+  placeFloat(x, y) {
+    const f = this.float;
+    f.x = x;
+    f.y = y;
+    this.sel = { x, y, w: f.w, h: f.h };
+    this.frames[this.current] = this.stamp(f.base.slice(), f.data, f.w, f.h, x, y);
+    this.changed();
+  }
+
+  nudgeSelection(dx, dy) {
+    this.lift();
+    if (!this.float) return;
+    this.placeFloat(this.float.x + dx, this.float.y + dy);
+    this.refreshThumb();
+    this.syncButtons();
+    this.render();
+  }
+
+  /** Ctrl+C (or Ctrl+X with cut): the selection, or the whole frame when nothing is selected. */
+  copySelection(cut = false) {
+    const f = this.float;
+    const r = this.sel ? this.clipRect(this.sel) : { x: 0, y: 0, w: this.fw, h: this.fh };
+    if (!f && !r) return;
+    // Floating pixels copy whole, with any part that's past the edge.
+    clipboard = f ? { data: f.data.slice(), w: f.w, h: f.h, x: f.x, y: f.y } : { data: this.readRect(this.frames[this.current], r), ...r };
+    if (cut) this.clearSelection();
+  }
+
+  /** Ctrl+V: what was copied, floating where it was copied from (or the top left if that's off this sprite). */
+  paste() {
+    if (!clipboard) return;
+    this.setTool('select');
+    this.float = null;
+    this.pushUndo();
+    const c = clipboard;
+    const off = c.x >= this.fw || c.y >= this.fh || c.x + c.w <= 0 || c.y + c.h <= 0;
+    this.float = { data: c.data.slice(), w: c.w, h: c.h, x: 0, y: 0, base: this.frames[this.current].slice() };
+    this.placeFloat(off ? 0 : c.x, off ? 0 : c.y);
+    this.refreshThumb();
+    this.syncButtons();
+    this.render();
+  }
+
+  /** Delete with a selection: its pixels go (or the whole frame, with no selection). */
+  clearSelection() {
+    if (!this.sel) { this.transformFrame('clear'); return; }
+    if (this.float) {
+      this.pushUndo();
+      this.frames[this.current] = this.float.base.slice();
+      this.float = null;
+    } else {
+      const r = this.clipRect(this.sel);
+      if (!r) return;
+      this.pushUndo();
+      const d = this.frames[this.current];
+      for (let y = 0; y < r.h; y++) d.fill(0, ((r.y + y) * this.fw + r.x) * 4, ((r.y + y) * this.fw + r.x + r.w) * 4);
+    }
+    this.changed();
+    this.refreshThumb();
+    this.syncButtons();
+    this.render();
+  }
+
+  selectAll() {
+    this.setTool('select');
+    this.float = null;
+    this.sel = { x: 0, y: 0, w: this.fw, h: this.fh };
+    this.render();
+  }
+
+  deselect() {
+    this.float = null;
+    this.sel = null;
     this.render();
   }
 
@@ -1363,6 +1538,8 @@ export class SpriteEditor {
       return;
     }
     if (kind === 'clear' && !src.some((v, i) => i % 4 === 3 && v)) return;
+    this.float = null;
+    this.sel = null;
     this.pushUndo();
     this.frames[this.current] = kind === 'flipX' ? flipFrame(src, this.fw, this.fh, 'x')
       : kind === 'flipY' ? flipFrame(src, this.fw, this.fh, 'y')
@@ -1533,6 +1710,8 @@ export class SpriteEditor {
 
   resizeCanvas(nw, nh, anchor) {
     if (nw === this.fw && nh === this.fh) return;
+    this.float = null;
+    this.sel = null;
     this.pushUndo();
     if (anchor === 'scale') {
       // Nearest neighbor, so pixel art stays sharp.
@@ -1588,14 +1767,19 @@ export class SpriteEditor {
     const k = e.key.toLowerCase();
     if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) this.redo(); else this.undo(); return; }
     if (mod && k === 'y') { e.preventDefault(); this.redo(); return; }
+    if (mod && (k === 'c' || k === 'x')) { e.preventDefault(); this.copySelection(k === 'x'); return; }
+    if (mod && k === 'v') { e.preventDefault(); this.paste(); return; }
+    if (mod && k === 'a') { e.preventDefault(); this.selectAll(); return; }
     if (mod) return;
     if (e.key === ' ') { e.preventDefault(); this.spaceDown = true; this.viewport.classList.add('panning'); return; }
     if (k === 'm' && e.shiftKey) { e.preventDefault(); this.toggle('mirrorY'); return; }
     if (e.key === '[' || e.key === ']') { e.preventDefault(); this.stepBrush(e.key === ']' ? 1 : -1); return; }
-    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); this.transformFrame('clear'); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); this.clearSelection(); return; }
     if (e.key === 'Escape' && this.optPop) { e.preventDefault(); this.closeOptPop(); return; }
+    if ((e.key === 'Escape' || e.key === 'Enter') && this.sel) { e.preventDefault(); this.deselect(); return; }
     const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     if (this.tool === 'move' && ARROWS[e.key]) { e.preventDefault(); this.nudge(...ARROWS[e.key]); return; }
+    if (this.tool === 'select' && this.sel && ARROWS[e.key]) { e.preventDefault(); this.nudgeSelection(...ARROWS[e.key]); return; }
     const tool = TOOLS.find((t) => t.key === k);
     if (tool) { e.preventDefault(); this.setTool(tool.id); return; }
     const actions = {

@@ -183,6 +183,31 @@ export function createLoveCompletions(api, cm, getProjectFiles = () => [], getDo
     return [...words].map((w) => ({ label: w, type: 'text', boost: -2 }));
   }
 
+  // After `b.` on any other table: the fields this file uses on `b` first,
+  // then fields it uses on other tables (`b` is often a loop variable over a
+  // list whose items were made as `bullet.size` or `{ size = 4 }`), then the
+  // file's other words. The word being typed doesn't count as a field.
+  function fieldOptions(state, pos, receiver, typed) {
+    const text = state.doc.sliceString(0, pos - typed.length) + state.doc.sliceString(pos);
+    const seen = new Set();
+    const options = [];
+    const add = (label, boost) => {
+      if (seen.has(label) || label === typed) return;
+      seen.add(label);
+      options.push({ label, type: 'property', boost });
+    };
+    const own = new RegExp(`(?:^|[^\\w.:])${escapeRe(receiver)}\\.([A-Za-z_]\\w*)`, 'g');
+    let f;
+    while ((f = own.exec(text))) add(f[1], 2);
+    const member = /(\w+|[\])])\.([A-Za-z_]\w*)|[{,]\s*([A-Za-z_]\w*)\s*=[^=]/g;
+    while ((f = member.exec(text)) && seen.size < 2000) {
+      if (f[1] && (LUA_LIBS[f[1]] || f[1] === 'love' || modules[f[1]])) continue;
+      add(f[2] || f[3], 0);
+    }
+    for (const o of documentWords(state, typed)) add(o.label, -2);
+    return options;
+  }
+
   function loveCompletionSource(context) {
     const { state, pos } = context;
     const line = state.doc.lineAt(pos);
@@ -214,6 +239,9 @@ export function createLoveCompletions(api, cm, getProjectFiles = () => [], getDo
     }
     if ((m = /(?:^|[^\w.:])(math|string|table|os|coroutine|utf8|io|debug)\.(\w*)$/.exec(before))) {
       return { from: pos - m[2].length, options: libMembers[m[1]], validFor: /^\w*$/ };
+    }
+    if ((m = /(?:^|[^\w.:])([A-Za-z_][\w.]*)\.(\w*)$/.exec(before))) {
+      return { from: pos - m[2].length, options: fieldOptions(state, pos, m[1], m[2]), validFor: /^\w*$/ };
     }
     if ((m = /([A-Za-z_][\w.]*|\))\s*:(\w*)$/.exec(before))) {
       const type = m[1] === ')' ? null : inferType(state.doc.toString(), m[1]);

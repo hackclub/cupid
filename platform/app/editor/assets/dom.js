@@ -35,6 +35,7 @@ const PATHS = {
   line: '<path d="M5 19 19 5"/>',
   rect: '<rect width="16" height="16" x="4" y="4"/>',
   rectFill: '<rect width="16" height="16" x="4" y="4" fill="currentColor"/>',
+  select: '<rect width="16" height="16" x="4" y="4" stroke-dasharray="4 3"/>',
   picker: '<path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/>',
   mirror: '<path d="M12 3v18"/><path d="m8 8-4 4 4 4"/><path d="m16 8 4 4-4 4"/>',
   mirrorY: '<path d="M3 12h18"/><path d="m8 8 4-4 4 4"/><path d="m8 16 4 4 4-4"/>',
