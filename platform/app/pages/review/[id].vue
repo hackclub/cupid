@@ -276,6 +276,11 @@ async function merge() {
           <p v-if="data.ship.release.heldFor" class="fine mt-8">It was held because: {{ data.ship.release.heldFor }}</p>
         </div>
 
+        <div v-if="data.admin && data.ship.status === 'pending' && data.mergeInto?.length" class="panel">
+          <h3>Same game as another?</h3>
+          <p class="fine mt-8">If the maker shipped one game as two, merge this one into the other.</p>
+          <button type="button" class="c-btn small ghost mt-8" @click="mergeOpen = true">Merge into another game</button>
+        </div>
         <div v-if="data.ship.status === 'pending' && data.claim && !data.claim.byYou && !(data.review && !data.admin) && (!data.ship.hold || data.admin)" id="taken" class="panel tint-orange">
           <h3>{{ data.claim.by }} has this ship open</h3>
           <p class="fine mt-8">Only one person reviews a ship at a time. If {{ data.claim.by }} isn’t reviewing it now, you can take it.</p>
@@ -298,11 +303,6 @@ async function merge() {
             <p class="fine mt-8">Screenshot:</p>
             <a class="check-cover mt-8" :href="data.ship.screenshot || data.game.thumbnail" target="_blank" rel="noopener" title="Open the screenshot"><img :src="data.ship.screenshot || data.game.thumbnail" alt="The ship’s screenshot"></a>
           </template>
-        </div>
-        <div v-if="data.admin && data.ship.status === 'pending' && data.mergeInto?.length" class="panel">
-          <h3>Same game as another?</h3>
-          <p class="fine mt-8">If the maker shipped one game as two, merge this one into the other.</p>
-          <button type="button" class="c-btn small ghost mt-8" @click="mergeOpen = true">Merge into another game</button>
         </div>
       </aside>
       <AppDialog v-if="data?.admin" v-model:open="mergeOpen" title="Merge this game into another?" @submit="merge">

@@ -2755,6 +2755,8 @@ async function holdTests() {
     const code = (await db.get("SELECT sha256 FROM files WHERE game_id = $1 AND kind = 'source'", copy.id)).sha256;
 
     assert.equal((await act(asReviewer, second.id, 'merge', { into: m.id })).status, 403);
+    // A newer game of theirs that has nothing to do with it.
+    assert.equal((await publish(m.p, { title: 'Something else' })).status, 201);
     const view = (await call('GET', `/api/review/ships/${second.id}`, { token: ADMIN })).data;
     assert.equal(view.mergeInto[0].id, m.id, 'the game it was copied from comes first');
     assert.deepEqual((await call('GET', `/api/review/ships/${second.id}`, asReviewer)).data.mergeInto, []);

@@ -607,7 +607,7 @@ export async function reviewShip(ctx, id) {
     // For an admin: the maker's other games this one could be merged into (mergeShipGame), related ones first.
     mergeInto: isAdmin(user) && game && !history.some((s) => s.status === 'approved') && ship.status !== 'approved'
       ? (await db.all(`SELECT id, title FROM games WHERE owner_id = $1 AND id <> $2
-          ORDER BY (id = $3 OR remix_of = $2) DESC, updated_at DESC LIMIT 20`, game.owner_id, game.id, game.remix_of)).map((g) => ({ id: g.id, title: g.title }))
+          ORDER BY (id IS NOT DISTINCT FROM $3 OR remix_of IS NOT DISTINCT FROM $2) DESC, updated_at DESC LIMIT 20`, game.owner_id, game.id, game.remix_of)).map((g) => ({ id: g.id, title: g.title }))
       : [],
     // A reviewer's decision that waits for an admin: admins get it to check and change.
     review: ship.status === 'pending' ? pendingView(await pendingReview(ship.id), user, isAdmin(user)) : null,
