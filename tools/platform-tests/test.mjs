@@ -3129,12 +3129,12 @@ async function ruleTests() {
     assert.match(r.headers.get('content-type'), /^text\/csv/);
     assert.match(r.headers.get('content-disposition'), /attachment; filename="cupid-orders-\d{4}-\d{2}-\d{2}\.csv"/);
     const lines = r.text().trim().split('\r\n');
-    assert.equal(lines[0], 'Order ID,Name,Email,Address Line 1,Address Line 2,City,State/Province,Postal Code,Country,Item,SKU,Quantity');
+    assert.equal(lines[0], 'Order ID,First Name,Last Name,Email,Address Line 1,Address Line 2,City,State/Province,Postal Code,Country,Item,SKU,Quantity');
     const row = lines.find((l) => l.includes('CUPID-STK-01'));
     assert.ok(row, r.text());
     assert.ok(row.includes(`"'=HYPERLINK(""x"")"`), row);
     assert.ok(row.includes('"Flat ""B"", 2nd floor",Shelburne,VT,05482,US,Sticker sheet,CUPID-STK-01,1'), row);
-    assert.ok(row.includes('Csv Tester'));
+    assert.match(row, /^\d+,Csv,Tester,/);
     const log = await call('GET', '/api/admin/log', { token: ADMIN });
     assert.ok(log.data.log.some((x) => x.action === 'export-orders'));
     const rev = await signUp(uniqueName('csvrev'));

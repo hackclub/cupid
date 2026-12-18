@@ -177,12 +177,15 @@ export async function orderItem(ctx, id) {
   if (!item.digital && !identity.address) {
     throw new HttpError(409, 'Add a shipping address to your Hack Club account (auth.hackclub.com) first, so we know where to send it.', { code: 'no-address' });
   }
-  const address = item.digital ? {
-    name: [identity.firstName, identity.lastName].filter(Boolean).join(' '),
-    email: identity.email,
-  } : {
-    name: [identity.address.firstName || identity.firstName, identity.address.lastName || identity.lastName].filter(Boolean).join(' '),
+  // The names on the address when it has them, else the account's.
+  const firstName = (!item.digital && identity.address.firstName) || identity.firstName || null;
+  const lastName = (!item.digital && identity.address.lastName) || identity.lastName || null;
+  const name = [firstName, lastName].filter(Boolean).join(' ');
+  const address = item.digital ? { name, firstName, lastName, email: identity.email } : {
     ...identity.address,
+    name,
+    firstName,
+    lastName,
     email: identity.email,
   };
 
@@ -412,7 +415,19 @@ function csvCell(value) {
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-const CSV_COLUMNS = ['Order ID', 'Name', 'Email', 'Address Line 1', 'Address Line 2', 'City', 'State/Province', 'Postal Code', 'Country', 'Item', 'SKU', 'Quantity'];
+const CSV_COLUMNS = ['Order ID', 'First Name', 'Last Name', 'Email', 'Address Line 1', 'Address Line 2', 'City', 'State/Province', 'Postal Code', 'Country', 'Item', 'SKU', 'Quantity'];
+
+/**
+ * An order's first and last name. Orders from before both were kept have
+ * the address's own names, or only the full name: that splits at its first
+ * space.
+ */
+function namesOf(a) {
+  if (a.firstName || a.lastName) return [a.firstName || '', a.lastName || ''];
+  const full = String(a.name || '').trim();
+  const at = full.indexOf(' ');
+  return at < 0 ? [full, ''] : [full.slice(0, at), full.slice(at + 1).trim()];
+}
 
 /**
  * GET /api/admin/orders.csv: the pending orders with their addresses, for
@@ -426,7 +441,8 @@ export async function adminOrdersCsv(ctx) {
   const lines = [CSV_COLUMNS.map(csvCell).join(',')];
   for (const o of rows) {
     const a = unsealJson(ctx.config, 'order-address', o.id, o.address) || {};
-    lines.push([o.id, a.name, a.email, a.line1, a.line2, a.city, a.state, a.postalCode, a.country, o.item_name, o.sku || '', o.quantity ?? 1].map(csvCell).join(','));
+    const [first, last] = namesOf(a);
+    lines.push([o.id, first, last, a.email, a.line1, a.line2, a.city, a.state, a.postalCode, a.country, o.item_name, o.sku || '', o.quantity ?? 1].map(csvCell).join(','));
   }
   await logAction(actor, 'export-orders', 'orders', `${rows.length} pending order${rows.length === 1 ? '' : 's'}, as CSV`);
   const day = new Date().toISOString().slice(0, 10);
