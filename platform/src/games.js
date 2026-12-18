@@ -20,7 +20,7 @@ import { loopsDue } from './loops.js';
 
 const ID_RE = new RegExp(`^${ID_PATTERN}$`);
 const mb = (n) => `${Math.round((n / 1024 / 1024) * 10) / 10} MB`;
-const MAX_PROJECTS = 8;
+export const MAX_PROJECTS = 8;
 
 export function limits(config) {
   return {

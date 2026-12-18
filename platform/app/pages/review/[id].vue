@@ -180,6 +180,30 @@ async function unhold() {
     unholding.value = false;
   }
 }
+
+// Merging this game into another of the maker's games (admins only), for
+// one game shipped as two. A waiting review is graded first.
+const mergeOpen = ref(false);
+const mergeTo = ref('');
+const mergeCheck = reactive({ grade: '', feedback: '', note: '' });
+const mergeError = ref('');
+const merging = ref(false);
+watch(() => data.value?.mergeInto, (games) => { mergeTo.value = games?.[0]?.id || ''; });
+async function merge() {
+  if (merging.value) return;
+  merging.value = true;
+  mergeError.value = '';
+  try {
+    const r = await send(`/api/review/ships/${id}/merge`, { into: mergeTo.value, ...(data.value.review ? { check: { ...mergeCheck } } : {}) });
+    mergeOpen.value = false;
+    toast(r.hours != null ? `Merged. Ship ${r.ship} now counts ${hoursText(r.hours)}.` : 'Merged.');
+    navigateTo(r.ship ? `/review/${r.ship}` : '/review');
+  } catch (e: any) {
+    mergeError.value = e.message;
+  } finally {
+    merging.value = false;
+  }
+}
 </script>
 
 <template>
@@ -275,7 +299,27 @@ async function unhold() {
             <a class="check-cover mt-8" :href="data.ship.screenshot || data.game.thumbnail" target="_blank" rel="noopener" title="Open the screenshot"><img :src="data.ship.screenshot || data.game.thumbnail" alt="The ship’s screenshot"></a>
           </template>
         </div>
+        <div v-if="data.admin && data.ship.status === 'pending' && data.mergeInto?.length" class="panel">
+          <h3>Same game as another?</h3>
+          <p class="fine mt-8">If the maker shipped one game as two, merge this one into the other.</p>
+          <button type="button" class="c-btn small ghost mt-8" @click="mergeOpen = true">Merge into another game</button>
+        </div>
       </aside>
+      <AppDialog v-if="data?.admin" v-model:open="mergeOpen" title="Merge this game into another?" @submit="merge">
+        <div class="field">
+          <label for="merge-into">Merge into</label>
+          <select id="merge-into" v-model="mergeTo" class="c-input wide" name="into">
+            <option v-for="g in data.mergeInto" :key="g.id" :value="g.id">{{ g.title }} ({{ g.id }})</option>
+          </select>
+        </div>
+        <p class="fine">That game gets this one’s code as a new version, with its Hackatime projects, devlogs and comments. This game and its ships are deleted. If that game has a ship waiting, its hours are counted again for both games.</p>
+        <ReviewGrade v-if="data.review" class="mt-16" :check="mergeCheck" :by="data.review.by" :pay="data.reviewPay" :hours="data.ship.hours" />
+        <p class="error">{{ mergeError }}</p>
+        <template #foot>
+          <button type="button" class="c-btn ghost" @click="mergeOpen = false">Cancel</button>
+          <button type="submit" :class="['c-btn', 'danger', { busy: merging }]" :disabled="merging"><span v-if="merging" class="spinner" aria-hidden="true" />Merge games</button>
+        </template>
+      </AppDialog>
     </div>
   </div>
 </template>

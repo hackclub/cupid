@@ -24,10 +24,10 @@
 
 import { HttpError, json, readJson, readOptionalJson, withPublicCors } from './http.js';
 import { db, isUniqueViolation, nextId, rateLimit } from './db.js';
-import { hasRole, isEligible, requireRole, verificationOf } from './auth.js';
+import { hasRole, isEligible, lockUser, requireRole, verificationOf } from './auth.js';
 import { requireNda } from './nda.js';
-import { getRow, isOwner, isStaff, ownedRow, publicGame, slug, visibleRow } from './games.js';
-import { fetchGameHours, projectsOf, trustLevel } from './hackatime.js';
+import { MAX_PROJECTS, getRow, isOwner, isStaff, ownedRow, publicGame, slug, visibleRow } from './games.js';
+import { countFrom, fetchGameHours, projectStats, projectsOf, refreshGameHours, trustLevel } from './hackatime.js';
 import { fetchIdentity, hasFullAddress } from './hackclub.js';
 import { discard, fileOf, save, serveFile, stage, stageCopy, sweepSoon } from './storage.js';
 import { addEntry } from './ledger.js';
@@ -604,6 +604,11 @@ export async function reviewShip(ctx, id) {
     })),
     sync: await syncStatusOf(ship.id),
     admin: isAdmin(user),
+    // For an admin: the maker's other games this one could be merged into (mergeShipGame), related ones first.
+    mergeInto: isAdmin(user) && game && !history.some((s) => s.status === 'approved') && ship.status !== 'approved'
+      ? (await db.all(`SELECT id, title FROM games WHERE owner_id = $1 AND id <> $2
+          ORDER BY (id = $3 OR remix_of = $2) DESC, updated_at DESC LIMIT 20`, game.owner_id, game.id, game.remix_of)).map((g) => ({ id: g.id, title: g.title }))
+      : [],
     // A reviewer's decision that waits for an admin: admins get it to check and change.
     review: ship.status === 'pending' ? pendingView(await pendingReview(ship.id), user, isAdmin(user)) : null,
     reviewPay: config.ysws.reviewPay,
@@ -874,6 +879,94 @@ export async function unholdShip(ctx, id) {
     return released;
   });
   return json({ ship: shipView(row, ctx.origin, { full: true }) });
+}
+
+/**
+ * POST /api/review/ships/<id>/merge {into, check}: an admin merges the
+ * ship's game into another game of the same maker, for one game shipped as
+ * two (a copy made after losing the editor's project, say). The other game
+ * gets this one's code as a new version, its Hackatime projects, devlogs
+ * and comments; this game goes, with its ships. A reviewer's waiting review
+ * is graded first (check, as when sending a hold back), and every review of
+ * this game's ships moves to the other game's newest ship, so reviewers
+ * keep their record. A ship the other game has waiting is counted again,
+ * with both games' hours (up to when the later of the two was shipped) and
+ * the merged code. Not for a game with approved ships: those are in the
+ * YSWS database.
+ */
+export async function mergeShipGame(ctx, id) {
+  const { config } = ctx;
+  const { user, actor } = await requireReviewer(ctx);
+  if (!isAdmin(user)) throw new HttpError(403, 'Only admins can merge games.');
+  const body = await readJson(ctx.request);
+  const ship = await reviewShipRow(id);
+  const from = await getRow(ship.game_id);
+  if (!from) throw new HttpError(404, "This ship's game doesn't exist.");
+  const into = typeof body.into === 'string' ? await getRow(body.into) : null;
+  if (!into || into.id === from.id) throw new HttpError(422, 'Pick the game to merge it into.', { field: 'into' });
+  if (into.owner_id !== from.owner_id) throw new HttpError(422, 'Only two games of the same maker can be merged.', { field: 'into' });
+  if (await db.get("SELECT 1 FROM ships WHERE game_id = $1 AND status = 'approved'", from.id)) {
+    throw new HttpError(409, 'This game has approved ships, which are in the YSWS database, so it can’t be merged away.', { code: 'approved' });
+  }
+  const fromPending = await db.get("SELECT * FROM ships WHERE game_id = $1 AND status = 'pending'", from.id);
+  const review = fromPending ? await pendingReview(fromPending.id) : null;
+  const check = readCheck(body, review);
+  const names = [...new Set([...projectsOf(into), ...projectsOf(from)])];
+  if (names.length > MAX_PROJECTS) throw new HttpError(409, `Together the games track more than ${MAX_PROJECTS} Hackatime projects.`, { code: 'projects' });
+  const source = await fileOf('source', from.id);
+  if (!source) throw new HttpError(409, "This game's file is missing, so there's no code to merge.", { code: 'no-file' });
+  // Where this game's reviews go: the other game's waiting ship, or else its newest.
+  const target = await db.get("SELECT * FROM ships WHERE game_id = $1 ORDER BY (status = 'pending') DESC, created_at DESC LIMIT 1", into.id);
+  const reviewed = await db.get('SELECT 1 FROM reviews r JOIN ships s ON s.id = r.ship_id WHERE s.game_id = $1 LIMIT 1', from.id);
+  if (reviewed && !target) {
+    throw new HttpError(409, 'Reviewers worked on this game’s ships, and the other game has no ship to keep their reviews on. Decide this ship instead.', { code: 'no-ship' });
+  }
+  const intoPending = target?.status === 'pending' ? target : null;
+  let stats = null;
+  if (intoPending) {
+    const owner = await db.get('SELECT id, hackatime_id, hackatime_token, hackatime_trust FROM users WHERE id = $1', into.owner_id);
+    const until = Math.max(Number(intoPending.created_at), Number(fromPending?.created_at || 0));
+    stats = await projectStats(config, owner, names, { since: await countFrom(config, into.id), until, ranges: true });
+  }
+
+  const code = await stageCopy(source, 'source', into.id);
+  // The waiting ship's copy keeps its key (ships/<id>.love), so R2 replaces it in place.
+  let shipCode = null;
+  try {
+    if (intoPending) shipCode = await stageCopy(source, 'ship', intoPending.id);
+    await db.tx(async () => {
+      await lockUser(into.owner_id);
+      if (review) await closeReview(config, review, fromPending, check, { sent: 'merged', admin: nameOf(user), actor });
+      if (target) await db.run('UPDATE reviews SET ship_id = $1 WHERE ship_id IN (SELECT id FROM ships WHERE game_id = $2)', target.id, from.id);
+      const g = await db.get(`UPDATE games SET version = version + 1, engine_version = $1, game_size = $2, hackatime_projects = $3, updated_at = $4,
+          github_attempts = 0, github_next_at = 0, listed = listed OR $5
+        WHERE id = $6 RETURNING version`, from.engine_version, from.game_size, JSON.stringify(names), Date.now(), from.listed, into.id);
+      await save(code);
+      // A devlog keeps the game's all-time hours when it was posted; this
+      // game's go on from the other's (exact when one was made after the other).
+      await db.run(`UPDATE devlogs SET game_id = $1, game_version = $2, hackatime_seconds = hackatime_seconds + $3 WHERE game_id = $4`,
+        into.id, g.version, Number(into.hackatime_seconds) || 0, from.id);
+      await db.run('UPDATE comments SET game_id = $1 WHERE game_id = $2', into.id, from.id);
+      await db.run('UPDATE notifications SET game_id = $1 WHERE game_id = $2', into.id, from.id);
+      await db.run('UPDATE games SET remix_of = $1 WHERE remix_of = $2 AND id <> $1', into.id, from.id);
+      if (into.remix_of === from.id) await db.run('UPDATE games SET remix_of = NULL WHERE id = $1', into.id);
+      if (intoPending) {
+        await db.run(`UPDATE ships SET game_version = $1, tracked_seconds = $2, new_seconds = $3, capped_seconds = $3, breakdown = $4, ranges = $5, since_at = $6
+          WHERE id = $7`, g.version, stats.allTime, stats.seconds, JSON.stringify(stats.projects),
+        JSON.stringify(projectRanges(stats, Number(intoPending.created_at))), stats.since, intoPending.id);
+        if (shipCode.backend === 'db') await db.run('DELETE FROM file_blobs WHERE key = $1', shipCode.key);
+        await save(shipCode);
+      }
+      await db.run('DELETE FROM games WHERE id = $1', from.id);
+      await logAction(actor, 'merge-game', `game:${from.id}`, `into game:${into.id}, from ship ${ship.id}${intoPending ? `, ship ${intoPending.id} counted again` : ''}`);
+    });
+  } catch (e) {
+    await discard(code);
+    throw e;
+  }
+  sweepSoon();
+  refreshGameHours(config, into.id, { force: true });
+  return json({ into: into.id, ship: target?.id ?? null, hours: stats ? hours(stats.seconds) : null });
 }
 
 /**

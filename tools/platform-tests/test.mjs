@@ -2739,6 +2739,59 @@ async function holdTests() {
     const reviews = await db.all('SELECT decision, status, coins FROM reviews WHERE ship_id = $1 ORDER BY id', s.id);
     assert.deepEqual(reviews.map((x) => [x.decision, x.status, x.coins]), [['held', 'declined', 0], ['rejected', 'direct', 0]]);
   });
+
+  await test('an admin merges one game shipped as two: code, projects, devlogs, the graded review and the hours go to the first', async () => {
+    const coins = async () => (await call('GET', '/api/account/ledger', asReviewer)).data.coins;
+    const m = await maker('twice');
+    const first = await shipped(m);
+    // The same maker's copy of it, made after losing the editor's project, with its own Hackatime project.
+    const g = await publish(m.p, { title: 'twice game (recovered)', hackatimeProject: `${m.project}-b`, devlog: 'Got the code back from GitHub.' }, love({ 'level.lua': 'return 2\n' }));
+    assert.equal(g.status, 201, JSON.stringify(g.data));
+    await giveRepo(m.p, g.data.id);
+    await db.run('UPDATE games SET remix_of = $1 WHERE id = $2', m.id, g.data.id);
+    const copy = { ...m, id: g.data.id, project: `${m.project}-b` };
+    const second = await shipped(copy);
+    assert.equal((await act(asReviewer, second.id, 'hold', { kind: 'admin', reason: 'This looks like the same game as their other ship.' })).status, 200);
+    const code = (await db.get("SELECT sha256 FROM files WHERE game_id = $1 AND kind = 'source'", copy.id)).sha256;
+
+    assert.equal((await act(asReviewer, second.id, 'merge', { into: m.id })).status, 403);
+    const view = (await call('GET', `/api/review/ships/${second.id}`, { token: ADMIN })).data;
+    assert.equal(view.mergeInto[0].id, m.id, 'the game it was copied from comes first');
+    assert.deepEqual((await call('GET', `/api/review/ships/${second.id}`, asReviewer)).data.mergeInto, []);
+    let r = await act({ token: ADMIN }, second.id, 'merge', { into: m.id });
+    assert.equal(r.data.field, 'grade');
+    const stranger = await maker('notmine');
+    r = await act({ token: ADMIN }, second.id, 'merge', { into: stranger.id, check: { grade: 'accepted' } });
+    assert.equal(r.data.field, 'into');
+    const before = await coins();
+    r = await act({ token: ADMIN }, second.id, 'merge', { into: m.id, check: { grade: 'accepted' } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual([r.data.ship, r.data.hours], [first.id, 4]);
+
+    assert.ok(!(await db.get('SELECT 1 FROM games WHERE id = $1', copy.id)), 'the copy is gone');
+    assert.ok(!(await db.get('SELECT 1 FROM ships WHERE id = $1', second.id)), 'with its ship');
+    const game = await db.get('SELECT version, hackatime_projects FROM games WHERE id = $1', m.id);
+    assert.deepEqual(JSON.parse(game.hackatime_projects), [m.project, copy.project]);
+    assert.equal((await db.get("SELECT sha256 FROM files WHERE game_id = $1 AND kind = 'source'", m.id)).sha256, code, 'the copy’s code');
+    const s = await db.get('SELECT new_seconds, game_version, hold FROM ships WHERE id = $1', first.id);
+    assert.deepEqual([Number(s.new_seconds), s.game_version, s.hold], [4 * HOUR, game.version, null]);
+    assert.equal((await db.get("SELECT sha256 FROM files WHERE ship_id = $1 AND kind = 'ship'", first.id)).sha256, code, 'the waiting ship plays the merged code');
+    const devlogs = await db.all('SELECT body FROM devlogs WHERE game_id = $1', m.id);
+    assert.ok(devlogs.some((d) => d.body === 'Got the code back from GitHub.'), 'the copy’s devlogs');
+    // The reviewer's hold is graded, paid, and kept on the ship that stays.
+    const review = await db.get('SELECT ship_id, status, sent_decision FROM reviews WHERE reviewer_id = (SELECT id FROM users WHERE username = $1) ORDER BY id DESC LIMIT 1', reviewer.username);
+    assert.deepEqual([Number(review.ship_id), review.status, review.sent_decision], [first.id, 'accepted', 'merged']);
+    assert.equal(await coins(), before + 1);
+    const log = await db.get("SELECT target FROM admin_log WHERE action = 'merge-game' ORDER BY id DESC LIMIT 1");
+    assert.equal(log.target, `game:${copy.id}`);
+
+    // A game with an approved ship is in the YSWS database: it stays.
+    assert.equal((await act({ token: ADMIN }, first.id, 'approve', ok)).status, 200);
+    const third = await publish(m.p, { title: 'twice game, again' });
+    r = await act({ token: ADMIN }, first.id, 'merge', { into: third.data.id });
+    assert.equal(r.data.code, 'approved');
+    assert.deepEqual((await call('GET', `/api/review/ships/${first.id}`, { token: ADMIN })).data.mergeInto, []);
+  });
 }
 
 async function ruleTests() {
