@@ -431,6 +431,7 @@ const heldError = () => new HttpError(403, 'This ship waits for an admin. It com
 
 const HOLD_KINDS = ['admin', 'fraud'];
 const HOLD_REASON_MIN = 20;
+const HOLD_SUGGESTIONS = ['approved', 'rejected', 'final', 'unsure'];
 const DUP_JUSTIFICATION_MIN = 40;
 // The review page looks for duplicates again when the last look is older.
 const DUP_RECHECK_MS = 10 * 60_000;
@@ -708,15 +709,12 @@ export async function releaseShip(ctx, id) {
 }
 
 /**
- * POST /api/review/ships/<id>/approve {hours, justification, multiplier, features, auditNote, feedback}.
- * hours defaults to the tracked new time; anything else needs a justification.
+ * An approval's fields from a request's body, checked: the hours (the time
+ * Hackatime tracked unless given; less or more needs a justification), the
+ * bonus multiplier, the technical features, the justification notes and the
+ * feedback. Used by approving, and by a hold that would approve.
  */
-export async function approveShip(ctx, id) {
-  const { config } = ctx;
-  const { user, actor } = await requireReviewer(ctx);
-  const body = await readJson(ctx.request);
-  const ship = await reviewShipRow(id);
-  checkCanDecide(ship, user);
+function readApproval(config, ship, body) {
   // The hours start at the suggestion (the time Hackatime tracked). Less is
   // fine with a reason (when in doubt, deflate); more takes a reason too.
   const suggested = suggestedHours(ship);
@@ -744,6 +742,20 @@ export async function approveShip(ctx, id) {
     throw new HttpError(422, `Approving needs ${AUDIT_MIN} characters or more of justification notes: what you checked, and why the hours fit the work.`, { field: 'auditNote' });
   }
   const feedback = cleanText('feedback', body.feedback, LIMITS.feedback, { label: 'feedback', words: false });
+  return { approvedHours, multiplier, justification, features, auditNote, feedback };
+}
+
+/**
+ * POST /api/review/ships/<id>/approve {hours, justification, multiplier, features, auditNote, feedback}.
+ * hours defaults to the tracked new time; anything else needs a justification.
+ */
+export async function approveShip(ctx, id) {
+  const { config } = ctx;
+  const { user, actor } = await requireReviewer(ctx);
+  const body = await readJson(ctx.request);
+  const ship = await reviewShipRow(id);
+  checkCanDecide(ship, user);
+  const { approvedHours, multiplier, justification, features, auditNote, feedback } = readApproval(config, ship, body);
   const duplicateJustification = await duplicateGate(config, ship, user, body);
   if (!isAdmin(user)) {
     return submitReview(ctx, ship, user, 'approved', {
@@ -817,7 +829,35 @@ async function duplicateGate(config, ship, user, body) {
   return reason;
 }
 
-/** POST /api/review/ships/<id>/hold {kind: 'admin' | 'fraud', reason}: sends the ship to the admins. */
+/**
+ * What the reviewer who holds a ship would do with it: approve it, send it
+ * back, or reject the game for good (only an admin can), each with the same
+ * fields as that decision, so the admin finds them filled in; or 'unsure'
+ * when they don't know, with only the reason. Approving isn't offered for
+ * fraud. Returns the fields for the review's draft.
+ */
+function readSuggestion(config, ship, kind, body) {
+  const suggest = body.suggest;
+  if (!HOLD_SUGGESTIONS.includes(suggest) || (kind === 'fraud' && suggest === 'approved')) {
+    throw new HttpError(422, 'Say what you would do with this ship, or that you don’t know.', { field: 'suggest' });
+  }
+  if (suggest === 'unsure') return { suggest };
+  const duplicateJustification = cleanText('duplicateJustification', body.duplicateJustification, LIMITS.feedback, { label: 'duplicate justification', words: false });
+  if (suggest === 'approved') {
+    const a = readApproval(config, ship, body);
+    return {
+      suggest, hours: a.approvedHours, multiplier: a.multiplier, justification: a.justification || null, features: a.features, auditNote: a.auditNote,
+      feedback: a.feedback || null, duplicateJustification: duplicateJustification || null,
+    };
+  }
+  const feedback = cleanText('feedback', body.feedback, LIMITS.feedback, { label: 'feedback', required: true, words: false });
+  return { suggest, feedback, auditNote: cleanAudit(body) };
+}
+
+/**
+ * POST /api/review/ships/<id>/hold {kind: 'admin' | 'fraud', reason, suggest, ...}:
+ * sends the ship to the admins, with what the reviewer would do (readSuggestion).
+ */
 export async function holdShip(ctx, id) {
   const { config } = ctx;
   const { user, actor } = await requireReviewer(ctx);
@@ -830,6 +870,7 @@ export async function holdShip(ctx, id) {
   }
   const ship = await reviewShipRow(id);
   checkCanDecide(ship, user);
+  const suggestion = readSuggestion(config, ship, kind, body);
   const now = Date.now();
   const row = await db.tx(async () => {
     const held = await db.get(`UPDATE ships SET hold = $1, hold_note = $2, hold_by = $3, hold_at = $4, claimed_by = NULL, claimed_until = NULL,
@@ -837,11 +878,12 @@ export async function holdShip(ctx, id) {
       WHERE id = $5 AND ${decidable(6, now, isAdmin(user))} RETURNING *`, kind, reason, nameOf(user), now, ship.id, user?.id ?? null);
     if (!held) throw await whyNot(ship.id, user);
     // A reviewer's hold is work too: it waits as a review, for the admin to grade.
-    if (!isAdmin(user)) await addPendingReview(held, user, 'held', { kind, reason });
+    if (!isAdmin(user)) await addPendingReview(held, user, 'held', { kind, reason, ...suggestion });
     return held;
   });
   await logAction(actor, kind === 'fraud' ? 'send-fraud' : 'send-admin', `ship:${row.id}`, reason.slice(0, 200));
-  await post(config, 'adminChannel', `${esc(nameOf(user))} ${kind === 'fraud' ? 'reported possible fraud in' : 'sent an admin'} “${esc(row.title)}”:\n${quote(reason)}\n${config.publicOrigin}/review?ship=${row.id}`);
+  const would = { approved: `would approve ${suggestion.hours} h`, rejected: 'would send it back', final: 'would reject it for good', unsure: 'doesn’t know what to do' }[suggestion.suggest];
+  await post(config, 'adminChannel', `${esc(nameOf(user))} ${kind === 'fraud' ? 'reported possible fraud in' : 'sent an admin'} “${esc(row.title)}” (${would}):\n${quote(reason)}\n${config.publicOrigin}/review?ship=${row.id}`);
   return json({ ship: shipView(row, ctx.origin, { full: true }) });
 }
 

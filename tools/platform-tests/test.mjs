@@ -2688,7 +2688,16 @@ async function holdTests() {
     r = await act(asReviewer, s.id, 'hold', { kind: 'telescreen', reason: 'Twenty characters or more here.' });
     assert.equal(r.data.field, 'kind');
     const reason = 'The commits are all from one afternoon, but it claims 2 hours.';
+    // What they'd do: a choice, with that decision's fields; fraud isn't approved.
     r = await act(asReviewer, s.id, 'hold', { kind: 'fraud', reason });
+    assert.deepEqual([r.status, r.data.field], [422, 'suggest']);
+    r = await act(asReviewer, s.id, 'hold', { kind: 'fraud', reason, suggest: 'approved', ...ok });
+    assert.deepEqual([r.status, r.data.field], [422, 'suggest']);
+    r = await act(asReviewer, s.id, 'hold', { kind: 'fraud', reason, suggest: 'final', auditNote: 'The hours don’t match the commits.' });
+    assert.deepEqual([r.status, r.data.field], [422, 'feedback']);
+    r = await act(asReviewer, s.id, 'hold', { kind: 'fraud', reason, suggest: 'final', feedback: 'The hours don’t match the work.' });
+    assert.deepEqual([r.status, r.data.field], [422, 'auditNote']);
+    r = await act(asReviewer, s.id, 'hold', { kind: 'fraud', reason, suggest: 'final', feedback: 'The hours don’t match the work.', auditNote: 'The commits are from one afternoon.' });
     assert.equal(r.status, 200, JSON.stringify(r.data));
     const row = await db.get('SELECT hold, hold_note, claimed_by FROM ships WHERE id = $1', s.id);
     assert.deepEqual([row.hold, row.hold_note, row.claimed_by], ['fraud', reason, null]);
@@ -2698,7 +2707,10 @@ async function holdTests() {
     assert.deepEqual([log.actor, log.action], [`@${reviewer.username}`, 'send-fraud']);
     // The hold waits as the reviewer's review, which the admin grades.
     let mine = (await call('GET', '/api/review/home', asReviewer)).data.reviews.find((x) => x.shipId === s.id);
-    assert.deepEqual([mine.decision, mine.status, mine.yours.kind, mine.yours.reason], ['held', 'pending', 'fraud', reason]);
+    assert.deepEqual([mine.decision, mine.status, mine.yours.kind, mine.yours.reason, mine.yours.suggest], ['held', 'pending', 'fraud', reason, 'final']);
+    // The admin starts from it.
+    const draft = (await call('GET', `/api/review/ships/${s.id}`, { token: ADMIN })).data.review.draft;
+    assert.deepEqual([draft.suggest, draft.feedback, draft.auditNote], ['final', 'The hours don’t match the work.', 'The commits are from one afternoon.']);
     const coins = async () => (await call('GET', '/api/account/ledger', asReviewer)).data.coins;
     const before = await coins();
     r = await act({ token: ADMIN }, s.id, 'unhold', { note: 'Checked the heartbeats: they’re fine.' });
@@ -2716,10 +2728,29 @@ async function holdTests() {
     assert.equal(r.status, 200, JSON.stringify(r.data));
   });
 
+  await test('a reviewer who sends a ship to an admin and would approve it fills in the approval, checked as one', async () => {
+    const s = await shipped(await maker('would'));
+    const reason = 'The game looks fine, but the art might not be theirs.';
+    let r = await act(asReviewer, s.id, 'hold', { kind: 'admin', reason, suggest: 'approved', auditNote: AUDIT });
+    assert.deepEqual([r.status, r.data.field], [422, 'features']);
+    r = await act(asReviewer, s.id, 'hold', { kind: 'admin', reason, suggest: 'approved', ...ok, auditNote: 'Too short.' });
+    assert.deepEqual([r.status, r.data.field], [422, 'auditNote']);
+    r = await act(asReviewer, s.id, 'hold', { kind: 'admin', reason, suggest: 'approved', ...ok, hours: 1 });
+    assert.equal(r.status, 422);
+    assert.equal(r.data.field, 'justification');
+    r = await act(asReviewer, s.id, 'hold', { kind: 'admin', reason, suggest: 'approved', ...ok, hours: 1, justification: 'Some of it was a tutorial.' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const draft = (await call('GET', `/api/review/ships/${s.id}`, { token: ADMIN })).data.review.draft;
+    assert.deepEqual([draft.kind, draft.suggest, draft.hours, draft.features, draft.auditNote, draft.feedback], ['admin', 'approved', 1, FEATURES, AUDIT, 'Nice game.']);
+    // The admin approves from it, and grades the hold.
+    r = await act({ token: ADMIN }, s.id, 'approve', { hours: draft.hours, justification: draft.justification, features: draft.features, auditNote: draft.auditNote, check: { grade: 'accepted' } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+  });
+
   await test('an admin who decides a held ship grades the hold; a hold that wasn’t needed pays nothing', async () => {
     const coins = async () => (await call('GET', '/api/account/ledger', asReviewer)).data.coins;
     const s = await shipped(await maker('unsure'));
-    let r = await act(asReviewer, s.id, 'hold', { kind: 'admin', reason: 'I can’t tell if the art is theirs.' });
+    let r = await act(asReviewer, s.id, 'hold', { kind: 'admin', reason: 'I can’t tell if the art is theirs.', suggest: 'unsure' });
     assert.equal(r.status, 200, JSON.stringify(r.data));
     // Admins see the hold and who sent it; it's not a decision to put back in the queue.
     const view = (await call('GET', `/api/review/ships/${s.id}`, { token: ADMIN })).data;
@@ -2751,7 +2782,7 @@ async function holdTests() {
     await db.run('UPDATE games SET remix_of = $1 WHERE id = $2', m.id, g.data.id);
     const copy = { ...m, id: g.data.id, project: `${m.project}-b` };
     const second = await shipped(copy);
-    assert.equal((await act(asReviewer, second.id, 'hold', { kind: 'admin', reason: 'This looks like the same game as their other ship.' })).status, 200);
+    assert.equal((await act(asReviewer, second.id, 'hold', { kind: 'admin', reason: 'This looks like the same game as their other ship.', suggest: 'unsure' })).status, 200);
     const code = (await db.get("SELECT sha256 FROM files WHERE game_id = $1 AND kind = 'source'", copy.id)).sha256;
 
     assert.equal((await act(asReviewer, second.id, 'merge', { into: m.id })).status, 403);

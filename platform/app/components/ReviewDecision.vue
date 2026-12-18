@@ -4,7 +4,8 @@
 // need justification notes, as in Ari: internal, and 100 characters or more
 // to approve. A
 // reviewer can also send it to an admin, or report it as possible fraud,
-// with a reason. An admin can also reject the game for good
+// with a reason and what they would do (the form filled in as that
+// decision), or that they don't know. An admin can also reject the game for good
 // (Stardance's permanent rejection): it can't be shipped again, and the
 // feedback is the reason. Emits done once it's decided or sent. What
 // they've typed is kept in this browser until then (utils/drafts.ts), so
@@ -35,12 +36,16 @@ const text = (v: any) => (v == null ? '' : String(v));
 const form = reactive<Record<string, any>>({
   hours: draft.hours != null ? String(draft.hours) : String(suggested), multiplier: text(draft.multiplier || 1), justification: text(draft.justification),
   features: text(draft.features), auditNote: text(draft.auditNote), feedback: text(draft.feedback),
-  duplicateJustification: text(draft.duplicateJustification) || (allCleared ? dup.justification || '' : ''), reason: '',
+  duplicateJustification: text(draft.duplicateJustification) || (allCleared ? dup.justification || '' : ''), reason: '', suggest: '',
 });
 // The admin's grade for the review (src/reviews.js GRADES), with feedback
 // the reviewer sees and a note they don't. A reviewer who sent the ship to
 // an admin is graded in the hold's panel, which passes its check in.
 const held = review?.decision === 'held';
+// What the reviewer who held it would do (src/ships.js readSuggestion).
+const WOULD: Record<string, string> = { approved: 'approve it', rejected: 'send it back', final: 'reject the game for good' };
+const would = held && draft.suggest && draft.suggest !== 'unsure'
+  ? (draft.suggest === 'approved' ? `approve it (${hoursText(draft.hours)})` : WOULD[draft.suggest]) : null;
 const check = props.check ?? reactive({ grade: '', feedback: '', note: '' });
 const checkBody = () => (review ? { check: { ...check } } : {});
 // The draft: the form and whether the reason's field is open, per reviewer and ship.
@@ -72,7 +77,7 @@ function discardDraft() {
 }
 
 const errors = reactive<Record<string, string>>({
-  hours: '', multiplier: '', justification: '', features: '', auditNote: '', feedback: '', duplicateJustification: '', reason: '', kind: '', form: '',
+  hours: '', multiplier: '', justification: '', features: '', auditNote: '', feedback: '', duplicateJustification: '', reason: '', kind: '', suggest: '', form: '',
   grade: '', checkFeedback: '', checkNote: '',
 });
 
@@ -152,6 +157,10 @@ const confirmingFinal = ref(false);
 const rejectingFinal = ref(false);
 // sendKind: sending it to an admin ('admin') or reporting fraud ('fraud') shows the reason's field.
 const holding = ref(false);
+// Fraud isn't approved: a reviewer who switches to it picks again.
+watch(sendKind, (k) => {
+  if (k === 'fraud' && form.suggest === 'approved') form.suggest = '';
+});
 
 /** Runs fn with a button showing it's busy. */
 async function busy<T>(flag: Ref<boolean>, fn: () => Promise<T>) {
@@ -169,7 +178,9 @@ async function showError(err: any) {
   const field = err?.data?.field;
   errors[field && field in errors && field !== 'form' ? field : 'form'] = err?.message || String(err);
   await nextTick();
-  const input = field ? (formEl.value?.elements.namedItem(field) as HTMLElement | null) : null;
+  const named = field ? formEl.value?.elements.namedItem(field) : null;
+  // A group of radio buttons (what they'd do) comes back as a list: its first one.
+  const input = (named instanceof RadioNodeList ? named[0] : named) as HTMLElement | null | undefined;
   replay(input || formError.value || formEl.value, 'c-nope');
   input?.focus();
 }
@@ -201,7 +212,12 @@ async function approve() {
 async function hold() {
   if (!sendKind.value || holding.value) return;
   try {
-    await busy(holding, () => send(`/api/review/ships/${ship.id}/hold`, { kind: sendKind.value, reason: form.reason }));
+    // With what they'd do, the decision's fields go too, for the admin to start from.
+    await busy(holding, () => send(`/api/review/ships/${ship.id}/hold`, {
+      kind: sendKind.value, reason: form.reason, suggest: form.suggest || undefined,
+      hours: form.hours, multiplier: form.multiplier, justification: form.justification, features: form.features, auditNote: form.auditNote,
+      feedback: form.feedback, duplicateJustification: matches.length ? form.duplicateJustification : undefined,
+    }));
     clearDraft(draftKey);
     toast(sendKind.value === 'fraud' ? 'Reported to the admins.' : 'Sent to the admins.');
     emit('done');
@@ -243,7 +259,8 @@ async function reject(final = false) {
 <template>
   <form ref="formEl" class="panel decide" novalidate @submit.prevent="approve">
     <h3>{{ review ? 'Check the review' : 'Your decision' }}</h3>
-    <p v-if="held" class="notice mt-8"><b>{{ review.by }}</b> sent this ship to an admin {{ timeAgo(review.createdAt) }}. Grade that above, then decide the ship here or send it back to the reviewers.</p>
+    <p v-if="held && would" class="notice mt-8"><b>{{ review.by }}</b> sent this ship to an admin {{ timeAgo(review.createdAt) }} and would <b>{{ would }}</b>. Their review is filled in below. Grade the hold above, then decide the ship here or send it back to the reviewers.</p>
+    <p v-else-if="held" class="notice mt-8"><b>{{ review.by }}</b> sent this ship to an admin {{ timeAgo(review.createdAt) }}{{ draft.suggest === 'unsure' ? ' and didn’t know what to do' : '' }}. Grade that above, then decide the ship here or send it back to the reviewers.</p>
     <p v-else-if="review" class="notice mt-8"><b>{{ review.by }}</b> chose <b>{{ review.decision === 'approved' ? `Approve (${hoursText(draft.hours)})` : 'Needs changes' }}</b> {{ timeAgo(review.createdAt) }}. Their review is filled in below. Change what you want, grade the review, and send the decision out.</p>
     <p v-if="restoredAt" class="draft-note fine">This is what you wrote {{ timeAgo(restoredAt) }} and didn’t send. <button type="button" class="c-btn small" @click="discardDraft">Discard it</button></p>
     <div class="row">
@@ -342,6 +359,19 @@ async function reject(final = false) {
         <label for="hold-reason">{{ sendKind === 'fraud' ? 'What looks like fraud' : 'What an admin should look at' }}</label>
         <textarea id="hold-reason" v-model="form.reason" class="c-input area wide" name="reason" maxlength="2000" placeholder="20 characters or more. The maker doesn’t see it: they still see “in review”." />
         <span class="error" data-error-for="reason">{{ errors.reason || errors.kind }}</span>
+      </div>
+      <fieldset v-if="sendKind" class="checks would mt-8">
+        <legend>What would you do?</legend>
+        <span class="hint">Fill in the decision above as you would send it: the admin starts from it. Pick “I don’t know” only if you really can’t tell.</span>
+        <div class="row">
+          <label v-if="sendKind !== 'fraud'" class="check"><input v-model="form.suggest" type="radio" name="suggest" value="approved"><span>Approve</span></label>
+          <label class="check"><input v-model="form.suggest" type="radio" name="suggest" value="rejected"><span>Needs changes</span></label>
+          <label class="check"><input v-model="form.suggest" type="radio" name="suggest" value="final"><span>Reject for good</span></label>
+          <label class="check"><input v-model="form.suggest" type="radio" name="suggest" value="unsure"><span>I don’t know</span></label>
+        </div>
+        <span class="error" data-error-for="suggest">{{ errors.suggest }}</span>
+      </fieldset>
+      <div v-if="sendKind">
         <div class="row mt-8">
           <button type="button" :class="['c-btn', { busy: holding }]" :disabled="holding" @click="hold"><span v-if="holding" class="spinner" aria-hidden="true" />{{ sendKind === 'fraud' ? 'Report it' : 'Send it' }}</button>
         </div>

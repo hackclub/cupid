@@ -1051,6 +1051,8 @@ table.data tr:hover td { background: var(--hover-row); }
 .check-cover { display: block; width: fit-content; }
 .check-cover::after { content: none; }
 .decide .check-cover { margin-left: 24px; }
+.decide .would .hint { margin: 0; }
+.decide .would .row { gap: 6px 18px; }
 .check-cover img { display: block; max-width: 100%; max-height: 180px; border: 1px solid var(--strip-line); }
 .decide button[aria-disabled="true"] { opacity: .6; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 12px; }

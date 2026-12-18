@@ -135,7 +135,7 @@ function reviewView(r, origin, admin) {
     coins: r.coins,
     createdAt: r.created_at,
     // What the reviewer wrote, and what went to the maker, to compare.
-    yours: { hours: draft.hours ?? null, multiplier: draft.multiplier ?? null, feedback: draft.feedback ?? null, kind: draft.kind ?? null, reason: draft.reason ?? null },
+    yours: { hours: draft.hours ?? null, multiplier: draft.multiplier ?? null, feedback: draft.feedback ?? null, kind: draft.kind ?? null, reason: draft.reason ?? null, suggest: draft.suggest ?? null },
     sent: r.sent_decision ? {
       decision: r.sent_decision,
       hours: r.ship_status === 'approved' ? hours(r.approved_seconds) : null,
