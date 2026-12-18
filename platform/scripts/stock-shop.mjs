@@ -83,6 +83,7 @@ const ITEMS = [
   ['$20 game asset grant', 'For sprites, audio or fonts from itch.io or anywhere else.', 20, null, { grant: true, color: 'orange', picture: 'game-asset-grant', formerly: 'Game asset grant' }],
   ['Steam publishing grant', 'Covers the $100 Steam Direct fee.', 100, null, { grant: true, maxPerUser: 1, color: 'orange' }],
   ['$10 hardware stipend', 'For electronics: PCBs, parts, sensors, boards and tools.', 10, null, { grant: true, color: 'green', picture: 'hardware-stipend' }],
+  ['$10 food grant', 'For food from restaurants, cafés or grocery stores.', 10, null, { grant: true, color: 'yellow', picture: 'food-grant' }],
   ['$100 laptop stipend', 'For a laptop of your choice, new or refurbished.', 100, null, { grant: true, color: 'blue', picture: 'laptop-stipend' }],
   ['$50 tablet stipend', 'For a tablet to draw on, take notes on or test your games.', 50, null, { grant: true, color: 'violet', picture: 'tablet-stipend' }],
   ['$40 screwdriver grant', 'For when you need a quality screwdriver', 40, null, { grant: true, color: 'orange', picture: 'screwdriver-grant' }],
