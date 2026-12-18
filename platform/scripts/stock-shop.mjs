@@ -95,7 +95,6 @@ const ITEMS = [
   ['Blåhaj', 'Smol Blåhaj to cuddle with when you’re sleepy', 13, 'parcel', { color: 'blue', picture: 'blahaj' }],
   ['Drawing tablet', 'Small pen tablet (UGEE or Huion).', 40, 'parcel', { color: 'yellow' }],
   ['Logitech G305', 'A wireless gaming mouse.', 40, 'parcel', { color: 'blue' }],
-  ['8BitDo SN30 Pro', 'Wireless gamepad.', 45, 'parcel', { color: 'violet', picture: '8bitdo-controller', formerly: '8BitDo controller' }],
 
   ['Raspberry Pi 5 (4 GB)', 'Single-board Linux computer.', 60, 'parcel', { color: 'green', picture: 'raspberry-pi-5', formerly: 'Raspberry Pi 5' }],
   ['CMF Buds 2 Plus', 'Wireless earbuds with noise cancelling.', 60, 'parcel', { color: 'pink' }],
@@ -103,6 +102,7 @@ const ITEMS = [
   ['Anbernic RG SP', 'Flip-open retro handheld that also runs LÖVE games.', 65, 'parcel', { color: 'violet' }],
   ['Aula F75', 'A 75% mechanical keyboard.', 70, 'parcel', { color: 'blue' }],
   ['Logitech MX Master 3S', 'Ergonomic wireless mouse.', 100, 'parcel', { color: 'blue' }],
+  ['8BitDo Retro Mechanical Keyboard', 'Wireless mechanical keyboard in NES colors.', 100, 'parcel', { color: 'pink' }],
   ['Sony WH-CH720N', 'Wireless headphones with noise cancelling.', 100, 'parcel', { color: 'pink' }],
   ['Akai MPK Mini', 'Compact MIDI keyboard with pads and knobs.', 110, 'parcel', { color: 'yellow' }],
 
