@@ -65,7 +65,7 @@ export function grant(usd, ship) {
 }
 
 // [name, description, cost in USD, shipping size or null for digital, options]
-// The picture is scripts/shop-pictures/<the name as a slug>.png (or .jpg)
+// The picture is scripts/shop-pictures/<the name as a slug>.webp (or .png or .jpg)
 // unless options.picture names another. options.formerly is an item's old
 // name: the shop's item by that name is renamed rather than added again.
 const ITEMS = [
@@ -85,6 +85,7 @@ const ITEMS = [
   ['$10 hardware stipend', 'For electronics: PCBs, parts, sensors, boards and tools.', 10, null, { grant: true, color: 'green', picture: 'hardware-stipend' }],
   ['$100 laptop stipend', 'For a laptop of your choice, new or refurbished.', 100, null, { grant: true, color: 'blue', picture: 'laptop-stipend' }],
   ['$50 tablet stipend', 'For a tablet to draw on, take notes on or test your games.', 50, null, { grant: true, color: 'violet', picture: 'tablet-stipend' }],
+  ['$40 screwdriver grant', 'For when you need a quality screwdriver', 40, null, { grant: true, color: 'orange', picture: 'screwdriver-grant' }],
 
   ['Raspberry Pi Pico 2', 'A small microcontroller board.', 5, 'parcel', { color: 'green' }],
   ['Raspberry Pi Zero 2 W', 'A tiny Linux computer with Wi-Fi.', 15, 'parcel', { color: 'green' }],
@@ -109,7 +110,7 @@ const ITEMS = [
 
 const slugOf = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const pictureOf = (base) => {
-  for (const ext of ['png', 'jpg']) {
+  for (const ext of ['webp', 'png', 'jpg']) {
     const url = new URL(`./shop-pictures/${base}.${ext}`, import.meta.url);
     if (existsSync(url)) return url;
   }
