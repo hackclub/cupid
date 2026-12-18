@@ -40,7 +40,7 @@ import { checkRepo, fewCommits, githubRepo } from './github.js';
 import { hasDevlogSinceShip } from './devlogs.js';
 import { ensureGamePushed } from './githubrepos.js';
 import { hoursOf as hours } from './hours.js';
-import { describeMatch, findDuplicates } from './duplicates.js';
+import { approvedProjects, describeMatch, findDuplicates } from './duplicates.js';
 import { loopsDue } from './loops.js';
 import { addDirectReview, addPendingReview, closeReview, listPresets, pendingReview, pendingView, readCheck, returnReview, reviewHome, savePresets } from './reviews.js';
 
@@ -539,7 +539,7 @@ export async function reviewShip(ctx, id) {
   const [game, owner] = await Promise.all([getRow(ship.game_id), db.get('SELECT * FROM users WHERE id = $1', ship.user_id)]);
   const repoUrl = ship.repo_url || game?.github_url || null;
   let liveError = null;
-  const [checked, live, trust, repoNow, devlogCount, history, otherGames, devlogs, presets] = await Promise.all([
+  const [checked, live, trust, repoNow, devlogCount, history, otherGames, devlogs, presets, pastProjects] = await Promise.all([
     dupDue ? checkDuplicates(config, ship.id).catch((e) => { console.error(`Duplicate check of ship ${ship.id}: ${e.message}`); return null; }) : null,
     pending && config.hackatime ? fetchGameHours(config, ship.game_id).catch((e) => { liveError = e.message; return null; }) : null,
     owner ? trustLevel(config, owner) : null,
@@ -551,6 +551,7 @@ export async function reviewShip(ctx, id) {
       WHERE s.user_id = $1 AND s.game_id <> $2 ORDER BY s.created_at DESC LIMIT 20`, ship.user_id, ship.game_id),
     db.all('SELECT id, body, image_ext, hackatime_seconds, game_version, created_at FROM devlogs WHERE game_id = $1 ORDER BY created_at DESC LIMIT 100', ship.game_id),
     listPresets(user),
+    owner ? pastProjectsOf(config, owner, repoUrl) : null,
   ]);
   if (checked) ship = checked;
   const commits = repoNow?.checked ? repoNow.commits : ship.repo_commits;
@@ -618,9 +619,24 @@ export async function reviewShip(ctx, id) {
       ? telescreenUrl(ship.hackatime_user || owner?.hackatime_id, counted.length ? counted : (game ? projectsOf(game) : []))
       : null,
     duplicateSources: { unified: Boolean(config.unified), cupid: Boolean(config.airtable) },
+    pastProjects,
     coinsPerHour: config.ysws.coinsPerHour,
     maxMultiplier: config.ysws.maxMultiplier,
   });
+}
+
+/**
+ * The maker's other approved projects in the unified YSWS database
+ * (src/duplicates.js), found by their Hack Club email. Never throws: a
+ * lookup that fails says so instead.
+ */
+async function pastProjectsOf(config, owner, codeUrl) {
+  try {
+    return await approvedProjects(config, { maker: owner.id, codeUrl, getEmail: async () => (await fetchIdentity(config, owner)).email });
+  } catch (e) {
+    console.error(`Past projects of user ${owner.id}: ${e.message}`);
+    return { status: 'error', error: String(e.message || e).slice(0, 160) };
+  }
 }
 
 function checkCanDecide(ship, user, { take = false } = {}) {

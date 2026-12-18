@@ -2,7 +2,7 @@
 // A ship under review (pages/review/[id].vue), its Overview tab: the game as
 // shipped, who made it, the checks on its code and the maker, and its hours.
 const props = defineProps<{ data: any }>();
-const { trust, codeNotes, duplicates, hours, lastApproved, approvedBefore, approvedEarlier, fromMaker } = useShipView(toRef(props, 'data'));
+const { trust, codeNotes, duplicates, pastProjects, hours, lastApproved, approvedBefore, approvedEarlier, fromMaker } = useShipView(toRef(props, 'data'));
 </script>
 
 <template>
@@ -41,6 +41,17 @@ const { trust, codeNotes, duplicates, hours, lastApproved, approvedBefore, appro
           <p v-if="duplicates.justification" class="fine mt-8">Duplicate justification: {{ duplicates.justification }}</p>
           <p v-for="(e, i) in duplicates.errors" :key="i" class="fine mt-8">{{ e }}</p>
           <p v-if="data.admin && !data.duplicateSources?.unified" class="fine mt-8">The unified YSWS database isn’t checked: AIRTABLE_UNIFIED_TOKEN isn’t set.</p>
+        </dd>
+        <dd v-else>–</dd>
+        <dt>YSWS projects</dt>
+        <dd v-if="pastProjects">
+          <span class="row">
+            <span :class="['c-chip', pastProjects.chip[1]]">{{ pastProjects.chip[0] }}</span>
+            <span v-if="pastProjects.programs" class="fine">{{ pastProjects.programs }}<template v-if="pastProjects.since"> · first {{ pastProjects.since }}</template></span>
+          </span>
+          <p class="fine mt-8">Approved in any program, by their Hack Club email, not counting this game.</p>
+          <p v-if="pastProjects.error" class="fine mt-8">{{ pastProjects.error }}</p>
+          <p v-if="data.admin && pastProjects.status === 'off'" class="fine mt-8">The unified YSWS database isn’t checked: AIRTABLE_UNIFIED_TOKEN isn’t set.</p>
         </dd>
         <dd v-else>–</dd>
         <dt>Hackatime</dt>

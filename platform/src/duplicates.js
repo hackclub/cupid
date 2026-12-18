@@ -182,6 +182,61 @@ export async function findDuplicates(config, { codeUrl, gameId, recordIds = [] }
   return { status: matches.length ? 'match' : errors.length ? 'error' : 'ok', matches, errors };
 }
 
+// ---------------------------------------------------------------------------
+// A maker's approved projects in the unified YSWS database, for reviewers:
+// the rows whose Email is theirs, in every program, Cupid's included. Rows
+// with the same Code URL are one project (each approved update is a row),
+// and the game under review is left out. Kept a few minutes per maker.
+
+const PAST_TTL_MS = 10 * 60_000;
+const PAST_KEEP = 500;
+const pastRows = new Map(); // maker → {at, rows}
+
+/**
+ * {status, count, programs: [{name, count}], since, truncated}: status is
+ * 'ok', 'off' (no unified token) or 'unknown' (no usable email). getEmail is
+ * only called when the maker's rows aren't kept already. Throws when
+ * Airtable doesn't answer.
+ */
+export async function approvedProjects(config, { maker, getEmail, codeUrl }) {
+  if (!config.unified) return { status: 'off' };
+  let kept = pastRows.get(maker);
+  if (!kept || Date.now() - kept.at > PAST_TTL_MS) {
+    const email = String((await getEmail()) ?? '').trim().toLowerCase();
+    const quoted = email.includes('@') ? airtableString(email) : null;
+    if (!quoted) return { status: 'unknown' };
+    const rows = await listRecords(config.unified, `LOWER(TRIM({Email}&""))=${quoted}`, [PROGRAM_FIELD, 'Code URL', 'Approved At']);
+    kept = { at: Date.now(), rows: rows.filter((r) => typeof r?.id === 'string') };
+    pastRows.delete(maker);
+    if (pastRows.size >= PAST_KEEP) pastRows.delete(pastRows.keys().next().value);
+    pastRows.set(maker, kept);
+  }
+  const own = canonicalUrl(codeUrl);
+  const projects = new Map(); // project → programs
+  let since = null;
+  for (const r of kept.rows) {
+    const repo = canonicalUrl(r.fields?.['Code URL']);
+    if (own && repo === own) continue;
+    const key = repo || r.id;
+    const programs = projects.get(key) || new Set();
+    for (const p of names(r.fields?.[PROGRAM_FIELD])) programs.add(p);
+    projects.set(key, programs);
+    const at = text(r.fields?.['Approved At']);
+    if (at && (!since || at < since)) since = at;
+  }
+  const counts = new Map();
+  for (const programs of projects.values()) {
+    for (const p of programs.size ? programs : ['Unknown program']) counts.set(p, (counts.get(p) || 0) + 1);
+  }
+  return {
+    status: 'ok',
+    count: projects.size,
+    programs: [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+    since,
+    truncated: kept.rows.length >= MAX_PAGES * 100,
+  };
+}
+
 /** Where a match is, in words, for notes: "Boba Drops in the unified YSWS database (approved 2025-03-01)". */
 export function describeMatch(m) {
   if (m.source === 'cupid') return `another Cupid game in Cupid’s Airtable${m.playableUrl ? ` (${m.playableUrl})` : ''}`;

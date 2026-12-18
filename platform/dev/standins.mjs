@@ -730,14 +730,17 @@ export function fakeAirtable({ token, baseId, fields = PROGRAM_FIELDS, usersTabl
           return send(200, { records: out });
         }
         if (req.method === 'GET' && !m[3]) {
-          // Only the formula src/duplicates.js sends: rows whose field, lowercased with
-          // its repeated slashes collapsed, holds "/<key>" or ".<key>".
+          // Only the formulas src/duplicates.js sends: rows whose field, lowercased with
+          // its repeated slashes collapsed, holds "/<key>" or ".<key>"; or rows whose
+          // field, trimmed and lowercased, is the value.
           const formula = url.searchParams.get('filterByFormula') || '';
           const f = /FIND\("\/([^"]*)",REGEX_REPLACE\("\/"&LOWER\(\{([^}]+)\}/.exec(formula);
-          if (!f) return send(422, { error: { type: 'INVALID_FILTER_BY_FORMULA' } });
-          const [, key, field] = f;
+          const e = /^LOWER\(TRIM\(\{([^}]+)\}&""\)\)="([^"]*)"$/.exec(formula);
+          if (!f && !e) return send(422, { error: { type: 'INVALID_FILTER_BY_FORMULA' } });
           const wanted = url.searchParams.getAll('fields[]');
           const records = [...this.records].filter(([, r]) => r.table === table).filter(([, r]) => {
+            if (e) return String(r.fields[e[1]] ?? '').trim().toLowerCase() === e[2];
+            const [, key, field] = f;
             const hay = `/${String(r.fields[field] ?? '').toLowerCase()}`.replace(/\/+/g, '/');
             return hay.includes(`/${key}`) || hay.includes(`.${key}`);
           }).map(([id, r]) => ({

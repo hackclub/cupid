@@ -129,7 +129,7 @@ const recordOfShip = async (shipId) => {
 };
 // The unified YSWS database, which the site only reads (duplicates).
 const UN = { token: `pat${randomBytes(8).toString('hex')}`, baseId: UNIFIED_YSWS_BASE, table: 'tblzWWGUYHVH7Zyqf' };
-const un = fakeAirtable({ ...UN, fields: new Set(['YSWS–Name', 'Code URL', 'Playable URL', 'Approved At']) });
+const un = fakeAirtable({ ...UN, fields: new Set(['YSWS–Name', 'Code URL', 'Playable URL', 'Approved At', 'Email']) });
 const r2 = fakeR2(R2);
 const gh = fakeGitHub();
 const sl = fakeSlack({ token: 'xoxb-test' });
@@ -2621,6 +2621,35 @@ async function holdTests() {
     assert.match(after.dup_justification, /old prototype/);
     at.records.delete('recCUPIDOTHER0001');
     at.records.delete('recCUPIDOWN00001');
+  });
+
+  await test('the overview counts the maker’s other approved YSWS projects, in every program, by their email', async () => {
+    const m = await maker('past');
+    const repo = await repoOf(m);
+    const email = `${m.p.who}@example.test`;
+    const rows = {
+      recPAST00000001: { 'YSWS–Name': ['Boba Drops'], Email: ` ${email.toUpperCase()} `, 'Code URL': 'https://github.com/someone/site', 'Approved At': '2024-11-02T00:00:00.000Z' },
+      recPAST00000002: { 'YSWS–Name': ['Cupid'], Email: email, 'Code URL': 'https://github.com/someone/game', 'Approved At': '2025-05-01T00:00:00.000Z' },
+      // An approved update of that game: the same project.
+      recPAST00000003: { 'YSWS–Name': ['Cupid'], Email: email, 'Code URL': 'https://www.github.com/Someone/game.git', 'Approved At': '2025-06-01T00:00:00.000Z' },
+      recPAST00000004: { 'YSWS–Name': ['Hackpad'], Email: email, 'Approved At': '2025-01-01T00:00:00.000Z' },
+      // This game itself, from an earlier ship: left out.
+      recPAST00000005: { 'YSWS–Name': ['Cupid'], Email: email, 'Code URL': repo, 'Approved At': '2025-07-01T00:00:00.000Z' },
+      recPAST00000006: { 'YSWS–Name': ['Boba Drops'], Email: 'someone-else@example.test', 'Code URL': 'https://github.com/else/site' },
+    };
+    for (const [id, fields] of Object.entries(rows)) un.records.set(id, { table: UN.table, fields });
+    try {
+      const s = await shipped(m);
+      const v = (await call('GET', `/api/review/ships/${s.id}`, asReviewer)).data;
+      assert.deepEqual(v.pastProjects, {
+        status: 'ok', count: 3, since: '2024-11-02T00:00:00.000Z', truncated: false,
+        programs: [{ name: 'Boba Drops', count: 1 }, { name: 'Cupid', count: 1 }, { name: 'Hackpad', count: 1 }],
+      });
+      // Nothing about the maker's email reaches the reviewer.
+      assert.ok(!JSON.stringify(v).includes(email));
+    } finally {
+      for (const id of Object.keys(rows)) un.records.delete(id);
+    }
   });
 
   await test('when a database doesn’t answer, nobody approves until it does', async () => {

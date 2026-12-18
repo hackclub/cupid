@@ -88,8 +88,20 @@ export function useShipView(data: Ref<any>) {
     return { ...d, matches, chip, sources };
   });
 
+  // The maker's other approved projects in the unified YSWS database, in every program.
+  const pastProjects = computed(() => {
+    const p = data.value?.pastProjects;
+    if (!p) return null;
+    const chip: [string, string] = p.status === 'ok' ? [p.count ? `${p.count}${p.truncated ? '+' : ''} approved` : 'None', 'blue']
+      : p.status === 'error' ? ['Couldn’t check', 'yellow']
+        : p.status === 'unknown' ? ['No email from Hack Club', 'yellow'] : ['Not checked', 'yellow'];
+    const programs = (p.programs || []).map((x: any) => (x.count > 1 ? `${x.name} ×${x.count}` : x.name)).join(', ');
+    const since = p.since && Date.parse(p.since) > 0 ? reviewDay(Date.parse(p.since)) : '';
+    return { ...p, chip, programs, since };
+  });
+
   const fromMaker = computed(() => data.value && (data.value.ship.note || Object.keys(data.value.ship.survey || {}).length));
   const earlier = computed(() => (data.value ? [...data.value.history, ...data.value.otherShips] : []));
 
-  return { trust, codeNotes, approvedEarlier, lastApproved, approvedBefore, hours, devlogTag, duplicates, fromMaker, earlier };
+  return { trust, codeNotes, approvedEarlier, lastApproved, approvedBefore, hours, devlogTag, duplicates, pastProjects, fromMaker, earlier };
 }
