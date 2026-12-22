@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Admin: what needs doing, the analytics and opening the gallery, people
-// (roles, bans, coins, avatars), the shop, orders (with shipping addresses),
+// (roles, bans, coins, avatars, emails), the shop, orders (with shipping addresses),
 // reported games and comments, the YSWS database sync and the log. The tab
 // is in the address (#users, #orders…).
 useHead({

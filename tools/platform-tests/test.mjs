@@ -2118,6 +2118,35 @@ async function tests() {
     assert.equal((await call('POST', `/api/admin/users/${admin.username}/role`, { session: admin.session, body: { role: 'user' } })).status, 409);
     assert.equal((await call('POST', `/api/admin/users/${admin.username}/ban`, { session: admin.session, body: {} })).status, 409);
   });
+  await test('only admins see an email, live from Hack Club; it’s logged and never kept', async () => {
+    const p = await signUp('mail-t');
+    const url = `/api/admin/users/${p.username}/email`;
+    for (const who of [{}, { session: p.session }, { session: rev.session }]) {
+      const r = await call('GET', url, who);
+      assert.ok([401, 403].includes(r.status), String(r.status));
+      assert.ok(!JSON.stringify(r.data).includes('@example.test'));
+    }
+    let r = await call('GET', url, { session: admin.session });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual(r.data, { username: p.username, email: 'mail-t@example.test' });
+    assert.match(r.headers.get('cache-control'), /no-store/);
+    const log = await db.get("SELECT * FROM admin_log WHERE action = 'view-email' ORDER BY id DESC LIMIT 1");
+    assert.equal(log.target, `user:${p.username}`);
+    const row = await db.get('SELECT * FROM users WHERE username = $1', p.username);
+    assert.ok(!JSON.stringify([log, row]).includes('@example.test'), 'kept nowhere');
+    // Not in the people list, their profile or the page for one account either.
+    for (const path of [`/api/admin/users?q=${p.username}`, `/api/admin/users/${p.username}`, `/api/users/${p.username}`]) {
+      assert.ok(!JSON.stringify((await call('GET', path, { session: admin.session })).data).includes('@example.test'), path);
+    }
+    assert.equal((await call('GET', '/api/admin/users/nobody-here/email', { session: admin.session })).status, 404);
+    // Their Hack Club sign-in ran out: the admin reads what to do about it.
+    await db.run('UPDATE users SET hackclub_token = NULL WHERE username = $1', p.username);
+    r = await call('GET', url, { session: admin.session });
+    assert.equal(r.status, 409);
+    assert.equal(r.data.code, 'hackclub-reconnect');
+    assert.match(r.data.error, new RegExp(`once @${p.username} signs in to Cupid again`));
+    assert.equal((await db.get("SELECT COUNT(*)::int AS n FROM admin_log WHERE action = 'view-email' AND target = $1", `user:${p.username}`)).n, 1);
+  });
   await test('stats, search and the log', async () => {
     const s = await call('GET', '/api/admin/stats', { session: admin.session });
     assert.equal(s.status, 200);

@@ -15,7 +15,8 @@
 // when the account page asks), and the access and refresh tokens, encrypted
 // (seal.js). Name, email, birthday and address are NOT kept: they're
 // fetched from Hack Club Auth when they're needed (an approved ship going to
-// the YSWS database, an order that has to be shipped) with fetchIdentity().
+// the YSWS database, an order that has to be shipped, an admin who asks for
+// someone's email) with fetchIdentity().
 //
 // Someone new picks a username next: their sign-in waits in
 // pending_signups (30 minutes) under a random id in a cookie.

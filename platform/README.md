@@ -30,7 +30,7 @@ moderation, limits and security headers.
 | `/shop` | Things that people can get with coins |
 | `/account` | Coins and their history, Hack Club verification, Hackatime, games, ships, orders, the avatar, sign-ins, and deleting the account |
 | `/review` | The queue of ships to review (for reviewers and admins) |
-| `/admin` | Numbers, opening the gallery, people (roles, bans, coins, avatars), the shop, orders with addresses, reported games and comments, syncing to the YSWS database, and the log (for admins) |
+| `/admin` | Numbers, opening the gallery, people (roles, bans, coins, avatars, emails), the shop, orders with addresses, reported games and comments, syncing to the YSWS database, and the log (for admins) |
 
 ## Trying it on your computer
 
@@ -273,12 +273,14 @@ From Hack Club Auth's docs
 For each account, the site stores the identity id, the Slack id, the
 verification status and eligibility, and the encrypted tokens. It does
 **not** store names, emails, birthdays or addresses. The site fetches those
-from Hack Club only at the moment that it needs them, which happens in two
+from Hack Club only at the moment that it needs them, which happens in three
 cases. When someone orders, the site seals the address onto that order for
 the admin who sends it, and removes it once the order is sent or refunded.
 When a ship goes to the YSWS database, the details are sent to Airtable and
-aren't kept here. People pick their own usernames, and we suggest that they
-use a nickname.
+aren't kept here. When an admin asks for someone's email in **Admin › People**,
+it's shown and not kept, and the log says who looked. If that person's Hack
+Club sign-in has run out, there's no email until they sign in again. People
+pick their own usernames, and we suggest that they use a nickname.
 
 ### Hackatime (required for ships)
 
@@ -801,6 +803,7 @@ or admin's session, or `ADMIN_TOKEN`.
 | `GET /api/admin/stats`, `/users?q=&role=`, `/users/<name>`, `/reports` (`{games, comments}`), `/log`, `/sync`, `/addresses`, `/request` | admin | |
 | `GET /api/admin/analytics/activity`, `/growth`, `/review`, `/economy`, `/referrals` (`?from=YYYY-MM-DD&to=YYYY-MM-DD`, UTC days; the last 30 days by default) | admin | Admin › Overview's charts: each answers its range, the same number of days before it, and the weeks since the first account. A user counts toward DAU on a day with 15+ minutes of coding time |
 | `POST /api/admin/referral-links` `{code, label}`; `DELETE /api/admin/referral-links/<code>` | admin | Make a referral link; remove one nobody has used |
+| `GET /api/admin/users/<name>/email` | admin | `{username, email}`, live from Hack Club (logged). `409` when they have to sign in again first |
 | `POST /api/admin/users/<name>/role`, `/ban`, `/unban`, `/coins`; `DELETE /api/admin/users/<name>`, `/users/<name>/avatar` | admin | |
 | `POST /api/admin/games/<id>/hide`, `/restore`; `DELETE /api/admin/games/<id>` | admin | |
 | `POST /api/admin/comments/<id>/restore` | admin | Show a hidden comment again and close its reports |

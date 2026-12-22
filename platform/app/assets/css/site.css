@@ -898,6 +898,7 @@ table.data th {
 table.data td { padding: 8px 10px; vertical-align: top; }
 table.data tr + tr td { border-top: 1px dashed var(--dash); }
 table.data tr:hover td { background: var(--hover-row); }
+.person-email { gap: 4px 8px; margin-top: 4px; }
 .delta-plus { color: var(--ok); font-weight: bold; }
 .delta-minus { color: var(--bad); font-weight: bold; }
 

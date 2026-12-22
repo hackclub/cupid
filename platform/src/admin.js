@@ -8,6 +8,7 @@ import { ROLES, ipHashOf, lockUser, publicUser, requireRole, verificationOf } fr
 import { DEFAULT_BAN_DAYS, addressesOf, banAddresses, listAddressBans, unbanAddresses } from './bans.js';
 import { galleryState, getRow, publicGame, removeGame, setGalleryOpen } from './games.js';
 import { deleteUser, removeAvatar } from './account.js';
+import { fetchIdentity } from './hackclub.js';
 import { addEntry, balanceOf } from './ledger.js';
 import { notify } from './notifications.js';
 import { logAction } from './log.js';
@@ -278,6 +279,27 @@ export async function adminUser(ctx, username) {
     ships: ships
       .map((s) => ({ id: s.id, gameId: s.game_id, gameTitle: s.title, status: s.status, hours: Math.round((s.new_seconds / 3600) * 10) / 10, approvedHours: s.approved_seconds != null ? Math.round((s.approved_seconds / 3600) * 10) / 10 : null, coins: s.coins, flag: s.flag || null, createdAt: s.created_at })),
   });
+}
+
+/**
+ * GET /api/admin/users/<name>/email: someone's email, live from Hack Club Auth
+ * (logged, without the email). Cupid keeps no emails, so there's none when
+ * their Hack Club sign-in has run out.
+ */
+export async function adminUserEmail(ctx, username) {
+  const { actor } = requireAdmin(ctx);
+  const user = await requireAccount(username);
+  let identity;
+  try {
+    identity = await fetchIdentity(ctx.config, user);
+  } catch (e) {
+    // Its message is for the person themselves.
+    if (e.extra?.code !== 'hackclub-reconnect') throw e;
+    throw new HttpError(409, `Hack Club gives their email again once @${user.username} signs in to Cupid again.`, { code: 'hackclub-reconnect' });
+  }
+  if (!identity.email) throw new HttpError(404, 'Hack Club has no email for this account.', { code: 'no-email' });
+  await logAction(actor, 'view-email', `user:${user.username}`);
+  return json({ username: user.username, email: identity.email });
 }
 
 /** POST /api/admin/users/<name>/role {role} */

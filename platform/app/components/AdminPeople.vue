@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Admin, People: search, roles, bans, coins and avatars. initial is the
-// first list (everyone), which the page loaded.
+// Admin, People: search, roles, bans, coins, avatars and emails. initial is
+// the first list (everyone), which the page loaded.
 const props = defineProps<{ initial: any[] }>();
 
 const ROLES = ['user', 'reviewer', 'admin'];
@@ -35,6 +35,20 @@ async function setRole(u: any, e: Event) {
   } catch (err: any) {
     toast(err.message, 'bad');
     sel.value = u.role;
+  }
+}
+
+// Emails: asked for one at a time, since Cupid keeps none and gets each one
+// from Hack Club (src/admin.js). Shown until the admin leaves the page.
+const emails = reactive<Record<string, { loading?: boolean; email?: string; error?: string }>>({});
+async function showEmail(u: any) {
+  if (emails[u.username]?.loading) return;
+  emails[u.username] = { loading: true };
+  try {
+    const { email } = await api(`/api/admin/users/${who(u)}/email`);
+    emails[u.username] = { email };
+  } catch (e: any) {
+    emails[u.username] = { error: e.message };
   }
 }
 
@@ -141,6 +155,8 @@ async function removeAvatar() {
                 <div>
                   <NuxtLink :to="`/u/${u.username}`"><b>{{ u.displayName }}</b></NuxtLink>
                   <div class="fine">@{{ u.username }}{{ u.slackId ? ` · ${u.slackId}` : '' }} · {{ timeAgo(u.createdAt) }}</div>
+                  <div v-if="emails[u.username]?.email" class="row person-email"><span class="mono">{{ emails[u.username]!.email }}</span><CopyButton :text="emails[u.username]!.email!" /></div>
+                  <div v-else-if="emails[u.username]?.error" class="fine person-email" role="status">{{ emails[u.username]!.error }}</div>
                 </div>
               </div>
             </td>
@@ -157,6 +173,7 @@ async function removeAvatar() {
             </td>
             <td>
               <div class="row">
+                <button v-if="!emails[u.username]?.email" type="button" :class="['c-btn', 'small', { busy: emails[u.username]?.loading }]" :disabled="emails[u.username]?.loading" @click="showEmail(u)"><span v-if="emails[u.username]?.loading" class="spinner" aria-hidden="true" />Show email</button>
                 <button type="button" class="c-btn small" @click="changeCoins(u)">Coins ±</button>
                 <button v-if="u.avatar" type="button" class="c-btn small" @click="askRemoveAvatar(u)">Remove avatar</button>
                 <button type="button" :class="['c-btn', 'small', u.status === 'banned' ? '' : 'danger']" @click="banOrUnban(u)">{{ u.status === 'banned' ? 'Unban' : 'Ban' }}</button>
