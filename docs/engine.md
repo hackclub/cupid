@@ -304,6 +304,8 @@ anything.
 - Projects with a file tree. To import files, folders, `.love` files and `.zip` files, drag and drop them.
 - CodeMirror 6 editor with Lua highlighting and LÖVE 12 autocompletion. `platform/app/editor/tools/introspect.html` generates
   the API list (`platform/app/editor/love-api.json`) from the real engine.
+  Suggestions also have the globals, fields and methods from the project's other Lua files
+  (`platform/app/editor/project-names.js`).
 - Run (F5 or Ctrl+Enter), Stop, Restart, Pause, run after save, and a pop-out window.
 - Command palette (Ctrl+Shift+P or F1), go to file (Ctrl+P) and go to function (Ctrl+Shift+O). The status bar has a
   go-to-line function.

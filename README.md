@@ -53,6 +53,10 @@ node tools/platform-tests/test.mjs
 node platform/app/editor/assets/assets.test.mjs
 ```
 
+```bash
+node platform/app/editor/completions.test.mjs
+```
+
 ## The engine
 
 Cupid runs the real LÖVE 12 engine, not a copy of its API. The C++ code is LÖVE's own, built with Emscripten, with

@@ -126,19 +126,20 @@ export function attachCompletions() {
   const { editor } = parts;
   if (!editor || editor.kind !== 'codemirror') return;
   if (cupidText == null) cupidLibText().then((t) => { cupidText = t; }, () => {});
-  const source = createLoveCompletions(state.api, editor.cm, () => filePaths(), () => editor.docs);
+  // An open file's text in the editor, or the saved text.
+  const textOf = (path) => {
+    if (editor.has(path)) return editor.getText(path);
+    const data = state.entries.get(path)?.data;
+    return typeof data === 'string' ? data : null;
+  };
+  const source = createLoveCompletions(state.api, editor.cm, filePaths, () => editor.docs, textOf);
   editor.completionSource = source;
   editor.docs = createDocs({
     api: state.api, docs: apiDocs, inferType: source.inferType,
     sources: {
       paths: filePaths,
-      // An open file's text in the editor, or the saved text; cupid.lua is the shipped library unless the project has its own.
-      text: (path) => {
-        if (editor.has(path)) return editor.getText(path);
-        const data = state.entries.get(path)?.data;
-        if (typeof data === 'string') return data;
-        return path === CUPID_PATH ? cupidText : null;
-      },
+      // cupid.lua is the shipped library unless the project has its own.
+      text: (path) => textOf(path) ?? (path === CUPID_PATH ? cupidText : null),
     },
   });
 }

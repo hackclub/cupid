@@ -4,9 +4,11 @@
 // (rename) and the lines inside long strings (fixing indentation).
 //
 //   checkLua(text)        → null, or { message, line, from, to }
-//   luaSymbols(text)      → { names: [{ from, to, id }], error }: each name and
+//   luaSymbols(text)      → { names: [{ from, to, id, set }], error }: each name and
 //                           the variable it means ('local:N' or 'global:x');
 //                           fields (a.x, a:x(), { x = 1 }) get 'field:x'.
+//                           set: 'function' or 'value' where a statement
+//                           gives a variable that exists already its value.
 //                           With a syntax error, names go by text ('name:x')
 //   luaIndents(text)      → each line's indent level (from 0), or null for a
 //                           line to leave alone (blank, inside a [[long
@@ -238,6 +240,7 @@ class Parser {
     this.lex = new Lexer(src);
     this.ahead = null;
     this.prevEndLine = 1;
+    this.prevTo = 0;
     this.t = this.lex.next();
     this.funcs = [{ vararg: true }];
     // Names and the variables they mean (luaSymbols).
@@ -250,6 +253,7 @@ class Parser {
 
   next() {
     this.prevEndLine = this.t.endLine;
+    this.prevTo = this.t.to;
     this.t = this.ahead || this.lex.next();
     this.ahead = null;
   }
@@ -324,6 +328,8 @@ class Parser {
     if (this.symbols) this.symbols.push({ from: tok.from, to: tok.to, id: `field:${this.src.slice(tok.from, tok.to)}` });
   }
 
+  markSet(symbol, kind) { if (symbol) symbol.set = kind; }
+
   // -- statements
 
   chunk() {
@@ -381,6 +387,7 @@ class Parser {
         this.next();
         let method = false;
         this.use(this.name());
+        if (this.t.type === '(') this.markSet(this.symbols?.at(-1), 'function');
         while (this.t.type === '.' || this.t.type === ':') {
           method = this.t.type === ':';
           this.next();
@@ -486,15 +493,26 @@ class Parser {
   }
 
   exprStat() {
-    const kind = this.suffixedExpr();
+    const targets = [];
+    const target = () => {
+      const from = this.t.from, first = this.symbols?.length;
+      const kind = this.suffixedExpr();
+      // Only a plain name: `a = 1` sets a, and `a.b = 1` and `a[1] = 1` don't.
+      const name = this.symbols?.[first];
+      if (name?.from === from && name.to === this.prevTo) targets.push(name);
+      return kind;
+    };
+    const kind = target();
     if (kind === 'call') return;
     // An assignment: every target must be a variable or a field.
     if (kind !== 'var') this.errorAt('syntax error');
     while (this.t.type === ',') {
       this.next();
-      if (this.suffixedExpr() !== 'var') this.errorAt('syntax error');
+      if (target() !== 'var') this.errorAt('syntax error');
     }
     this.check('=');
+    const value = this.t.type === 'function' && targets.length === 1 ? 'function' : 'value';
+    for (const name of targets) this.markSet(name, value);
     this.exprList();
   }
 
