@@ -50,6 +50,10 @@ node tools/platform-tests/test.mjs
 ```
 
 ```bash
+node platform/app/editor/import-formats.test.mjs
+```
+
+```bash
 node platform/app/editor/assets/assets.test.mjs
 ```
 

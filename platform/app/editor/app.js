@@ -25,7 +25,7 @@ import { preloadCupid } from './cupid-lib.js';
 import { reviewing } from './review.js';
 import {
   state, parts, loadApi, attachCompletions, openFirstProject, openFromHash, openFile, openProject, saveAll, collectFiles,
-  createFromTemplate, importFiles, publish, newAsset, run, stop, onRunnerState, onGameError, onGameTitle, handleShortcut,
+  createFromTemplate, importFiles, publish, newAsset, run, stop, onRunnerState, onGameError, onGameTitle, handleShortcut, pasteFiles,
   onEditorChange, onCursor, showTreeMenu, moveEntry, newFile, renameEntry, deleteEntry, writeFromTool, setToolDirty,
   runQuery, applyAllSettings, onSettingChanged, updateIndentStatus, saveOnLeave, persistTabsNow, flashStatus,
   refreshUser, refreshPublished, refreshYsws, showHackatimeStatus, openReviewCopy,
@@ -145,6 +145,13 @@ function listen() {
       e.preventDefault();
       e.stopPropagation();
     }
+  }, true);
+
+  // Before the code editor, which would take a pasted picture as empty text.
+  window.addEventListener('paste', (e) => {
+    if (!pasteFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
   }, true);
 
   // Auto save when leaving the page (and the code editor: EditorPane.vue).

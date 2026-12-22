@@ -22,6 +22,7 @@ import { createDocs } from './code-docs.js';
 import { findLocation, findCaller } from './console.js';
 import { openPopup, showInPopup } from './runner.js';
 import { readDataTransfer } from './file-tree.js';
+import { needsPng, pngPathFor, formatWarning, pastedItems } from './import-formats.js';
 import { BLANK, loadExampleIndex, loadTemplateFiles } from './templates.js';
 import FIRST_RUN from './first-run-text.js';
 import { buildLove, buildWebExport, unzipToProjectFiles, slugify } from './exporter.js';
@@ -880,20 +881,67 @@ export async function dropFiles(dataTransfer, onGamePanel) {
   await importFiles(items, '');
 }
 
+/**
+ * Pictures and files pasted anywhere but in a text field, or in the sprite
+ * editor (which draws a pasted picture on the sprite). Returns whether it
+ * took them.
+ */
+export function pasteFiles(e) {
+  const files = [...(e.clipboardData?.files || [])];
+  const at = document.activeElement;
+  if (!files.length || !state.project || state.firstRun || document.querySelector('dialog[open]')) return false;
+  if (at?.closest?.('input, textarea, select, .sprite-tool')) return false;
+  // Text from a spreadsheet or a document brings a picture of itself along: in the code, the text is what's meant.
+  if (at?.closest?.('[contenteditable]') && e.clipboardData.types.includes('text/plain')) return false;
+  importFiles(pastedItems(files, (p) => state.entries.has(p)));
+  return true;
+}
+
+/**
+ * Offers to turn pictures that LÖVE can't load (GIF, AVIF, ICO) into PNG
+ * files. Changes `files` (path → data) in place.
+ */
+async function convertPictures(files) {
+  const paths = Object.keys(files).filter((p) => needsPng(p) && files[p] instanceof Uint8Array);
+  if (!paths.length) return;
+  const one = paths.length === 1;
+  const ok = await confirmDialog({
+    title: one ? `Convert ${baseName(paths[0])} to PNG?` : `Convert ${paths.length} pictures to PNG?`,
+    message: `LÖVE can’t load ${one ? `“${baseName(paths[0])}”` : `${paths.slice(0, 3).map(baseName).join(', ')}${paths.length > 3 ? ', …' : ''}`} as ${one ? 'it is' : 'they are'}, but it can load a PNG copy. An animated picture keeps only its first frame.`,
+    okLabel: 'Convert to PNG', cancelLabel: 'Import without converting',
+  });
+  if (!ok) return;
+  const [{ decodeImage }, { encodePNG }] = await Promise.all([import('./assets/sheet.js'), import('./assets/png.js')]);
+  const failed = [];
+  for (const path of paths) {
+    try {
+      const { width, height, data } = await decodeImage(files[path]);
+      files[pngPathFor(path, (p) => p in files || state.entries.has(p))] = await encodePNG(data, width, height);
+      delete files[path];
+    } catch {
+      failed.push(baseName(path));
+    }
+  }
+  if (failed.length) toast(`Couldn’t convert ${failed.join(', ')}, so ${failed.length === 1 ? 'it was' : 'they were'} imported without converting.`, { type: 'error' });
+}
+
 /** items: [{path, file}] */
 export async function importFiles(items, dir = '') {
   if (!items.length || !state.project) return;
   const files = {};
   try {
+    const loose = {}; // not from an archive: a .love or .zip is a game that has what it needs
     for (const { path, file } of items) {
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (/\.(love|zip)$/i.test(path)) {
         const unzipped = await unzipToProjectFiles(bytes);
         for (const [p, d] of Object.entries(unzipped)) files[fs.normalizePath(joinPath(dir, p))] = d;
       } else {
-        files[fs.normalizePath(joinPath(dir, path))] = classifyBytes(path, bytes);
+        loose[fs.normalizePath(joinPath(dir, path))] = classifyBytes(path, bytes);
       }
     }
+    await convertPictures(loose);
+    Object.assign(files, loose);
   } catch (e) {
     toast(`Import failed: ${e.message}`, { type: 'error' });
     return;
@@ -930,6 +978,8 @@ export async function importFiles(items, dir = '') {
   }
   if (state.active && existing.includes(state.active)) await openFile(state.active);
   toast(`Imported ${paths.length} file${paths.length === 1 ? '' : 's'}`, { type: 'success' });
+  const warning = formatWarning(paths);
+  if (warning) toast(warning, { type: 'info', timeout: 10000 });
   if (paths.length === 1) await openFile(paths[0]);
 }
 

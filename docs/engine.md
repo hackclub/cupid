@@ -302,6 +302,8 @@ stores all data in the browser (IndexedDB). The editor does not upload
 anything.
 
 - Projects with a file tree. To import files, folders, `.love` files and `.zip` files, drag and drop them.
+  To import a picture or files that you copied, paste them. The editor offers to convert GIF, AVIF and ICO pictures to
+  PNG, because LÖVE can't load them.
 - CodeMirror 6 editor with Lua highlighting and LÖVE 12 autocompletion. `platform/app/editor/tools/introspect.html` generates
   the API list (`platform/app/editor/love-api.json`) from the real engine.
   Suggestions also have the globals, fields and methods from the project's other Lua files

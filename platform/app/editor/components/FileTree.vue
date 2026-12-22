@@ -237,7 +237,7 @@ onBeforeUnmount(() => {
   <div v-if="!rows.length" class="tree-empty">
     <p>This project has no files yet.</p>
     <button type="button" class="btn small" @click="opts.onEmptyAction?.('new-file')"><EditorIcon name="filePlus" />New file</button>
-    <p class="hint">or drop files and folders here</p>
+    <p class="hint">or drop files and folders here, or paste a picture</p>
   </div>
   <template v-else>
     <FileTreeNode
