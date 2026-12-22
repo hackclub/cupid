@@ -2895,6 +2895,49 @@ async function ruleTests() {
     assert.equal(v.data.owner.hackatimeId, caps.p.hackatimeId);
     assert.ok(v.data.ship.ranges[caps.project].to);
   });
+  await test('a devlog has the hours up to when it was posted, not the devlog before’s', async () => {
+    const m = await maker('loghours');
+    const secondsOf = async (body) => (await db.get('SELECT hackatime_seconds FROM devlogs WHERE game_id = $1 AND body = $2', m.id, body)).hackatime_seconds;
+    const counted = (body) => eventually(async () => (await secondsOf(body)) !== null, `the hours of “${body}”`);
+    const upload = async (devlog) => {
+      const r = await call('PUT', `/api/games/${m.id}`, { token: m.p.token, body: form({ title: 'loghours game', description: 'Jump around.', hackatimeProject: m.project, devlog }) });
+      assert.equal(r.status, 200, JSON.stringify(r.data));
+    };
+    m.ht.add(m.project, HOUR);
+    await upload('Made a level.');
+    await counted('Made a level.');
+    assert.equal(await secondsOf('Made a level.'), HOUR);
+    m.ht.add(m.project, HOUR / 2);
+    await upload('Made a boss.');
+    await counted('Made a boss.');
+    assert.equal(await secondsOf('Made a boss.'), 1.5 * HOUR);
+    // The last few minutes are still on their way to Hackatime: they count too.
+    const owner = (await db.get('SELECT id FROM users WHERE username = $1', m.p.username)).id;
+    const now = Date.now();
+    for (const [ago, sent] of [[300_000, now], [240_000, null], [180_000, null]]) {
+      await db.run("INSERT INTO heartbeats (user_id, at, project, entity, category, sent_at) VALUES ($1, $2, $3, 'main.lua', 'coding', $4)", owner, now - ago, m.project, sent);
+    }
+    assert.equal((await postLog(m.p, m.id, 'Fixed the boss.')).status, 201);
+    await counted('Fixed the boss.');
+    assert.equal(await secondsOf('Fixed the boss.'), 1.5 * HOUR + 120);
+    // Hackatime is down: no hours, rather than old ones.
+    ht.failing = true;
+    try {
+      const failures = () => serverLog.filter((l) => l.startsWith('Hackatime: ')).length;
+      const before = failures();
+      assert.equal((await postLog(m.p, m.id, 'Hackatime is down.')).status, 201);
+      await eventually(() => failures() > before, 'Hackatime to fail');
+    } finally {
+      ht.failing = false;
+    }
+    assert.equal(await secondsOf('Hackatime is down.'), null);
+    // The ship has the time that Hackatime tracked, whatever the devlogs say.
+    const r = await ship(m);
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal(r.data.ship.hours, 1.5);
+    const v = await call('GET', `/api/review/ships/${r.data.ship.id}`, { token: ADMIN });
+    assert.deepEqual(v.data.devlogs.map((d) => d.hours).slice(0, 4), [null, 1.5, 1.5, 1]);
+  });
   const CAPS_NOTES = 'Played all five levels and read every devlog. The commits match them, but half of the levels are the tutorial’s.';
   await test('approving more than Hackatime tracked takes a reason; less takes one too; the features and 100 characters of notes are required', async () => {
     let r = await call('POST', `/api/review/ships/${caps.ship.id}/approve`, { token: ADMIN, body: { hours: 14, features: FEATURES, auditNote: AUDIT } });

@@ -15,7 +15,7 @@ import {
   LIMITS, REPORT_REASONS, USERNAME_RULES,
   cleanTitle, cleanDescription, cleanNote, cleanEngineVersion, cleanText, inspectImage, inspectPng,
 } from './validate.js';
-import { hasDevlogSinceShip } from './devlogs.js';
+import { countDevlogHours, hasDevlogSinceShip } from './devlogs.js';
 import { loopsDue } from './loops.js';
 
 const ID_RE = new RegExp(`^${ID_PATTERN}$`);
@@ -220,10 +220,10 @@ async function readUpload(ctx) {
   return { fields, gameBytes, thumbnail, devlog };
 }
 
-/** The devlog that comes with an upload, inside its transaction. */
-async function insertDevlog(devlogId, gameId, userId, devlog, version, seconds) {
-  await db.run(`INSERT INTO devlogs (id, game_id, user_id, body, image_ext, image_size, game_version, hackatime_seconds, created_at)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, devlogId, gameId, userId, devlog.text, devlog.kind.ext, devlog.image.length, version, seconds ?? null, Date.now());
+/** The devlog that comes with an upload, inside its transaction. Its hours are counted after (countDevlogHours). */
+async function insertDevlog(devlogId, gameId, userId, devlog, version) {
+  await db.run(`INSERT INTO devlogs (id, game_id, user_id, body, image_ext, image_size, game_version, created_at)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, devlogId, gameId, userId, devlog.text, devlog.kind.ext, devlog.image.length, version, Date.now());
 }
 
 /**
@@ -292,10 +292,10 @@ export async function publishGame(ctx) {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1, 0, 'public', $9, $9, $10)`,
       id, user.id, fields.title, fields.description, fields.engineVersion,
       fields.remixOf, Boolean(thumbnail), gameBytes.length, now, JSON.stringify(projects));
-    await insertDevlog(devlogId, id, user.id, devlog, 1, null);
+    await insertDevlog(devlogId, id, user.id, devlog, 1);
     for (const f of files) await save(f);
   });
-  refreshGameHours(ctx.config, id, { force: true });
+  countDevlogHours(ctx.config, devlogId);
   await loopsDue(user.id);
   return json({ id, game: publicGame(await getRow(id), ctx.origin) }, 201);
 }
@@ -321,16 +321,16 @@ export async function updateGame(ctx, id) {
       `UPDATE games SET title = $1, description = $2, engine_version = $3,
          has_thumbnail = has_thumbnail OR $4, thumbnail_v = CASE WHEN $4 THEN NULL ELSE thumbnail_v END, game_size = $5, version = version + 1, updated_at = $6,
          github_attempts = 0, github_next_at = 0
-       WHERE id = $7 AND owner_id = $8 RETURNING hackatime_projects, version, hackatime_seconds`,
+       WHERE id = $7 AND owner_id = $8 RETURNING hackatime_projects, version`,
       fields.title, fields.description, fields.engineVersion, Boolean(thumbnail), gameBytes.length, Date.now(), id, user.id);
     if (!updated) throw new HttpError(404, "This game doesn't exist, or it was deleted.");
-    await insertDevlog(devlogId, id, user.id, devlog, updated.version, updated.hackatime_seconds);
+    await insertDevlog(devlogId, id, user.id, devlog, updated.version);
     const projects = projectsOf(updated);
     const next = await withProject(user.id, id, projects, fields.hackatimeProject);
     if (next.length !== projects.length) await db.run('UPDATE games SET hackatime_projects = $1 WHERE id = $2', JSON.stringify(next), id);
     for (const f of files) await save(f);
   });
-  refreshGameHours(ctx.config, id, { force: true });
+  countDevlogHours(ctx.config, devlogId);
   const updated = await getRow(id);
   return json({ id, game: { ...publicGame(updated, ctx.origin), status: updated.status } });
 }

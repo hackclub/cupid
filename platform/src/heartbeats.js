@@ -251,6 +251,18 @@ export async function secondsSince(owner, since, project = null) {
   return sumGaps(rows);
 }
 
+/**
+ * The time on some projects, up to a moment, in heartbeats that Hackatime
+ * doesn't have yet, in seconds: they wait at least 2 minutes before they go
+ * (longer when Hackatime is down). Added to Hackatime's total, it makes the
+ * total at that moment.
+ */
+export async function waitingSeconds(userId, names, until) {
+  const rows = await db.all(`SELECT at, sent_at FROM heartbeats
+    WHERE user_id = $1 AND project = ANY($2::text[]) AND at <= $3 AND flag IS NULL AND NOT refused ORDER BY at`, userId, names, until);
+  return Math.max(0, sumGaps(rows) - sumGaps(rows.filter((r) => r.sent_at !== null)));
+}
+
 /** How sending to Hackatime stands for an account, for the editor. */
 function hackatimeState(config, user) {
   if (!config.hackatime) return 'off';

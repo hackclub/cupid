@@ -1,7 +1,7 @@
 // Devlogs: short updates on a game, with a required screenshot. The editor
 // posts one with every upload of the game (games.js); this endpoint is
-// still there for the API. Each one records the hours Hackatime had tracked
-// for the game when it was posted, so the timeline shows how the time went.
+// still there for the API. Each one records the hours tracked for the game
+// when it was posted (countDevlogHours), so the timeline shows how the time went.
 // A ship needs one since the last approved ship. On the game's page, newest
 // first, and on /devlogs for everyone's once the gallery is open (games.js).
 
@@ -10,6 +10,8 @@ import { db, nextId, rateLimit } from './db.js';
 import { avatarUrl, currentUser, hasRole, isAdminToken, requireUser } from './auth.js';
 import { galleryState, getRow, isAdmin, isStaff, ownedRow, visibleRow } from './games.js';
 import { checkAddress } from './bans.js';
+import { projectsOf, refreshGameHours } from './hackatime.js';
+import { waitingSeconds } from './heartbeats.js';
 import { save, serveFile, storeWith, sweepSoon } from './storage.js';
 import { LIMITS, cleanText, inspectImage } from './validate.js';
 
@@ -54,6 +56,29 @@ export async function listDevlogs(ctx) {
 }
 
 /**
+ * Counts the hours of a devlog that was just posted: the game's total from
+ * Hackatime, asked now (which also refreshes the game's own hours), plus the
+ * time up to the devlog that Hackatime doesn't have yet. In the background,
+ * and never throws. The hours stay empty when Hackatime can't say (not
+ * connected, down): the game's cached total would be from the devlog before,
+ * or older.
+ */
+export async function countDevlogHours(config, devlogId) {
+  try {
+    const row = await db.get(`SELECT d.game_id, d.created_at, g.owner_id, g.hackatime_projects
+      FROM devlogs d JOIN games g ON g.id = d.game_id WHERE d.id = $1`, devlogId);
+    if (!row) return;
+    // Before asking Hackatime, so that what it gets in the meantime isn't missed.
+    const waiting = await waitingSeconds(row.owner_id, projectsOf(row), row.created_at);
+    const stats = await refreshGameHours(config, row.game_id, { force: true });
+    if (!stats) return;
+    await db.run('UPDATE devlogs SET hackatime_seconds = $1 WHERE id = $2 AND game_id = $3', stats.allTime + waiting, devlogId, row.game_id);
+  } catch (e) {
+    console.error(`Counting the hours of devlog ${devlogId} failed:`, e.message);
+  }
+}
+
+/**
  * POST /api/games/<id>/devlogs (the owner, on the site or from the editor):
  * multipart/form-data with "body" (text) and a required "image" screenshot.
  */
@@ -87,10 +112,11 @@ export async function postDevlog(ctx, id) {
   // The id first, so the screenshot (stored before the row) can be named after it.
   const devlogId = await nextId('devlogs');
   await storeWith([['devlog', devlogId, image, kind.type, kind.ext]], async (files) => {
-    await db.run(`INSERT INTO devlogs (id, game_id, user_id, body, image_ext, image_size, game_version, hackatime_seconds, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, devlogId, id, user.id, text, kind.ext, image.length, row.version, row.hackatime_seconds ?? null, Date.now());
+    await db.run(`INSERT INTO devlogs (id, game_id, user_id, body, image_ext, image_size, game_version, created_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, devlogId, id, user.id, text, kind.ext, image.length, row.version, Date.now());
     for (const f of files) await save(f);
   });
+  countDevlogHours(config, devlogId);
   const full = await db.get(`${SELECT} WHERE d.id = $1`, devlogId);
   return json({ devlog: view(full, ctx.origin) }, 201);
 }

@@ -461,7 +461,7 @@ export async function trustLevel(config, user) {
 // and refreshed in the background at most once an hour per game (and right
 // after publishing or linking). Ships and reviews ask for fresh numbers.
 
-const refreshing = new Set();
+const refreshing = new Map(); // game id → the refresh that's running
 const lastFailure = new Map();
 
 function gameOwnerRow(gameId) {
@@ -507,27 +507,33 @@ export async function fetchGameHours(config, gameId, opts = {}) {
 /**
  * Refreshes a game's hours from Hackatime, in the background: never throws,
  * and the request that asks doesn't wait for it. force: right after
- * publishing or linking. Returns a promise for when it's done (or skipped).
+ * publishing or linking. Returns a promise of the fresh hours (see
+ * projectStats), or null when it was skipped or failed.
  */
 export function refreshGameHours(config, gameId, { force = false } = {}) {
-  if (!config.hackatime || refreshing.has(gameId)) return Promise.resolve();
-  refreshing.add(gameId);
-  return new Promise((done) => background(async () => {
+  if (!config.hackatime) return Promise.resolve(null);
+  const running = refreshing.get(gameId);
+  // One at a time per game. The one that's running may turn out to be skipped, which force isn't.
+  if (running) return force ? running.then((stats) => stats ?? refreshGameHours(config, gameId, { force })) : running;
+  const run = new Promise((done) => background(async () => {
+    let stats = null;
     try {
       const row = await gameOwnerRow(gameId);
       if (!row || !projectsOf(row).length || !row.hackatime_id) return;
       const now = Date.now();
       if (!force && (now - (row.hackatime_checked_at || 0) < HOUR || now - (lastFailure.get(gameId) || 0) < HOUR)) return;
-      await fetchGameHours(config, gameId);
+      stats = await fetchGameHours(config, gameId);
     } catch (e) {
       lastFailure.set(gameId, Date.now());
       if (lastFailure.size > 10_000) lastFailure.clear();
       if (!(e instanceof HttpError)) console.error(`Hackatime: refreshing game ${gameId}'s hours failed:`, e.message);
     } finally {
       refreshing.delete(gameId);
-      done();
+      done(stats);
     }
   }));
+  refreshing.set(gameId, run);
+  return run;
 }
 
 /** Refreshes every game of a user that has projects (after connecting). */

@@ -64,8 +64,10 @@ export function useShipView(data: Ref<any>) {
     if (last && d.createdAt <= last.createdAt) return ['Earlier ship', ''];
     if (d.hours == null) return [`In this ${what}`, 'blue'];
     // The Hackatime time since the devlog before it (devlogs come newest first).
-    const prev = data.value.devlogs.find((p: any) => p.createdAt < d.createdAt && p.hours != null);
+    const prev = data.value.devlogs.find((p: any) => p.createdAt < d.createdAt);
     if (!prev) return [`${hoursText(d.hours)} (first devlog)`, 'blue'];
+    // Hackatime couldn't say for the one before: only the game's total is known.
+    if (prev.hours == null) return [`${hoursText(d.hours)} in all by then`, 'blue'];
     return [`${hoursText(Math.max(0, d.hours - prev.hours))} since the last devlog`, 'blue'];
   }
 
