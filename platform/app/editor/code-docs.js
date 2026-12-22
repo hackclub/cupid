@@ -498,7 +498,8 @@ export function docExtensions(cm, get, getContext, prefs = () => ({})) {
               type: 'button', class: 'cm-doc-step', title: d < 0 ? 'Previous variant' : 'Next variant',
               onmousedown: (ev) => { ev.preventDefault(); view.dispatch({ effects: pickEffect.of(d) }); },
             }, d < 0 ? '‹' : '›');
-            dom.replaceChildren(
+            // replaceChildren would write a null as the word "null".
+            dom.replaceChildren(...[
               h('div', { class: 'cm-doc-row' },
                 n > 1 ? h('span', { class: 'cm-doc-variants' }, step(-1), `${val.variant + 1}/${n}`, step(1)) : null,
                 signatureLine(entry, v, arg)),
@@ -508,7 +509,7 @@ export function docExtensions(cm, get, getContext, prefs = () => ({})) {
                   docs?.enums?.[a.type] ? enumList(docs, a.type) : null)
                 : null,
               entry.desc && prefs().signatureHelp !== 'short' ? h('div', { class: 'cm-doc-body cm-doc-summary' }, ...docText(entry.desc, 1)) : null,
-            );
+            ].filter(Boolean));
           };
           draw(value);
           return {

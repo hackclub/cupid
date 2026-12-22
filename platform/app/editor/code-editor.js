@@ -181,6 +181,7 @@ class CMEditor {
       '.cm-tooltip-autocomplete > ul > li': { padding: '3px 8px 3px 4px !important', lineHeight: '1.5' },
       '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--fg)', color: 'var(--bg)' },
       '.cm-completionDetail': { color: 'var(--fg-muted)', fontStyle: 'normal', marginLeft: '0.8em' },
+      '.cm-tooltip-autocomplete > ul > li[aria-selected] .cm-completionDetail': { color: 'inherit', opacity: '0.75' },
       '.cm-completionMatchedText': { textDecoration: 'none', color: 'var(--pink)', fontWeight: '800' },
       '.cm-completionInfo': { padding: '8px 10px', maxWidth: '360px', maxHeight: '22em', overflowY: 'auto', fontFamily: 'var(--font-ui)', fontSize: '12.5px', lineHeight: '1.45' },
       '.cm-completionInfo .cm-doc': { padding: '0', maxWidth: 'none', maxHeight: 'none' },
