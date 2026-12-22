@@ -8,7 +8,11 @@
 // of its own; zoom, pan, grid, onion skin (frames before and after), undo
 // and redo; the canvas size, or scaling the drawing; frames with a preview,
 // and flipping, turning and clearing a frame. A selection can be moved,
-// nudged, copied, cut, pasted (into another frame or sprite) and cleared.
+// nudged, copied, cut, pasted (into another frame or sprite) and cleared, and
+// a picture copied in another app can be pasted.
+//
+// It all works from the keyboard too: the arrow keys move a pixel cursor, and
+// Enter uses the tool there (keydown).
 
 import { h, icon, button, pulse, copyLuaButton, luaName, isEditorKey } from './dom.js';
 import { encodePNG, readSpriteMeta, spriteMetaText } from './png.js';
@@ -23,6 +27,10 @@ const ZOOMS = [0.25, 0.5, 1, 2, 3, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64];
 export const SWEETIE_16 = [
   '#1a1c2c', '#5d275d', '#b13e53', '#ef7d57', '#ffcd75', '#a7f070', '#38b764', '#257179',
   '#29366f', '#3b5dc9', '#41a6f6', '#73eff7', '#f4f4f4', '#94b0c2', '#566c86', '#333c57',
+];
+const COLOR_NAMES = [
+  'Black', 'Purple', 'Red', 'Orange', 'Yellow', 'Light green', 'Green', 'Teal',
+  'Dark blue', 'Blue', 'Light blue', 'Cyan', 'White', 'Light gray', 'Gray', 'Dark gray',
 ];
 const CUSTOM_KEY = 'cupid.sprite.customColors';
 const PREFS_KEY = 'cupid.sprite.prefs';
@@ -54,6 +62,13 @@ const hexToRgba = (hex) => {
 };
 const rgbaToHex = (c) => `#${c.slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 const sameColor = (a, b) => a[3] === 0 && b[3] === 0 ? true : a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
+/** A color in words: 'Red #b13e53' for the palette's own, '#123456' for others, or 'Transparent'. */
+export function colorName(c) {
+  if (c[3] === 0) return 'Transparent';
+  const hex = rgbaToHex(c);
+  const i = SWEETIE_16.indexOf(hex);
+  return i < 0 ? hex : `${COLOR_NAMES[i]} ${hex}`;
+}
 const colorCss = (c) => (c[3] === 0 ? 'transparent' : `rgba(${c[0]},${c[1]},${c[2]},${c[3] / 255})`);
 
 /** [h 0–360, s 0–1, v 0–1] from [r, g, b] (0–255). */
@@ -270,7 +285,11 @@ export class SpriteEditor {
     this.disposed = false;
     this.tooBig = false;
 
-    this.el = h('div', { class: 'asset-tool sprite-tool', tabindex: '0' });
+    // An application: screen readers then leave the arrow and letter keys to it.
+    this.el = h('div', {
+      class: 'asset-tool sprite-tool', tabindex: '0', role: 'application',
+      'aria-label': 'Sprite editor. The arrow keys move over the pixels, and Enter uses the tool.',
+    });
     this.el.append(h('div', { class: 'at-loading' }, 'Opening sprite…'));
     this.load().catch((e) => {
       this.el.replaceChildren(h('div', { class: 'at-empty' }, h('strong', {}, "This image couldn't be opened."), h('span', {}, String(e.message || e))));
@@ -451,7 +470,8 @@ export class SpriteEditor {
     this.view = h('canvas', { class: 'sp-canvas', 'aria-label': 'Sprite canvas' });
     this.viewport = h('div', { class: 'sp-viewport' }, this.view);
     this.coords = h('span', { class: 'sp-coords' });
-    this.viewport.append(this.coords);
+    this.live = h('span', { class: 'sp-live', 'aria-live': 'polite' }); // what the pixel cursor is on, for screen readers
+    this.viewport.append(this.coords, this.live);
 
     // Colors
     // Marked L and R (CSS), as the palette marks the swatches they're set to.
@@ -541,6 +561,17 @@ export class SpriteEditor {
     this.onKeyUp = (e) => { if (e.key === ' ') { this.spaceDown = false; this.viewport.classList.remove('panning'); } };
     this.el.addEventListener('keydown', this.onKeyDown);
     this.el.addEventListener('keyup', this.onKeyUp);
+    // After a click on a button, the keys are for the canvas again (Space pans, and Enter paints).
+    this.el.addEventListener('click', (e) => {
+      const b = e.detail > 0 && e.target.closest?.('button');
+      if (b && !b.closest('.at-pop') && document.activeElement === b) this.focus();
+    });
+    // On the document: with nothing selected on the page, browsers don't send these to the focused element.
+    this.onCopy = (e) => this.copied(e);
+    this.onPaste = (e) => this.pasted(e);
+    document.addEventListener('copy', this.onCopy);
+    document.addEventListener('cut', this.onCopy);
+    document.addEventListener('paste', this.onPaste);
   }
 
   // -------------------------------------------------------------------------
@@ -610,12 +641,13 @@ export class SpriteEditor {
     for (const [sw, c] of [[this.primarySw, this.primary], [this.secondarySw, this.secondary]]) {
       sw.style.setProperty('--sw', colorCss(c));
       sw.classList.toggle('is-clear', c[3] === 0);
-      sw.setAttribute('aria-label', `${sw === this.primarySw ? 'Primary' : 'Secondary'}: ${c[3] === 0 ? 'transparent' : rgbaToHex(c)}`);
+      sw.setAttribute('aria-label', `${sw === this.primarySw ? 'Primary' : 'Secondary'}: ${colorName(c)}`);
     }
     this.colorPop?.sync();
     for (const el of this.el.querySelectorAll('.sp-swatch')) {
       const c = el._color;
       el.classList.toggle('is-primary', !!c && sameColor(c, this.primary));
+      el.setAttribute('aria-selected', String(!!c && sameColor(c, this.primary)));
       el.classList.toggle('is-secondary', !!c && sameColor(c, this.secondary));
     }
   }
@@ -645,8 +677,8 @@ export class SpriteEditor {
     const hex = color[3] === 0 ? '' : rgbaToHex(color);
     const el = h('button', {
       type: 'button', class: `sp-swatch ${color[3] === 0 ? 'is-clear' : ''}`, role: 'option',
-      title: color[3] === 0 ? 'Transparent' : `${hex}${custom ? ' (shift-click to remove)' : ''}`,
-      'aria-label': color[3] === 0 ? 'Transparent' : hex, style: { '--sw': colorCss(color) },
+      title: `${colorName(color)}${custom ? ' (shift-click to remove)' : ''}`,
+      'aria-label': colorName(color), style: { '--sw': colorCss(color) },
       dataset: { hex },
     });
     el._color = color;
@@ -700,7 +732,7 @@ export class SpriteEditor {
     }
     press(this.fillMode, this.fillAll);
     this.obHint.textContent = t === 'move' ? 'Drag the pixels, or nudge them with the arrow keys.'
-      : t === 'select' ? 'Drag a box around pixels, then drag them or nudge them with the arrow keys. Ctrl+C copies them, and Ctrl+V pastes them in the same place in another frame.'
+      : t === 'select' ? 'Drag a box around pixels, then drag them or nudge them with the arrow keys. Ctrl+C copies them, and Ctrl+V pastes them in the same place in another frame, or a picture that you copied in another app.'
       : t === 'picker' ? 'Left click picks the primary color, and right click picks the secondary color.' : '';
   }
 
@@ -1079,6 +1111,7 @@ export class SpriteEditor {
   // Painting
 
   pixelAt(e) {
+    if (e.pixel) return e.pixel; // from the keyboard (useTool)
     const r = this.view.getBoundingClientRect();
     return [Math.floor((e.clientX - r.left - this.panX) / this.zoom), Math.floor((e.clientY - r.top - this.panY) / this.zoom)];
   }
@@ -1143,12 +1176,13 @@ export class SpriteEditor {
   }
 
   onDown(e) {
+    if (this.drag?.keys) this.stopKeyDrag();
     this.el.focus({ preventScroll: true });
     if (this.resizePop) this.closeResize();
     if (this.colorPop) this.closeColorPop();
     this.closeOptPop();
     const pan = e.button === 1 || this.spaceDown;
-    this.view.setPointerCapture(e.pointerId);
+    if (!e.pixel) this.view.setPointerCapture(e.pointerId);
     if (pan) {
       this.drag = { pan: true, x: e.clientX, y: e.clientY, px: this.panX, py: this.panY };
       this.viewport.classList.add('panning');
@@ -1281,6 +1315,64 @@ export class SpriteEditor {
     this.render();
   }
 
+  // -------------------------------------------------------------------------
+  // Drawing with the keyboard: a cursor that the arrow keys move, a pixel at a
+  // time (or 8 with Shift). Enter paints, fills or picks the color there; for
+  // a line, a shape or a selection, it starts one, and Enter again ends it.
+
+  moveCursor(dx, dy) {
+    const clamp = (v, n) => Math.max(0, Math.min(n - 1, v));
+    const from = this.hover && this.inside(...this.hover) ? this.hover : [Math.floor(this.fw / 2) - dx, Math.floor(this.fh / 2) - dy];
+    const x = clamp(from[0] + dx, this.fw), y = clamp(from[1] + dy, this.fh);
+    // Zoomed in, keep the cursor in view.
+    const z = this.zoom, px = this.panX + x * z, py = this.panY + y * z;
+    if (px < 0 || px + z > this.vw || py < 0 || py + z > this.vh) {
+      this.userView = true;
+      this.panX = Math.round(this.vw / 2 - (x + 0.5) * z);
+      this.panY = Math.round(this.vh / 2 - (y + 0.5) * z);
+    }
+    this.onMove({ pixel: [x, y], shiftKey: false });
+    this.announce();
+  }
+
+  announce(what = '') {
+    const [x, y] = this.hover, i = (y * this.fw + x) * 4;
+    this.live.textContent = `${what}${x}, ${y}: ${colorName([...this.frames[this.current].subarray(i, i + 4)])}`;
+  }
+
+  /** Enter: what a click at the cursor does. Shift paints a line from the last pixel, as Shift-click does. */
+  useTool(shiftKey) {
+    if (this.tool === 'move') return;
+    if (!this.hover || !this.inside(...this.hover)) { this.moveCursor(0, 0); return; }
+    const e = { pixel: this.hover, button: 0, shiftKey };
+    if (this.drag?.keys) {
+      this.drag.keys = false;
+      this.onUp(e);
+      this.announce('Done. ');
+      return;
+    }
+    this.onDown(e);
+    if (this.drag?.shape || this.drag?.select) {
+      this.drag.keys = true;
+      this.onMove(e);
+      this.announce('Started. ');
+    } else {
+      this.onUp(e);
+      this.announce();
+    }
+  }
+
+  /** Escape, or another key, while the keyboard draws a shape or a selection: it goes away. */
+  stopKeyDrag() {
+    if (this.drag.shape) {
+      this.preview = null;
+      this.undoStack.pop();
+      this.syncButtons();
+    } else this.sel = null;
+    this.drag = null;
+    this.render();
+  }
+
   /** A copy of a frame with its pixels moved by dx, dy; what moves past the edge is cut off. */
   shifted(src, dx, dy) {
     const W = this.fw, H = this.fh, dst = new Uint8ClampedArray(src.length);
@@ -1384,16 +1476,68 @@ export class SpriteEditor {
   /** Ctrl+V: what was copied, floating where it was copied from (or the top left if that's off this sprite). */
   paste() {
     if (!clipboard) return;
+    const c = clipboard;
+    const off = c.x >= this.fw || c.y >= this.fh || c.x + c.w <= 0 || c.y + c.h <= 0;
+    this.floatPixels(c.data.slice(), c.w, c.h, off ? 0 : c.x, off ? 0 : c.y);
+  }
+
+  /** Puts new pixels on the frame, selected, so that they can be moved into place. */
+  floatPixels(data, w, hh, x, y) {
     this.setTool('select');
     this.float = null;
     this.pushUndo();
-    const c = clipboard;
-    const off = c.x >= this.fw || c.y >= this.fh || c.x + c.w <= 0 || c.y + c.h <= 0;
-    this.float = { data: c.data.slice(), w: c.w, h: c.h, x: 0, y: 0, base: this.frames[this.current].slice() };
-    this.placeFloat(off ? 0 : c.x, off ? 0 : c.y);
+    this.float = { data, w, h: hh, x: 0, y: 0, base: this.frames[this.current].slice() };
+    this.placeFloat(x, y);
     this.refreshThumb();
     this.syncButtons();
     this.render();
+  }
+
+  /** Whether the page's copy and paste events are for this sprite: it's in use, and not a text field in it. */
+  hasClipboard() {
+    const at = document.activeElement;
+    return this.frames.length > 0 && !this.tooBig && !!this.view && this.el.contains(at) && !at.matches('input, textarea, select');
+  }
+
+  /**
+   * After Ctrl+C or Ctrl+X: a few words on the system clipboard, in place of
+   * a picture copied earlier in another app, which Ctrl+V would paste.
+   */
+  copied(e) {
+    if (!clipboard || !this.hasClipboard()) return;
+    e.preventDefault();
+    e.clipboardData?.setData('text/plain', `${clipboard.w} × ${clipboard.h} pixels from Cupid’s sprite editor`);
+  }
+
+  /** Ctrl+V: a picture from another app when that was copied last, or the pixels copied here. */
+  pasted(e) {
+    if (!this.hasClipboard()) return;
+    clearTimeout(this.pasteTimer);
+    const file = [...(e.clipboardData?.files || [])].find((f) => /^image\//.test(f.type));
+    if (!file && !clipboard) return;
+    e.preventDefault();
+    if (file) this.pastePicture(file);
+    else this.paste();
+  }
+
+  async pastePicture(file) {
+    let img;
+    try {
+      img = await decodeImage(await file.arrayBuffer());
+    } catch {
+      this.host.toast('Your browser couldn’t open the picture you copied.', { type: 'error' });
+      return;
+    }
+    if (this.disposed) return;
+    const { width: w, height: hh, data } = img;
+    if (w > MAX_PAINT_SIZE || hh > MAX_PAINT_SIZE) {
+      this.host.toast(`The picture you copied is ${w} × ${hh}. The sprite editor takes pictures up to ${MAX_PAINT_SIZE} × ${MAX_PAINT_SIZE}.`, { type: 'info' });
+      return;
+    }
+    this.floatPixels(new Uint8ClampedArray(data), w, hh, Math.max(0, Math.floor((this.fw - w) / 2)), Math.max(0, Math.floor((this.fh - hh) / 2)));
+    if (w > this.fw || hh > this.fh) {
+      this.host.toast(`The picture is ${w} × ${hh}, bigger than this ${this.fw} × ${this.fh} sprite. Drag it to choose the part to keep, or undo and make the canvas bigger first.`, { type: 'info', timeout: 8000 });
+    }
   }
 
   /** Delete with a selection: its pixels go (or the whole frame, with no selection). */
@@ -1765,10 +1909,24 @@ export class SpriteEditor {
     if (this.tooBig || isEditorKey(e)) return;
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
+    // A button that has the focus takes Space and Enter itself.
+    const onButton = !!e.target?.closest?.('button');
+    if (onButton && !mod && (e.key === ' ' || e.key === 'Enter')) return;
+    const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (this.drag?.keys && !/^(Shift|Control|Alt|Meta)$/.test(e.key) && !(e.key === 'Enter' || (arrow && !mod))) {
+      this.stopKeyDrag();
+      if (e.key === 'Escape') { e.preventDefault(); return; }
+    }
     if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) this.redo(); else this.undo(); return; }
     if (mod && k === 'y') { e.preventDefault(); this.redo(); return; }
-    if (mod && (k === 'c' || k === 'x')) { e.preventDefault(); this.copySelection(k === 'x'); return; }
-    if (mod && k === 'v') { e.preventDefault(); this.paste(); return; }
+    // The browser's copy and paste events follow these keys (copied, pasted), so they aren't prevented.
+    if (mod && (k === 'c' || k === 'x')) { this.copySelection(k === 'x'); return; }
+    if (mod && k === 'v') {
+      // In case a browser sends no paste event.
+      clearTimeout(this.pasteTimer);
+      this.pasteTimer = setTimeout(() => this.paste(), 100);
+      return;
+    }
     if (mod && k === 'a') { e.preventDefault(); this.selectAll(); return; }
     if (mod) return;
     if (e.key === ' ') { e.preventDefault(); this.spaceDown = true; this.viewport.classList.add('panning'); return; }
@@ -1776,10 +1934,15 @@ export class SpriteEditor {
     if (e.key === '[' || e.key === ']') { e.preventDefault(); this.stepBrush(e.key === ']' ? 1 : -1); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); this.clearSelection(); return; }
     if (e.key === 'Escape' && this.optPop) { e.preventDefault(); this.closeOptPop(); return; }
-    if ((e.key === 'Escape' || e.key === 'Enter') && this.sel) { e.preventDefault(); this.deselect(); return; }
-    const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-    if (this.tool === 'move' && ARROWS[e.key]) { e.preventDefault(); this.nudge(...ARROWS[e.key]); return; }
-    if (this.tool === 'select' && this.sel && ARROWS[e.key]) { e.preventDefault(); this.nudgeSelection(...ARROWS[e.key]); return; }
+    if ((e.key === 'Escape' || e.key === 'Enter') && this.sel && !this.drag?.keys) { e.preventDefault(); this.deselect(); return; }
+    if (this.tool === 'move' && arrow) { e.preventDefault(); this.nudge(...arrow); return; }
+    if (this.tool === 'select' && this.sel && arrow && !this.drag?.keys) { e.preventDefault(); this.nudgeSelection(...arrow); return; }
+    if (arrow && !onButton && (!this.drag || this.drag.keys)) {
+      e.preventDefault();
+      this.moveCursor(...arrow.map((v) => v * (e.shiftKey ? 8 : 1)));
+      return;
+    }
+    if (e.key === 'Enter' && (!this.drag || this.drag.keys)) { e.preventDefault(); this.useTool(e.shiftKey); return; }
     const tool = TOOLS.find((t) => t.key === k);
     if (tool) { e.preventDefault(); this.setTool(tool.id); return; }
     const actions = {
@@ -1846,6 +2009,10 @@ export class SpriteEditor {
     if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
     this.el.removeEventListener('keydown', this.onKeyDown);
     this.el.removeEventListener('keyup', this.onKeyUp);
+    clearTimeout(this.pasteTimer);
+    document.removeEventListener('copy', this.onCopy);
+    document.removeEventListener('cut', this.onCopy);
+    document.removeEventListener('paste', this.onPaste);
     this.el.remove();
   }
 }

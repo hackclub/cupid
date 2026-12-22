@@ -374,4 +374,47 @@ console.log('spritesheets');
   });
 }
 
+console.log('sprite selections');
+const { SpriteEditor, colorName } = await import('./sprite.js');
+/** A sprite editor without its page: only the pixels, the selection and undo. */
+function spriteWithoutPage(w, hh) {
+  const ed = Object.create(SpriteEditor.prototype);
+  Object.assign(ed, { fw: w, fh: hh, frames: [new Uint8ClampedArray(w * hh * 4)], current: 0, sel: null, float: null, undoStack: [], redoStack: [], tool: 'select' });
+  for (const k of ['render', 'refreshThumb', 'syncButtons', 'changed']) ed[k] = () => {};
+  ed.setTool = (id) => { ed.tool = id; };
+  ed.dot = (x, y) => ed.frames[ed.current].set([255, 0, 0, 255], (y * w + x) * 4);
+  ed.dots = () => [...Array(w * hh).keys()].filter((i) => ed.frames[ed.current][i * 4 + 3]).map((i) => `${i % w},${Math.floor(i / w)}`).join(' ');
+  return ed;
+}
+await test('move, copy, cut and paste part of a sprite', () => {
+  const ed = spriteWithoutPage(6, 6);
+  ed.dot(0, 0); ed.dot(1, 0); ed.dot(4, 0);
+  ed.sel = { x: 0, y: 0, w: 2, h: 1 };
+  ed.copySelection();
+  ed.nudgeSelection(0, 2);
+  assert.equal(ed.dots(), '4,0 0,2 1,2', 'only the selected pixels move');
+  ed.paste();
+  assert.equal(ed.dots(), '0,0 1,0 4,0 0,2 1,2', 'where they were copied');
+  ed.copySelection(true);
+  assert.equal(ed.dots(), '4,0 0,2 1,2');
+  ed.frames.push(new Uint8ClampedArray(6 * 6 * 4));
+  ed.current = 1;
+  ed.paste();
+  assert.equal(ed.dots(), '0,0 1,0', 'in another frame');
+});
+await test('a pasted picture bigger than the sprite keeps the rest while it moves', () => {
+  const ed = spriteWithoutPage(2, 2);
+  const data = new Uint8ClampedArray(4 * 1 * 4);
+  data.set([255, 0, 0, 255], 12); // only its last pixel, past the edge
+  ed.floatPixels(data, 4, 1, 0, 0);
+  assert.equal(ed.dots(), '');
+  ed.nudgeSelection(-2, 1);
+  assert.equal(ed.dots(), '1,1');
+});
+await test('colors have names', () => {
+  assert.equal(colorName([177, 62, 83, 255]), 'Red #b13e53');
+  assert.equal(colorName([1, 2, 3, 255]), '#010203');
+  assert.equal(colorName([0, 0, 0, 0]), 'Transparent');
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

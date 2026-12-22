@@ -325,6 +325,8 @@ anything.
 - Web compatibility check on each run and export. The status bar shows the number of problems. Click the number to
   open the list of problems.
 - Image, audio and font previews.
+- A sprite editor that also works from the keyboard. The arrow keys move over the pixels, and Enter uses the tool. To
+  put a picture from another app on a sprite, paste it.
 - Export to `.love`, export to a web build (zip) that is ready to upload, and share links for small projects.
 - Examples: platformer, particles, shaders, physics, text input, canvas and blend modes, synth.
 - The editor works on narrow screens.
