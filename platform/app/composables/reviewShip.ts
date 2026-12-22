@@ -105,5 +105,16 @@ export function useShipView(data: Ref<any>) {
   const fromMaker = computed(() => data.value && (data.value.ship.note || Object.keys(data.value.ship.survey || {}).length));
   const earlier = computed(() => (data.value ? [...data.value.history, ...data.value.otherShips] : []));
 
-  return { trust, codeNotes, approvedEarlier, lastApproved, approvedBefore, hours, devlogTag, duplicates, pastProjects, fromMaker, earlier };
+  // The technical features that earlier ships of this game were reviewed with, newest first, each text once.
+  const pastFeatures = computed(() => {
+    const seen = new Set<string>();
+    return (data.value?.history || []).filter((s: any) => {
+      const text = s.features?.trim();
+      if (!text || seen.has(text)) return false;
+      seen.add(text);
+      return true;
+    });
+  });
+
+  return { pastFeatures, trust, codeNotes, approvedEarlier, lastApproved, approvedBefore, hours, devlogTag, duplicates, pastProjects, fromMaker, earlier };
 }

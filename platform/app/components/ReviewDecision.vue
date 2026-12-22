@@ -104,6 +104,18 @@ const CHECKS = [
 const checked = reactive<Record<string, boolean>>({});
 const allChecked = computed(() => CHECKS.every((c) => checked[c.key]));
 
+// The technical features from the game's earlier ships: a button adds one to
+// this ship's, which they can still change. Nothing is filled in by itself,
+// since the text goes to the YSWS database for this ship.
+const { pastFeatures } = useShipView(toRef(props, 'data'));
+const allPast = ref(false);
+const shownPast = computed(() => (allPast.value ? pastFeatures.value : pastFeatures.value.slice(0, 1)));
+const usesFeatures = (text: string) => form.features.includes(text.trim());
+function addFeatures(text: string) {
+  if (usesFeatures(text)) return;
+  form.features = form.features.trim() ? `${form.features.trim()}\n${text.trim()}` : text.trim();
+}
+
 // The reviewer's own feedback presets (src/reviews.js, only they see them):
 // each button adds its text to the feedback, which they can still change.
 type Preset = { label: string; body: string };
@@ -287,6 +299,17 @@ async function reject(final = false) {
     <div class="field">
       <label>Specific technical features</label>
       <textarea v-model="form.features" class="c-input area wide" name="features" maxlength="1000" required placeholder="For the YSWS database; the maker doesn’t see it. What took real work, for example realtime multiplayer, procedurally generated levels or save files, not “a fun game”." />
+      <CharCounter :value="form.features" :max="1000" />
+      <div v-if="pastFeatures.length" class="past-features">
+        <div v-for="s in shownPast" :key="s.id" class="past-feature">
+          <div class="row between">
+            <span class="fine">From v{{ s.gameVersion }}, {{ s.status === 'approved' ? 'approved' : 'sent back' }} {{ timeAgo(s.reviewedAt || s.createdAt) }}</span>
+            <button type="button" class="c-btn small" :disabled="usesFeatures(s.features)" @click="addFeatures(s.features)">{{ usesFeatures(s.features) ? 'Added' : 'Use this' }}</button>
+          </div>
+          <p class="prose">{{ s.features }}</p>
+        </div>
+        <button v-if="pastFeatures.length > 1" type="button" class="c-btn small ghost" :aria-expanded="String(allPast)" @click="allPast = !allPast">{{ allPast ? 'Show only the latest' : `Show ${pastFeatures.length - 1} more from earlier ships` }}</button>
+      </div>
       <span class="error" data-error-for="features">{{ errors.features }}</span>
     </div>
     <div class="field">

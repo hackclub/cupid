@@ -1038,6 +1038,10 @@ table.data tr:hover td { background: var(--hover-row); }
 .decide-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .decide .reasons { gap: 6px; margin-top: 6px; }
 .decide .reasons .preset { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; line-height: 26px; }
+.decide .past-features { margin-top: 6px; padding: 8px 12px; border: 1px solid var(--strip-line); background: var(--surface-2); display: grid; gap: 8px; }
+.decide .past-feature + .past-feature { padding-top: 8px; border-top: 1px dashed var(--strip-line); }
+.decide .past-feature .prose { margin: 4px 0 0; font-size: 12px; }
+.decide .past-features > .c-btn { justify-self: start; }
 .decide .preset-editor { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--strip-line); background: var(--surface-2); display: grid; gap: 8px; }
 .decide .preset-editor .hint { margin: 0; }
 .decide .preset-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; padding-bottom: 8px; border-bottom: 1px dashed var(--strip-line); }

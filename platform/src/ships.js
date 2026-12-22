@@ -546,7 +546,9 @@ export async function reviewShip(ctx, id) {
     // The code: what GitHub says now (kept for a few minutes), next to what it said when shipped.
     repoUrl && pending ? checkRepo(config, repoUrl) : null,
     db.get('SELECT COUNT(*) AS n FROM devlogs WHERE game_id = $1', ship.game_id).then((r) => r.n),
-    db.all('SELECT * FROM ships WHERE game_id = $1 AND id <> $2 ORDER BY created_at DESC LIMIT 50', ship.game_id, ship.id),
+    // With what the latest review of each wrote, for a ship that an admin sent back although its reviewer approved it.
+    db.all(`SELECT s.*, (SELECT r.draft FROM reviews r WHERE r.ship_id = s.id AND r.status <> 'returned' ORDER BY r.created_at DESC, r.id DESC LIMIT 1) AS review_draft
+      FROM ships s WHERE s.game_id = $1 AND s.id <> $2 ORDER BY s.created_at DESC LIMIT 50`, ship.game_id, ship.id),
     db.all(`SELECT s.*, g.title AS current_title FROM ships s JOIN games g ON g.id = s.game_id
       WHERE s.user_id = $1 AND s.game_id <> $2 ORDER BY s.created_at DESC LIMIT 20`, ship.user_id, ship.game_id),
     db.all('SELECT id, body, image_ext, hackatime_seconds, game_version, created_at FROM devlogs WHERE game_id = $1 ORDER BY created_at DESC LIMIT 100', ship.game_id),
@@ -598,7 +600,8 @@ export async function reviewShip(ctx, id) {
     } : null,
     hoursError: liveError,
     devlogCount,
-    history: history.map((s) => shipView(s, ctx.origin)),
+    // Each with its technical features, so that a reviewer can use them again (the maker never gets them).
+    history: history.map((s) => ({ ...shipView(s, ctx.origin), features: s.features || parse(s.review_draft, {})?.features || null })),
     otherShips: otherGames.map((s) => ({ ...shipView(s, ctx.origin), gameTitle: s.current_title })),
     devlogs: devlogs.map((d) => ({
       id: d.id, body: d.body, image: d.image_ext ? `${ctx.origin}/api/devlogs/${d.id}/image.${d.image_ext}` : null,

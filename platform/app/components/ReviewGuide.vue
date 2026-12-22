@@ -22,7 +22,7 @@ defineProps<{ pay: { coins: number; longHours: number; longBonus: number; qualit
 
       <h3>3. Decide</h3>
       <ul>
-        <li>Choose <b>Approve</b> when you can tick every check. The hours start at what Hackatime tracked. If you approve fewer hours, say why. When in doubt, approve fewer. Write the specific technical features that took real work. In your justification notes, write what you checked and why the hours fit. The maker doesn’t see those two fields.</li>
+        <li>Choose <b>Approve</b> when you can tick every check. The hours start at what Hackatime tracked. If you approve fewer hours, say why. When in doubt, approve fewer. Write the specific technical features that took real work. If the game was shipped before, you can start from what its last review said and add what’s new. In your justification notes, write what you checked and why the hours fit. The maker doesn’t see those two fields.</li>
         <li>Choose <b>Needs changes</b> when the game doesn’t run, the screenshot isn’t of the running game, or the devlogs and code don’t match the hours. Tell the maker what to fix before they ship again.</li>
         <li>Choose <b>Send to an admin</b> when you aren’t sure how to decide a ship.</li>
         <li>Choose <b>Report fraud</b> when the hours or code look like cheating. Don’t send the ship back to the maker, so that it stays in review for an admin.</li>

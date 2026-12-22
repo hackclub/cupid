@@ -2991,6 +2991,42 @@ async function ruleTests() {
     assert.equal(r.data.ship.approvedHours, 7);
     assert.equal(r.data.coins, 70);
   });
+  await test('a reviewer sees the technical features of the game’s earlier ships, and the maker never does', async () => {
+    const reviewer = await signUp(uniqueName('rev-past'));
+    assert.equal((await call('POST', `/api/admin/users/${reviewer.username}/role`, { token: ADMIN, body: { role: 'reviewer' } })).status, 200);
+    const asReviewer = { session: reviewer.session };
+    const m = await maker('past');
+    const shipAgain = async (n) => {
+      m.ht.add(m.project, HOUR);
+      assert.equal((await postLog(m.p, m.id, `Fixed bug ${n}.`)).status, 201);
+      const r = await ship(m);
+      assert.equal(r.status, 201, JSON.stringify(r.data));
+      return r.data.ship;
+    };
+    const past = async (s, who = asReviewer) => (await call('GET', `/api/review/ships/${s.id}`, who)).data.history.map((h) => [h.id, h.features]);
+    const review = async (s, features) => {
+      const body = { features, auditNote: AUDIT };
+      const r = await call('POST', `/api/review/ships/${s.id}/approve`, { ...asReviewer, body });
+      assert.equal(r.status, 200, JSON.stringify(r.data));
+      return body;
+    };
+    const first = await shipAgain(1);
+    assert.deepEqual(await past(first), []);
+    // The admin changes the features: the ship's are the ones that count.
+    const body = await review(first, 'Save files and gamepads.');
+    await sendOut(first.id, 'approve', { ...body, features: 'Save files, and rumble on gamepads.' });
+    const second = await shipAgain(2);
+    assert.deepEqual(await past(second), [[first.id, 'Save files, and rumble on gamepads.']]);
+    // Its reviewer approves it, but the admin sends it back: what the reviewer wrote isn't lost.
+    await review(second, 'Save files, gamepads and a boss with three phases.');
+    await sendOut(second.id, 'reject', { feedback: 'It crashes on level 2.', auditNote: AUDIT });
+    const third = await shipAgain(3);
+    const both = [[second.id, 'Save files, gamepads and a boss with three phases.'], [first.id, 'Save files, and rumble on gamepads.']];
+    assert.deepEqual(await past(third), both);
+    assert.deepEqual(await past(third, { token: ADMIN }), both);
+    const mine = JSON.stringify([(await call('GET', `/api/games/${m.id}/ships`, { session: m.p.session })).data, (await call('GET', `/api/games/${m.id}/ships`)).data]);
+    assert.ok(!mine.includes('Save files'), mine);
+  });
   await test('the YSWS record carries the evidence: projects and dates, Hackatime ID, features, deflation, the rest', async () => {
     const rec = await eventually(() => recordOfShip(caps.ship.id), 'the record');
     const f = rec.fields;
