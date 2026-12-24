@@ -107,7 +107,7 @@ const allChecked = computed(() => CHECKS.every((c) => checked[c.key]));
 // The technical features from the game's earlier ships: a button adds one to
 // this ship's, which they can still change. Nothing is filled in by itself,
 // since the text goes to the YSWS database for this ship.
-const { pastFeatures } = useShipView(toRef(props, 'data'));
+const { pastFeatures, pastNotes } = useShipView(toRef(props, 'data'));
 const allPast = ref(false);
 const shownPast = computed(() => (allPast.value ? pastFeatures.value : pastFeatures.value.slice(0, 1)));
 const usesFeatures = (text: string) => form.features.includes(text.trim());
@@ -115,6 +115,11 @@ function addFeatures(text: string) {
   if (usesFeatures(text)) return;
   form.features = form.features.trim() ? `${form.features.trim()}\n${text.trim()}` : text.trim();
 }
+
+// The justification notes from the game's earlier ships, only to read: each
+// ship needs its own, since they say what was checked and why its hours fit.
+const allNotes = ref(false);
+const shownNotes = computed(() => (allNotes.value ? pastNotes.value : pastNotes.value.slice(0, 1)));
 
 // The reviewer's own feedback presets (src/reviews.js, only they see them):
 // each button adds its text to the feedback, which they can still change.
@@ -316,6 +321,13 @@ async function reject(final = false) {
       <label>Justification notes</label>
       <textarea v-model="form.auditNote" class="c-input area wide" name="auditNote" maxlength="2000" required :placeholder="`Internal: the maker never sees them. What you checked, and why the hours fit the work. An approval needs ${AUDIT_MIN} characters; they go to the YSWS database as the additional justification.`" />
       <div class="counter" aria-live="polite">{{ auditLength }} / {{ AUDIT_MIN }} to approve</div>
+      <div v-if="pastNotes.length" class="past-features past-notes">
+        <div v-for="s in shownNotes" :key="s.id" class="past-feature">
+          <span class="fine">Notes on v{{ s.gameVersion }}, {{ s.status === 'approved' ? `approved for ${hoursText(s.approvedHours)}` : 'sent back' }} by {{ s.reviewer || 'a reviewer' }} {{ timeAgo(s.reviewedAt || s.createdAt) }}</span>
+          <p class="prose">{{ s.auditNote }}</p>
+        </div>
+        <button v-if="pastNotes.length > 1" type="button" class="c-btn small ghost" :aria-expanded="String(allNotes)" @click="allNotes = !allNotes">{{ allNotes ? 'Show only the latest' : `Show ${pastNotes.length - 1} more from earlier ships` }}</button>
+      </div>
       <span class="error" data-error-for="auditNote">{{ errors.auditNote }}</span>
     </div>
     <div class="field">

@@ -3027,6 +3027,54 @@ async function ruleTests() {
     const mine = JSON.stringify([(await call('GET', `/api/games/${m.id}/ships`, { session: m.p.session })).data, (await call('GET', `/api/games/${m.id}/ships`)).data]);
     assert.ok(!mine.includes('Save files'), mine);
   });
+  await test('a reviewer sees the justification notes of the game’s earlier ships, and the maker never does', async () => {
+    const [reviewer, other] = [await signUp(uniqueName('rev-notes')), await signUp(uniqueName('rev-notes'))];
+    for (const u of [reviewer, other]) {
+      assert.equal((await call('POST', `/api/admin/users/${u.username}/role`, { token: ADMIN, body: { role: 'reviewer' } })).status, 200);
+    }
+    const asReviewer = { session: reviewer.session };
+    const m = await maker('notes');
+    const shipAgain = async (n) => {
+      m.ht.add(m.project, HOUR);
+      assert.equal((await postLog(m.p, m.id, `Fixed bug ${n}.`)).status, 201);
+      const r = await ship(m);
+      assert.equal(r.status, 201, JSON.stringify(r.data));
+      return r.data.ship;
+    };
+    const past = async (s, who = asReviewer) => (await call('GET', `/api/review/ships/${s.id}`, who)).data.history.map((h) => [h.id, h.auditNote]);
+    const decide = async (s, action, body) => {
+      const r = await call('POST', `/api/review/ships/${s.id}/${action}`, { ...asReviewer, body });
+      assert.equal(r.status, 200, JSON.stringify(r.data));
+      return body;
+    };
+    const first = await shipAgain(1);
+    assert.deepEqual(await past(first), []);
+    // The admin changes the notes: the ones the decision went out with count.
+    const approval = await decide(first, 'approve', { features: FEATURES, auditNote: AUDIT });
+    const sent = `Notebook: ${AUDIT}`;
+    await sendOut(first.id, 'approve', { ...approval, auditNote: sent });
+    const second = await shipAgain(2);
+    assert.deepEqual(await past(second), [[first.id, sent]]);
+    // A review that waits for an admin isn't for other reviewers yet, from the earlier ship's page either.
+    const crash = { feedback: 'It crashes on level 2.', auditNote: 'Notebook: crashed twice on level 2.' };
+    await decide(second, 'reject', crash);
+    assert.deepEqual(await past(first, { session: other.session }), [[second.id, null]]);
+    await sendOut(second.id, 'reject', crash);
+    const third = await shipAgain(3);
+    const both = [[second.id, crash.auditNote], [first.id, sent]];
+    assert.deepEqual(await past(third), both);
+    assert.deepEqual(await past(third, { session: other.session }), both);
+    assert.deepEqual(await past(third, { token: ADMIN }), both);
+    // The maker gets them nowhere: not with the game's ships or the game, nor as a reviewer from this ship's history.
+    const asMaker = { session: m.p.session };
+    const mine = JSON.stringify([
+      (await call('GET', `/api/games/${m.id}/ships`, asMaker)).data, (await call('GET', `/api/games/${m.id}/ships`)).data, (await call('GET', `/api/games/${m.id}`, asMaker)).data,
+    ]);
+    assert.ok(!mine.includes('Notebook'), mine);
+    assert.equal((await call('GET', `/api/review/ships/${third.id}`, asMaker)).status, 403);
+    assert.equal((await call('POST', `/api/admin/users/${m.p.username}/role`, { token: ADMIN, body: { role: 'reviewer' } })).status, 200);
+    assert.deepEqual(await past(third, asMaker), [[second.id, null], [first.id, null]]);
+  });
   await test('the YSWS record carries the evidence: projects and dates, Hackatime ID, features, deflation, the rest', async () => {
     const rec = await eventually(() => recordOfShip(caps.ship.id), 'the record');
     const f = rec.fields;

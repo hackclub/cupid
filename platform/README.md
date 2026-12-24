@@ -126,7 +126,8 @@ To try running the player on its own host (described below), add
   last three go to the YSWS database only, the notes as its additional
   justification), and feedback for the maker. When the game was shipped
   before, the technical features from its earlier ships are there to use
-  again and change. The hours start at what
+  again and change, and the justification notes from those ships are there
+  to read. The hours start at what
   Hackatime tracked; fewer hours need a deflation justification, and more
   hours need a reason. To mark a ship as **Needs changes**, the reviewer
   must write feedback and justification notes. An admin can also

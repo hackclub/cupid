@@ -11,7 +11,7 @@ const earlierMeta = (s: any) => `${timeAgo(s.createdAt)} · ${hoursText(s.approv
     <h3>Earlier ships</h3>
     <div v-if="earlier.length" class="list mt-16">
       <div v-for="(s, i) in earlier" :key="i" class="list-row">
-        <div><div class="title">{{ s.gameTitle }} v{{ s.gameVersion }}</div><div class="meta">{{ earlierMeta(s) }}</div><p v-if="s.features" class="fine prose mt-8">Specific technical features: {{ s.features }}</p></div>
+        <div><div class="title">{{ s.gameTitle }} v{{ s.gameVersion }}</div><div class="meta">{{ earlierMeta(s) }}</div><p v-if="s.features" class="fine prose mt-8">Specific technical features: {{ s.features }}</p><p v-if="s.auditNote" class="fine prose mt-8">Justification notes: {{ s.auditNote }}</p></div>
         <StatusChip :status="shipStatus(s)" />
       </div>
     </div>

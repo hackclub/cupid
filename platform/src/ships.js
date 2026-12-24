@@ -600,8 +600,15 @@ export async function reviewShip(ctx, id) {
     } : null,
     hoursError: liveError,
     devlogCount,
-    // Each with its technical features, so that a reviewer can use them again (the maker never gets them).
-    history: history.map((s) => ({ ...shipView(s, ctx.origin), features: s.features || parse(s.review_draft, {})?.features || null })),
+    // Each with its technical features, so that a reviewer can use them again, and
+    // its justification notes, to read (the maker never gets them). The notes are
+    // only the ones that its decision went out with: a review that still waits isn't
+    // for other reviewers (pendingView). A reviewer whose own game this is gets none.
+    history: history.map((s) => ({
+      ...shipView(s, ctx.origin),
+      features: s.features || parse(s.review_draft, {})?.features || null,
+      auditNote: user && user.id === ship.user_id ? null : s.audit_note || null,
+    })),
     otherShips: otherGames.map((s) => ({ ...shipView(s, ctx.origin), gameTitle: s.current_title })),
     devlogs: devlogs.map((d) => ({
       id: d.id, body: d.body, image: d.image_ext ? `${ctx.origin}/api/devlogs/${d.id}/image.${d.image_ext}` : null,

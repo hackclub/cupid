@@ -116,5 +116,8 @@ export function useShipView(data: Ref<any>) {
     });
   });
 
-  return { pastFeatures, trust, codeNotes, approvedEarlier, lastApproved, approvedBefore, hours, devlogTag, duplicates, pastProjects, fromMaker, earlier };
+  // The justification notes that earlier ships of this game were decided with, newest first.
+  const pastNotes = computed(() => (data.value?.history || []).filter((s: any) => s.auditNote?.trim()));
+
+  return { pastFeatures, pastNotes, trust, codeNotes, approvedEarlier, lastApproved, approvedBefore, hours, devlogTag, duplicates, pastProjects, fromMaker, earlier };
 }
