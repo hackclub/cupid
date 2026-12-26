@@ -570,6 +570,10 @@ a reviewer or an admin. For this to work, the player's files and public
 `.love` files are served with `Access-Control-Allow-Origin: *`, and never
 with credentials.
 
+The player's page can also be opened directly, outside any iframe. So the
+server sends it with a `sandbox` Content-Security-Policy too (`playerCsp()`
+in `src/http.js`), which takes its origin away there as well.
+
 A sandbox with no origin has no storage either, so the page around the
 player keeps the game's saves. A game saves with `cupid.save` (in
 `cupid.lua`); the player asks the page for the last save before the game

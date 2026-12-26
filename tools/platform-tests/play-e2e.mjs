@@ -181,7 +181,19 @@ async function check(name, extraEnv) {
     const ok = b.lines.some((l) => l.includes('CUPID-E2E running'));
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${sandbox}`);
     if (!ok) console.log(b.lines.slice(-30).map((l) => `       ${l}`).join('\n'));
-    return ok;
+
+    // The player opened directly on the site's host, outside the sandboxed
+    // iframe: the game still runs, but with no origin, so no session.
+    b.lines.length = 0;
+    await b.goto(`http://localhost:${PORT}/player/player.html?game=/api/games/${id}/e2e.love`);
+    const untilDirect = Date.now() + 30_000;
+    while (Date.now() < untilDirect && !b.lines.some((l) => l.includes('CUPID-E2E running'))) await sleep(200);
+    const runs = b.lines.some((l) => l.includes('CUPID-E2E running'));
+    const origin = await b.eval('self.origin');
+    const direct = runs && origin === 'null';
+    console.log(`${direct ? 'ok  ' : 'FAIL'} ${name}, opened directly: origin ${origin}, game ${runs ? 'runs' : "doesn't run"}`);
+    if (!direct) console.log(b.lines.slice(-30).map((l) => `       ${l}`).join('\n'));
+    return ok && direct;
   } finally {
     b.close();
     site.close();
