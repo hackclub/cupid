@@ -105,6 +105,7 @@ const ITEMS = [
   ['Anbernic RG SP', 'Flip-open retro handheld that also runs LÖVE games.', 65, 'parcel', { color: 'violet' }],
   ['Aula F75', 'A 75% mechanical keyboard.', 70, 'parcel', { color: 'blue' }],
   ['Snowsky Echo', 'Metal cassette-style music player with two DACs.', 75, 'parcel', { color: 'blue' }],
+  ['Anbernic RG DS Plus', 'Dual-screen retro handheld with a stylus.', 95, 'parcel', { color: 'violet' }],
   ['Logitech MX Master 3S', 'Ergonomic wireless mouse.', 100, 'parcel', { color: 'blue' }],
   ['8BitDo Retro Mechanical Keyboard', 'Wireless mechanical keyboard in NES colors.', 100, 'parcel', { color: 'pink' }],
   ['Sony WH-CH720N', 'Wireless headphones with noise cancelling.', 100, 'parcel', { color: 'pink' }],
