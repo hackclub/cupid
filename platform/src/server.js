@@ -327,7 +327,7 @@ async function playerRoute(ctx) {
     if (problem) return withSecurityHeaders(text(problem, 400), 'file', config);
     const res = await staticFile(ctx, '/player.html', config.playerDir);
     if (!res) return withSecurityHeaders(text('The player is missing. Run scripts/copy-player.sh (see README.md).', 503), 'file', config);
-    return withSecurityHeaders(res, 'player', config);
+    return withSecurityHeaders(res, 'player', config, { onPlayerHost: ctx.onPlayerHost });
   }
   const res = await staticFile(ctx, path.slice('/player'.length), config.playerDir);
   // The sandboxed player has no origin: its scripts and the engine need CORS.

@@ -132,7 +132,9 @@ function siteCsp(config, scriptHashes = []) {
 // WebAssembly at run time, hence 'wasm-unsafe-eval'). player.html has one
 // inline handler (oncontextmenu="event.preventDefault()"), allowed by hash.
 // connect-src: the game file and the engine, from this server.
-function playerCsp(config) {
+// sandbox: the same as the frames that hold the player, with
+// allow-same-origin only on the player's own host.
+function playerCsp(config, onPlayerHost) {
   const self = ["'self'", config.publicOrigin, config.playerOrigin].filter(Boolean).join(' ');
   return [
     "default-src 'self'",
@@ -146,6 +148,7 @@ function playerCsp(config) {
     "base-uri 'none'",
     "form-action 'none'",
     `frame-ancestors ${config.publicOrigin}`,
+    `sandbox allow-scripts allow-pointer-lock allow-downloads${onPlayerHost ? ' allow-same-origin' : ''}`,
   ].join('; ');
 }
 
@@ -186,7 +189,8 @@ const PERMISSIONS = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(
 /**
  * Adds the headers every response gets. kind: 'site' | 'auth' | 'player' | 'editor' | 'file'.
  * extra.scriptHashes: for 'editor', 'site' and 'auth', the hashes of the
- * page's inline scripts.
+ * page's inline scripts. extra.onPlayerHost: for 'player', whether it's
+ * served from PLAYER_URL's host.
  * 'auth' pages (sign-in, the editor's sign-in popup) are like 'site' pages
  * but without Cross-Origin-Opener-Policy, which would cut the popup off from
  * the editor that opened it.
@@ -197,7 +201,7 @@ export function withSecurityHeaders(res, kind, config, extra = {}) {
   h.set('Referrer-Policy', kind === 'auth' ? 'no-referrer' : 'strict-origin-when-cross-origin');
   h.set('Permissions-Policy', PERMISSIONS);
   if (kind === 'player') {
-    h.set('Content-Security-Policy', playerCsp(config));
+    h.set('Content-Security-Policy', playerCsp(config, extra.onPlayerHost));
   } else if (kind === 'editor') {
     // The editor opens pop-outs and the sign-in popup, so it keeps its
     // openers (same-origin-allow-popups).

@@ -25,7 +25,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fakeAirtable, fakeGitHub, fakeHackatime, fakeHackclub, fakeHcb, fakeNda, fakeSlack } from '../../platform/dev/standins.mjs';
 import { coverPng, crc32, png, zip } from '../../platform/dev/fixtures.mjs';
 import { loadConfig } from '../../platform/src/config.js';
-import { openSite } from '../../platform/src/server.js';
+import { handleWeb, openSite } from '../../platform/src/server.js';
 import { db } from '../../platform/src/db.js';
 import { signRequest, EMPTY_SHA256 } from '../../platform/src/r2.js';
 import { justificationFor, startSyncWorker, stopSyncWorker, syncDue } from '../../platform/src/airtable.js';
@@ -941,6 +941,21 @@ async function tests() {
     assert.ok(r.data.editorOrigins.includes('http://localhost:8765'));
     assert.ok(r.data.editorOrigins.includes('http://127.0.0.1:8765'));
     assert.ok(r.data.editorOrigins.includes(BASE), 'the editor at /editor/');
+  });
+  await test('the player page keeps to its sandbox, with or without a frame around it', async () => {
+    const dir = mkdtempSync(joinPath(tmpdir(), 'cupid-player-'));
+    writeFileSync(joinPath(dir, 'player.html'), '<!doctype html><title>Player</title>');
+    const sandboxOf = async (env, host) => {
+      const config = loadConfig({ PUBLIC_URL: 'https://cupid.example', PLAYER_DIR: dir, ...env });
+      const res = await handleWeb(config, new Request('https://cupid.example/player/player.html'), { peer: '127.0.0.1', host });
+      assert.equal(res.status, 200);
+      return res.headers.get('content-security-policy').split('; ').find((d) => d.startsWith('sandbox'));
+    };
+    const alone = 'sandbox allow-scripts allow-pointer-lock allow-downloads';
+    assert.equal(await sandboxOf({}, 'cupid.example'), alone);
+    const own = { PLAYER_URL: 'https://play.cupid.example' };
+    assert.equal(await sandboxOf(own, 'cupid.example'), alone);
+    assert.equal(await sandboxOf(own, 'play.cupid.example'), `${alone} allow-same-origin`);
   });
   await test('the player only runs games from this site', async () => {
     assert.equal((await call('GET', '/player/player.html?game=https://evil.example/x.love')).status, 400);
