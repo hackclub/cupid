@@ -21,6 +21,8 @@ import { loopsDue } from './loops.js';
 const ID_RE = new RegExp(`^${ID_PATTERN}$`);
 const mb = (n) => `${Math.round((n / 1024 / 1024) * 10) / 10} MB`;
 export const MAX_PROJECTS = 8;
+// The most an upload's "meta" part can be: its texts are a few thousand characters.
+const MAX_META_BYTES = 64 * 1024;
 
 export function limits(config) {
   return {
@@ -174,8 +176,9 @@ async function readUpload(ctx) {
   }
 
   let meta;
+  const part = form.get('meta');
+  if ((typeof part === 'string' ? part.length : part?.size ?? 0) > MAX_META_BYTES) throw new HttpError(413, 'The "meta" part is too big.');
   try {
-    const part = form.get('meta');
     meta = JSON.parse(typeof part === 'string' ? part : await part?.text() ?? '');
   } catch {
     throw new HttpError(400, 'The "meta" part must be JSON: {"title": ..., "description": ...}.');
@@ -623,6 +626,8 @@ export async function reportGame(ctx, id) {
 // ---------------------------------------------------------------------------
 // The public source: the YSWS "Code URL" when a game has no repository.
 
+/** Whether a file's name has an extension (its folders' names don't count). */
+const hasExtension = (path) => path.slice(path.lastIndexOf('/') + 1, -1).includes('.');
 const TEXT_EXT = /\.(lua|txt|md|json|glsl|frag|vert|shader|csv|tsv|xml|yaml|yml|ini|cfg|toml|sfx|song|tmx|tsx|ldtk|license|gitignore)$/i;
 // Recently read games (most recent last), kept to MAX_SOURCE_CACHE bytes.
 const sourceCache = new Map();
@@ -655,7 +660,7 @@ export async function getSource(ctx, id) {
   const row = await visibleRow(ctx, id);
   const { entries } = await sourceOf(row);
   const files = entries
-    .map((e) => ({ path: e.name, size: e.usize, text: (TEXT_EXT.test(e.name) || !/\.[^/]+$/.test(e.name)) && e.usize <= MAX_TEXT_BYTES }))
+    .map((e) => ({ path: e.name, size: e.usize, text: (TEXT_EXT.test(e.name) || !hasExtension(e.name)) && e.usize <= MAX_TEXT_BYTES }))
     .sort((a, b) => (a.path === 'main.lua' ? -1 : b.path === 'main.lua' ? 1 : a.path.localeCompare(b.path)));
   return json({ id: row.id, title: row.title, version: row.version, owner: publicGame(row, ctx.origin).owner, files });
 }

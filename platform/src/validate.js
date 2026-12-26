@@ -41,6 +41,11 @@ const invalid = (field, message) => new HttpError(422, message, { field });
 // invisible formatting characters that can hide or reorder text.
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f​-‏‪-‮⁠-⁤⁦-⁯﻿]/g;
 
+// Spaces at the end of a line. The lookbehind starts a match only where a run
+// of spaces starts: without it, a long run is scanned again from each of its
+// spaces, and a megabyte of them would hold the server up for minutes.
+const LINE_END_SPACES = /(?<![ \u00a0])[ \u00a0]+\n/g;
+
 export function cleanTitle(value) {
   if (typeof value !== 'string') throw invalid('title', 'Give the game a title.');
   const title = value.normalize('NFC').replace(CONTROL, '').replace(/\s+/g, ' ').trim();
@@ -58,7 +63,7 @@ export function cleanDescription(value) {
     .replace(/\r\n?/g, '\n')
     .replace(CONTROL, '')
     .replace(/\t/g, ' ')
-    .replace(/[  ]+\n/g, '\n')
+    .replace(LINE_END_SPACES, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
   if ([...text].length > LIMITS.description) throw invalid('description', `The description is too long (${LIMITS.description} characters at most).`);
@@ -233,7 +238,7 @@ export function cleanText(field, value, max, { required = false, words = true, l
     .replace(/\r\n?/g, '\n')
     .replace(CONTROL, '')
     .replace(/\t/g, ' ')
-    .replace(/[  ]+\n/g, '\n')
+    .replace(LINE_END_SPACES, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
   if (required && !text) throw invalid(field, `Write the ${label} first.`);

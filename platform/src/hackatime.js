@@ -202,7 +202,7 @@ async function few(jobs, n = 4) {
  * "World" and get none of its time.
  */
 export function hackatimeName(value) {
-  const name = String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').replace(/\s*,\s*/g, ' ').trim().slice(0, 200);
+  const name = String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').split(',').map((part) => part.trim()).join(' ').trim().slice(0, 200);
   return name || null;
 }
 

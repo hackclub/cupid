@@ -1019,6 +1019,18 @@ async function tests() {
     assert.equal(r.status, 302);
     assert.match(r.headers.get('location'), /^\/signin\?error=/);
   });
+  await test('?next= never leads to another site, in any of the sign-in flows', async () => {
+    const { safeNext } = await import('../../platform/src/hackclub.js');
+    for (const next of ['https://evil.example', '//evil.example', '/\\evil.example', '/..//evil.example', '/.//evil.example', '/a/..//evil.example', '/%2e%2e//evil.example', '/..\\/evil.example', 'javascript:alert(1)']) {
+      assert.equal(safeNext(next, '/account'), '/account', next);
+      for (const flow of ['github', 'hackatime']) {
+        const start = await call('GET', `/auth/${flow}?next=${encodeURIComponent(next)}`, { session: ada.session });
+        const r = await call('GET', `/auth/${flow}/callback?error=access_denied`, { session: ada.session, cookies: start.cookies, site: false });
+        assert.match(r.headers.get('location'), /^\/account\?error=/, `${flow} ${next}`);
+      }
+    }
+    for (const next of ['/', '/account', '/play/abc?x=1#comments', '/auth/github?next=%2Faccount', '/admin#shop']) assert.equal(safeNext(next, '/no'), next);
+  });
   await test('ADMIN_SLACK_IDS become admins when they sign in', async () => {
     const boss = await signUp('boss', { overrides: { slack_id: 'U0BOSS' } });
     assert.equal(boss.user.role, 'admin');
@@ -1187,6 +1199,31 @@ async function tests() {
     assert.equal(r.data.field, 'devlogImage');
     r = await call('PUT', `/api/games/${game.id}`, { token: ada.token, body: form({ title: 'Jumpy', devlog: null }) });
     assert.equal(r.status, 422);
+  });
+  await test('long runs of spaces, commas or dots are cleaned quickly, and the same as short ones', async () => {
+    const { cleanDescription, cleanText } = await import('../../platform/src/validate.js');
+    const spaces = ' '.repeat(1024 * 1024);
+    const quick = (what, fn) => {
+      const t = performance.now();
+      try { fn(); } catch (e) { assert.equal(e.status, 422, String(e?.stack || e)); }
+      assert.ok(performance.now() - t < 1000, `${what} took ${Math.round(performance.now() - t)} ms`);
+    };
+    quick('a description', () => cleanDescription(`a${spaces}b`));
+    quick('a devlog', () => cleanText('devlog', `a${spaces}b`, 2000));
+    quick('a project name', () => hackatimeName(`a${spaces}b`));
+    assert.equal(cleanDescription('a \u00a0 \n  b \n \n\n\nc'), 'a\n  b\n\nc');
+    assert.equal(hackatimeName(' a , b,c ,, d '), 'a b c  d');
+    const big = await call('POST', '/api/games', { token: ada.token, body: form({ title: 'Big', description: `a${spaces}b` }) });
+    assert.equal(big.status, 413);
+    // File names inside a game, which the public source page lists.
+    const dots = `${'.'.repeat(60000)}/x`;
+    const r = await publish(await person(), { title: 'Dots' }, love({ [dots]: 'x', [`${dots}2`]: 'x', 'v1.0/LICENSE': 'x', 'a.bin': 'x', 'dir/end.': 'x' }));
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    const t = performance.now();
+    const { files } = (await call('GET', `/api/games/${r.data.id}/source`)).data;
+    assert.ok(performance.now() - t < 1000, `the source took ${Math.round(performance.now() - t)} ms`);
+    const shown = Object.fromEntries(files.map((f) => [f.path, f.text]));
+    assert.deepEqual([shown[dots], shown['v1.0/LICENSE'], shown['a.bin'], shown['dir/end.'], shown['main.lua']], [true, true, false, true, true]);
   });
   await test('a game is unlisted until it ships: on its own page only', async () => {
     assert.equal((await call('GET', `/api/games/${game.id}`)).data.game.listed, false);

@@ -42,7 +42,11 @@ const turnedOff = () => new HttpError(503, "Signing in with Hack Club isn't set 
 /** A local path to go back to after signing in (never another site). */
 export function safeNext(value, fallback = '/') {
   const next = String(value || '');
-  return /^\/(?![/\\])[^\s]*$/.test(next) ? next : fallback;
+  if (!/^\/(?![/\\])[^\s]*$/.test(next)) return fallback;
+  // As a browser reads it: "/..//evil.example" is the path "//evil.example",
+  // which leads to another site once it's in a Location header.
+  const { host, pathname } = new URL(next, 'http://x');
+  return host === 'x' && !pathname.startsWith('//') ? next : fallback;
 }
 
 function failed(ctx, message) {

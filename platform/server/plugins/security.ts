@@ -20,7 +20,7 @@ export default defineNitroPlugin((nitroApp) => {
   });
   nitroApp.hooks.hook('render:response', async (response, { event }) => {
     const { config } = await useCupidSite();
-    const path = (event.path.split('?')[0] || '/').replace(/\/+$/, '') || '/';
+    const path = (event.path.split('?')[0] || '/').replace(/(?<!\/)\/+$/, '') || '/';
     const html = typeof response.body === 'string' ? response.body : '';
     const kind = path === '/editor' || path.startsWith('/editor/') ? 'editor' : AUTH_PAGES.has(path) ? 'auth' : 'site';
     const headers = pageHeaders(kind, config, html);
