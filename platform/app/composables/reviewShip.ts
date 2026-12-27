@@ -59,10 +59,10 @@ export function useShipView(data: Ref<any>) {
   function devlogTag(d: any): [string, string] {
     const ship = data.value.ship;
     const last = lastApproved.value;
-    const what = last ? 'update' : 'ship';
     if (d.createdAt > ship.createdAt) return ['After this ship', ''];
     if (last && d.createdAt <= last.createdAt) return ['Earlier ship', ''];
-    if (d.hours == null) return [`In this ${what}`, 'blue'];
+    // Hackatime couldn't say, when it was posted or now.
+    if (d.hours == null) return ['No time from Hackatime', 'yellow'];
     // The Hackatime time since the devlog before it (devlogs come newest first).
     const prev = data.value.devlogs.find((p: any) => p.createdAt < d.createdAt);
     if (!prev) return [`${hoursText(d.hours)} (first devlog)`, 'blue'];

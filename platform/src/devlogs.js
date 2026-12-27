@@ -10,7 +10,7 @@ import { db, nextId, rateLimit } from './db.js';
 import { avatarUrl, currentUser, hasRole, isAdminToken, requireUser } from './auth.js';
 import { galleryState, getRow, isAdmin, isStaff, ownedRow, visibleRow } from './games.js';
 import { checkAddress } from './bans.js';
-import { projectsOf, refreshGameHours } from './hackatime.js';
+import { few, projectStats, projectsOf, refreshGameHours } from './hackatime.js';
 import { waitingSeconds } from './heartbeats.js';
 import { save, serveFile, storeWith, sweepSoon } from './storage.js';
 import { LIMITS, cleanText, inspectImage } from './validate.js';
@@ -61,7 +61,7 @@ export async function listDevlogs(ctx) {
  * time up to the devlog that Hackatime doesn't have yet. In the background,
  * and never throws. The hours stay empty when Hackatime can't say (not
  * connected, down): the game's cached total would be from the devlog before,
- * or older.
+ * or older. fillDevlogHours asks again.
  */
 export async function countDevlogHours(config, devlogId) {
   try {
@@ -75,6 +75,40 @@ export async function countDevlogHours(config, devlogId) {
     await db.run('UPDATE devlogs SET hackatime_seconds = $1 WHERE id = $2 AND game_id = $3', stats.allTime + waiting, devlogId, row.game_id);
   } catch (e) {
     console.error(`Counting the hours of devlog ${devlogId} failed:`, e.message);
+  }
+}
+
+/**
+ * Counts the hours of a game's devlogs that have none, because Hackatime
+ * couldn't say when they were posted: its total up to each one's time. For
+ * the reviewer's page. Never throws; what Hackatime still can't say stays
+ * empty, and the first failure ends it.
+ */
+export async function fillDevlogHours(config, gameId) {
+  if (!config.hackatime) return;
+  try {
+    const rows = await db.all('SELECT id, created_at FROM devlogs WHERE game_id = $1 AND hackatime_seconds IS NULL ORDER BY created_at DESC LIMIT 100', gameId);
+    if (!rows.length) return;
+    const owner = await db.get(`SELECT u.id, u.hackatime_id, u.hackatime_token, u.hackatime_trust, g.hackatime_projects
+      FROM games g JOIN users u ON u.id = g.owner_id WHERE g.id = $1`, gameId);
+    const names = owner ? projectsOf(owner) : [];
+    if (!names.length) return;
+    let failed = false;
+    await few(rows.map((row) => async () => {
+      if (failed) return;
+      try {
+        const until = Number(row.created_at);
+        const waiting = await waitingSeconds(owner.id, names, until);
+        const stats = await projectStats(config, owner, names, { until });
+        await db.run('UPDATE devlogs SET hackatime_seconds = $1 WHERE id = $2 AND game_id = $3 AND hackatime_seconds IS NULL', stats.allTime + waiting, row.id, gameId);
+      } catch (e) {
+        failed = true;
+        throw e;
+      }
+    }));
+  } catch (e) {
+    // An HttpError is Hackatime's side (down, not connected, banned): projectStats has logged what needs it.
+    if (!(e instanceof HttpError)) console.error(`Counting the missing devlog hours of game ${gameId} failed:`, e.message);
   }
 }
 

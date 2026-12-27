@@ -182,7 +182,7 @@ const iso = (t) => new Date(t).toISOString();
 const seconds = (v) => Math.max(0, Math.round(Number(v) || 0));
 
 /** Runs async jobs, a few at a time (Hackatime is one server for everyone). */
-async function few(jobs, n = 4) {
+export async function few(jobs, n = 4) {
   const out = new Array(jobs.length);
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, async () => {

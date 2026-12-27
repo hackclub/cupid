@@ -3016,8 +3016,22 @@ async function ruleTests() {
     const r = await ship(m);
     assert.equal(r.status, 201, JSON.stringify(r.data));
     assert.equal(r.data.ship.hours, 1.5);
-    const v = await call('GET', `/api/review/ships/${r.data.ship.id}`, { token: ADMIN });
-    assert.deepEqual(v.data.devlogs.map((d) => d.hours).slice(0, 4), [null, 1.5, 1.5, 1]);
+    // For the reviewer, Hackatime is asked again: its total up to the devlog, without the time after it.
+    const at = Number((await db.get("SELECT created_at FROM devlogs WHERE game_id = $1 AND body = 'Hackatime is down.'", m.id)).created_at);
+    const devlogs = async () => (await call('GET', `/api/review/ships/${r.data.ship.id}`, { token: ADMIN })).data.devlogs.map((d) => d.hours).slice(0, 4);
+    ht.failing = true;
+    try {
+      assert.deepEqual(await devlogs(), [null, 1.5, 1.5, 1]);
+    } finally {
+      ht.failing = false;
+    }
+    const asked = ht.statsQueries.length;
+    assert.deepEqual(await devlogs(), [1.5, 1.5, 1.5, 1]);
+    assert.ok(ht.statsQueries.slice(asked).some((x) => x.end_date === new Date(at).toISOString() && !x.start_date), 'the total up to the devlog');
+    // Once it's known, it isn't asked for again.
+    const then = ht.statsQueries.length;
+    await devlogs();
+    assert.ok(!ht.statsQueries.slice(then).some((x) => x.end_date === new Date(at).toISOString()));
   });
   const CAPS_NOTES = 'Played all five levels and read every devlog. The commits match them, but half of the levels are the tutorial’s.';
   await test('approving more than Hackatime tracked takes a reason; less takes one too; the features and 100 characters of notes are required', async () => {

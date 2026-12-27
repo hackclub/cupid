@@ -37,7 +37,7 @@ import { syncStatusOf } from './airtable.js';
 import { dmUser, esc, post, quote } from './slack.js';
 import { notify } from './notifications.js';
 import { checkRepo, fewCommits, githubRepo } from './github.js';
-import { hasDevlogSinceShip } from './devlogs.js';
+import { fillDevlogHours, hasDevlogSinceShip } from './devlogs.js';
 import { ensureGamePushed } from './githubrepos.js';
 import { hoursOf as hours } from './hours.js';
 import { approvedProjects, describeMatch, findDuplicates } from './duplicates.js';
@@ -551,7 +551,8 @@ export async function reviewShip(ctx, id) {
       FROM ships s WHERE s.game_id = $1 AND s.id <> $2 ORDER BY s.created_at DESC LIMIT 50`, ship.game_id, ship.id),
     db.all(`SELECT s.*, g.title AS current_title FROM ships s JOIN games g ON g.id = s.game_id
       WHERE s.user_id = $1 AND s.game_id <> $2 ORDER BY s.created_at DESC LIMIT 20`, ship.user_id, ship.game_id),
-    db.all('SELECT id, body, image_ext, hackatime_seconds, game_version, created_at FROM devlogs WHERE game_id = $1 ORDER BY created_at DESC LIMIT 100', ship.game_id),
+    // First the hours of those that Hackatime couldn't count when they were posted.
+    fillDevlogHours(config, ship.game_id).then(() => db.all('SELECT id, body, image_ext, hackatime_seconds, game_version, created_at FROM devlogs WHERE game_id = $1 ORDER BY created_at DESC LIMIT 100', ship.game_id)),
     listPresets(user),
     owner ? pastProjectsOf(config, owner, repoUrl) : null,
   ]);
